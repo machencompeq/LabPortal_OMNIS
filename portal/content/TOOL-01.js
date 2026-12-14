@@ -6,16 +6,17 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
     server: {
       host: "主機 DESKTOP-UM87FMH：RTX 5060 Ti 16 GB、i7-14700F、32 GB RAM",
       role: "Ollama 0.40.22（Windows 原生），OpenAI 相容 API",
-      url: "",
-      notes: "Ollama 只聽主機本機 127.0.0.1，關閉雲端模型；Portal 對話要等 VM 的 /v1 轉發接上（改正式站設定，需負責人同意）。顯卡規則見 SYSTEM-03，保留時段見 SYSTEM-05。",
+      url: "https://omnis.140-115-82-165.sslip.io/v1",
+      notes: "Ollama 只聽主機本機 127.0.0.1，關閉雲端模型。對外入口是 https://omnis.140-115-82-165.sslip.io/v1（OpenAI 相容，只限校內、要 API key）：主機經反向 SSH 通道（工作排程「地端 LLM 通道」）接到 VM 的 llm-bridge，再由 NPM 檢查 key。API key 在主機 Datacenter\\_private\\地端LLM-API金鑰.txt。顯卡規則見 SYSTEM-03，保留時段見 SYSTEM-05。",
     },
     sections: [
       { kind: "chat", label: "對話", hint: "OpenCode 之後再接；先用這個對話視窗。選專案和模型就能談",
         endpoint: "/v1/chat/completions", auth: true,
-        notice: "後端轉發還在等負責人同意，現在送出會顯示連不到。",
+        notice: "第一次使用先按「API key」輸入金鑰（向負責人索取），之後存在這台瀏覽器。換模型或第一次載入要等幾十秒。",
         models: [
           { id: "qwen3:14b", label: "Qwen3 14B（中文）" },
           { id: "gpt-oss:20b", label: "gpt-oss 20B（推理、英文、程式）" },
+          { id: "gemma4:12b", label: "Gemma 4 12B（看圖）" },
         ],
         projects: [
           { key: "general", label: "一般", system: "你是實驗室的開發助理，用繁體中文回答。" },

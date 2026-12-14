@@ -1,0 +1,26 @@
+# VM 140.115.82.165：~/eeclass-pack/docker-compose.yml（這份是 repo 副本）
+# 受邀請碼限定的人輸入自己的 EEClass 帳密，爬一次自己的課程資料、打包 zip 給他下載。
+# 金鑰只放 ~/eeclass-pack/.env（mode 600，不得進 git）：PACK_ADMIN_TOKEN。
+# 邀請碼在 ~/eeclass-pack/data/invites.json（負責人自己維護）。EEClass 密碼絕不保存於任何處。
+services:
+  eeclass-pack:
+    build: ./app
+    image: eeclass-pack:latest
+    container_name: eeclass-pack
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PACK_DATA_DIR: /data
+      PACK_CRAWLER_DIR: /app/crawler
+      PACK_INVITES_FILE: /data/invites.json
+      PACK_RETAIN_HOURS: "24"
+    volumes:
+      - ./data:/data
+    # 避免爬蟲（headless Chromium）把同台 VM 的 CardLearn 吃垮
+    cpus: "2.0"
+    mem_limit: 3g
+    networks: [proxy]                                     # 不開 port，只給 NPM 轉發
+
+networks:
+  proxy:
+    external: true

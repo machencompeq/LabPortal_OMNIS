@@ -46,9 +46,9 @@ window.OMNIS_APPS = [
   /* ── TOOL ──────────────────────────────────────────────────────── */
   { id: "TOOL-01", cat: "TOOL", name: "地端 LLM 模型",
     brief: "自架大型語言模型，OpenAI 相容 API；先做 Portal 對話，之後接 OpenCode",
-    status: "開發中", owner: "", url: "",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/v1",
     tags: ["LLM", "LangChain", "OpenCode", "API", "Agent"], deps: [],
-    confidential: false, updated: "2026-12-14", note: "", content: "content/TOOL-01.js" },
+    confidential: false, updated: "2026-12-15", note: "需 API key；只限校內", content: "content/TOOL-01.js" },
 
   { id: "TOOL-02", cat: "TOOL", name: "VoxLink（聲鏈）",
     brief: "Voice eXtraction & Linkage：錄音轉成逐字稿",
@@ -88,10 +88,10 @@ window.OMNIS_APPS = [
     confidential: false, updated: "2026-12-14", note: "" },
 
   { id: "LEARNING-04", cat: "LEARNING", name: "EEClass 課程包與行事曆",
-    brief: "自動同步 EEClass 的課程公告、作業、教材與行事曆，不用手動匯入",
-    status: "規劃中", owner: "", url: "",
-    tags: ["EEClass", "行事曆", "課程", "自動同步"], deps: ["SYSTEM-05"],
-    confidential: false, updated: "2026-12-14", note: "" },
+    brief: "受邀者輸入自己的 EEClass 帳密，爬下課程公告、作業、教材與行事曆，打包成 zip 下載",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/eeclass-pack/",
+    tags: ["EEClass", "行事曆", "課程", "打包"], deps: ["SYSTEM-05"],
+    confidential: false, updated: "2026-12-14", note: "密碼不保存；需邀請碼；只限校內", content: "content/LEARNING-04.js" },
 
   { id: "LEARNING-05", cat: "LEARNING", name: "計劃案",
     brief: "研究計畫與申請案的文件與進度",
