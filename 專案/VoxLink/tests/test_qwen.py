@@ -49,8 +49,10 @@ class FakeWhisper:
     def __init__(self):
         self.calls = []
 
-    def transcribe(self, path, device, language="zh", context=""):
+    def transcribe(self, path, device, language="zh", context="", progress=None, offset_s=0.0):
         self.calls.append(device)
+        if progress:
+            progress(offset_s + 2.0, offset_s + 5.0)
         return AsrResult([{"start": 1.0, "end": 2.0, "text": "後半段"}], language, 5.0, "faster-whisper/fake/int8",
                          device, 0.1)
 
@@ -59,26 +61,30 @@ def test_llm_takes_the_gpu_midway_and_the_rest_runs_on_cpu(tmp_path, monkeypatch
     monkeypatch.setenv("COMPUTEQUEUE_LOCK", str(tmp_path / "gpu.lock"))
     monkeypatch.setattr("faster_whisper.audio.decode_audio", lambda path, sampling_rate: np.zeros(16000 * 10, "float32"))
 
-    def fake_run(cmd, **kw):
+    def fake_run(self, cmd, progress):
+        progress(5.0, 10.0)
         out = Path(cmd[3])
         out.write_text(json.dumps({"segments": [{"start": 0.0, "end": 4.0, "text": "前半段软件"}], "duration_s": 10.0,
                                    "done_s": 5.0, "yielded": True, "model": "qwen3-asr-1.7b@7278e1e",
                                    "peak_vram_mib": 5000, "seconds": 3}), encoding="utf-8")
         assert cmd[cmd.index("--language") + 1] == "Chinese"
         assert cmd[cmd.index("--context") + 1] == "機器學習"
-        return subprocess.CompletedProcess(cmd, 0, "", "")
+        return 0, ""
 
-    monkeypatch.setattr(asr_mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(QwenAsrEngine, "_run", fake_run)
     whisper = FakeWhisper()
-    r = QwenAsrEngine("python", whisper, "http://127.0.0.1:9").transcribe("a.wav", "cuda", "zh", "機器學習")
+    seen = []
+    r = QwenAsrEngine("python", whisper, "http://127.0.0.1:9").transcribe("a.wav", "cuda", "zh", "機器學習",
+                                                                          progress=lambda d, t: seen.append((d, t)))
     assert whisper.calls == ["cpu"]
+    assert seen == [(5.0, 10.0), (7.0, 10.0)]          # GPU 做到 5 秒；CPU 補的那段接著算
     assert [s["text"] for s in r.segments] == ["前半段軟體", "後半段"]       # 簡轉繁台灣用語
     assert r.segments[1]["start"] == 6.0 and r.segments[1]["end"] == 7.0    # CPU 那段加上 5 秒
     assert r.device == "cuda+cpu" and "faster-whisper" in r.model
 
 
 def test_no_gpu_means_whisper_on_cpu_without_starting_qwen(monkeypatch):
-    monkeypatch.setattr(asr_mod.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("不該啟動 Qwen")))
+    monkeypatch.setattr(QwenAsrEngine, "_run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("不該啟動 Qwen")))
     whisper = FakeWhisper()
     QwenAsrEngine("python", whisper, "http://127.0.0.1:9").transcribe("a.wav", "cpu")
     assert whisper.calls == ["cpu"]
@@ -97,3 +103,13 @@ def test_reserved_window_of_another_project_makes_voxlink_yield(tmp_path, monkey
     assert gpu.choose_device("llm-first", 2000, "")[0] == "cpu"                 # 只保留 GPU：改用 CPU
     table.write_text(json.dumps({"reservations": [{"project": "VoxLink", **every_day}]}), encoding="utf-8")
     assert gpu.choose_device("llm-first", 2000, "")[0] == "cuda"                # 自己的時段照常
+
+
+def test_runner_progress_lines_are_read_from_stderr():
+    """qwen_runner 每批印一行 VOXLINK_PROGRESS，worker 邊讀邊回報；其他 stderr 留著當錯誤訊息。"""
+    import sys
+    code = ("import sys;print('VOXLINK_PROGRESS 60.0 300.0',file=sys.stderr,flush=True);"
+            "print('warn',file=sys.stderr);print('VOXLINK_PROGRESS 120.0 300.0',file=sys.stderr);sys.exit(3)")
+    seen = []
+    rc, err = QwenAsrEngine("python", FakeWhisper(), "")._run([sys.executable, "-c", code], lambda d, t: seen.append((d, t)))
+    assert rc == 3 and seen == [(60.0, 300.0), (120.0, 300.0)] and err.strip() == "warn"

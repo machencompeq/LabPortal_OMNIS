@@ -135,6 +135,22 @@ class HandoffEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class JobEvent(Base):
+    """每個錄音檔自己的轉錄紀錄：上傳、排隊、開始、進度、完成、失敗、重試、修訂。只增不改。
+
+    2026-12 新增的表；舊資料庫啟動時 create_all 會自動建立，不動既有表。
+    """
+    __tablename__ = "job_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    kind: Mapped[str] = mapped_column(String(20))     # uploaded / live / queued / started / progress / completed / failed / retry / edited
+    attempt: Mapped[int] = mapped_column(Integer, default=0)
+    worker_id: Mapped[str] = mapped_column(String(80), default="")
+    message: Mapped[str] = mapped_column(Text, default="")
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)   # 例：{"done_s": 120, "total_s": 3000, "device": "cuda"}
+
+
 class WorkerHeartbeat(Base):
     __tablename__ = "worker_heartbeats"
     worker_id: Mapped[str] = mapped_column(String(80), primary_key=True)

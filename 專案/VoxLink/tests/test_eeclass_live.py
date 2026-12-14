@@ -203,3 +203,22 @@ def test_live_abandoned_page_auto_stops(tmp_path):
     assert sess[0]["live_status"] == "ended"
     rec = c.get(f"/api/v1/recordings/{rid}", headers=A).json()
     assert rec["status"] == "queued" and "自動結束" in rec["error"]
+
+
+def test_live_partial_text_shows_until_committed(tmp_path):
+    """需求 9：還沒定稿的暫定文字馬上看得到；正式段落寫入後暫定文字消失。"""
+    c = TestClient(create_app(Settings(data_dir=tmp_path, admin_token="a", worker_token="w", secure_cookie=False)))
+    rid = c.post("/api/v1/live", headers=A, json={}).json()["id"]
+    c.put(f"/api/v1/live/{rid}/chunks/0", headers=A, content=pcm(1))
+    assert c.post(f"/api/v1/worker/live/{rid}/partial", headers=W,
+                  json={"from_sample": 0, "to_sample": 16000, "text": "各位同學"}).status_code == 200
+    seg = c.get(f"/api/v1/live/{rid}/segments", headers=A).json()
+    assert seg["partial"] == "各位同學" and seg["partial_s"] == 1.0
+    assert c.post(f"/api/v1/worker/live/{rid}/partial", headers=W,
+                  json={"from_sample": 0, "to_sample": 99999, "text": "x"}).status_code == 409
+    c.post(f"/api/v1/worker/live/{rid}/segments", headers=W,
+           json={"from_sample": 0, "to_sample": 16000, "segments": [{"start": 0, "end": 1, "text": "各位同學早"}]})
+    seg = c.get(f"/api/v1/live/{rid}/segments", headers=A).json()
+    assert seg["partial"] == "" and [s["text"] for s in seg["segments"]] == ["各位同學早"]
+    kinds = [e["kind"] for e in c.get(f"/api/v1/recordings/{rid}/events", headers=A).json()["events"]]
+    assert kinds == ["live"]

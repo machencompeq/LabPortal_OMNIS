@@ -4,7 +4,11 @@ LLM 優先：即時預覽預設用 CPU 跑小模型（Worker 端決定），完�
 定稿走一般轉錄佇列，GPU 空著才用 GPU，否則用 CPU。
 
 音訊格式：16 kHz、單聲道、16-bit little-endian PCM（網頁端用 AudioWorklet 轉好）。
-網頁每約 2 秒送一段，序號從 0 起連號；漏段時 API 回 409 告訴網頁下一段該送幾號。
+網頁每 0.5 秒送一段，序號從 0 起連號；漏段時 API 回 409 告訴網頁下一段該送幾號。
+
+延遲（2026-12 需求 9，目標 1～2 秒）：Worker 每收到新音訊就把「還沒定稿的那一小段」整段重轉一次，
+結果當暫定文字（partial）放在記憶體裡給網頁看；累積約 12 秒再在安靜處切開、寫成正式預覽段落。
+暫定文字只存在 API 程序記憶體（單一 uvicorn 程序），重啟就沒了，不影響正式段落與定稿。
 """
 import hashlib
 import secrets
@@ -45,6 +49,12 @@ class LiveResult(BaseModel):
     segments: list[LiveSegmentIn]
 
 
+class LivePartial(BaseModel):
+    from_sample: int = Field(ge=0)
+    to_sample: int = Field(ge=0)
+    text: str = Field(max_length=5000)
+
+
 def wav_header(n_bytes: int) -> bytes:
     return (b"RIFF" + struct.pack("<I", 36 + n_bytes) + b"WAVEfmt " +
             struct.pack("<IHHIIHH", 16, 1, 1, RATE, RATE * 2, 2, 16) + b"data" + struct.pack("<I", n_bytes))
@@ -53,6 +63,7 @@ def wav_header(n_bytes: int) -> bytes:
 def register(app, ctx) -> None:
     cfg = ctx.cfg
     cfg.live_dir.mkdir(parents=True, exist_ok=True)
+    partials: dict[int, dict] = {}      # rec_id → {"from", "to", "text"}：還沒定稿的暫定文字
 
     def pcm_path(rec: Recording) -> Path:
         return cfg.live_dir / f"{rec.id}.pcm"
@@ -70,6 +81,7 @@ def register(app, ctx) -> None:
         rec.live_status, rec.live_seen_at = "ended", utcnow()
         if n == 0:
             rec.status, rec.error = "failed", "沒有收到任何音訊"
+            ctx.log_event(s, rec, "failed", "錄音結束，但沒有收到任何音訊")
             return
         rel = Path(utcnow().strftime("%Y/%m")) / f"{secrets.token_hex(12)}.wav"
         dest = cfg.audio_dir / rel
@@ -85,11 +97,14 @@ def register(app, ctx) -> None:
         rec.audio_path, rec.audio_sha256 = rel.as_posix(), digest.hexdigest()
         rec.size_bytes, rec.duration_s = n + 44, n / 2 / RATE
         rec.status = "queued"
+        ctx.log_event(s, rec, "queued", f"即時錄音結束（{rec.duration_s:.0f} 秒），整段排入定稿轉錄",
+                      total_s=rec.duration_s)
 
     def stop_idle(s) -> None:
         """網頁關掉沒按停止：太久沒收到音訊就自動結束，照樣排定稿。"""
         limit = utcnow() - timedelta(minutes=cfg.live_idle_min)
         for rec in s.scalars(select(Recording).where(Recording.live_status == "live", Recording.live_seen_at < limit)):
+            ctx.log_event(s, rec, "live", f"網頁超過 {cfg.live_idle_min} 分鐘沒送音訊，自動結束錄音")
             finish(s, rec)
             rec.error = "網頁中斷，已自動結束錄音"
 
@@ -113,6 +128,7 @@ def register(app, ctx) -> None:
             rec.course_confirmed, rec.match_source = True, "manual"
         else:
             ctx.apply_match(s, rec)
+        ctx.log_event(s, rec, "live", "開始即時錄音（邊錄邊轉預覽）")
         s.commit()
         return ctx.out(rec)
 
@@ -147,8 +163,11 @@ def register(app, ctx) -> None:
         rec = ctx.get_rec(s, rec_id, owner_id)
         rows = s.scalars(select(LiveSegment).where(LiveSegment.recording_id == rec.id, LiveSegment.id > after)
                          .order_by(LiveSegment.id).limit(500))
+        p = partials.get(rec.id)
+        partial = p["text"] if p and p["from"] >= rec.live_done_samples and rec.live_status in ("live", "ended") else ""
         return {"live_status": rec.live_status, "status": rec.status, "received_s": rec.live_samples / RATE,
-                "transcribed_s": rec.live_done_samples / RATE,
+                "transcribed_s": rec.live_done_samples / RATE, "partial": partial,
+                "partial_s": (p["to"] / RATE) if partial else rec.live_done_samples / RATE,
                 "segments": [{"id": r.id, "start": r.start, "end": r.end, "text": r.text} for r in rows]}
 
     # ── Worker ───────────────────────────────────────────────────────
@@ -191,8 +210,22 @@ def register(app, ctx) -> None:
         s.add_all(LiveSegment(recording_id=rec.id, start=seg.start, end=seg.end, text=seg.text)
                   for seg in body.segments if seg.text.strip())
         rec.live_done_samples = body.to_sample
+        p = partials.get(rec.id)
+        if p and p["from"] < rec.live_done_samples:
+            partials.pop(rec.id, None)     # 暫定文字已被正式段落取代
         if rec.live_status == "ended" and rec.live_done_samples >= rec.live_samples:
             rec.live_status = "done"
             pcm_path(rec).unlink(missing_ok=True)
         s.commit()
         return {"done_samples": rec.live_done_samples, "live_status": rec.live_status}
+
+    @app.post("/api/v1/worker/live/{rec_id}/partial", dependencies=[Depends(ctx.worker)])
+    def worker_partial(rec_id: int, body: LivePartial, s: ctx.DB):
+        """還沒定稿那一小段的暫定文字（每次重轉都整段覆蓋）。"""
+        rec = worker_live(s, rec_id)
+        if body.from_sample != rec.live_done_samples or body.to_sample > rec.live_samples:
+            raise HTTPException(409, {"done_samples": rec.live_done_samples})
+        partials[rec.id] = {"from": body.from_sample, "to": body.to_sample, "text": body.text.strip()}
+        for rid in [r for r in partials if r != rec.id and len(partials) > 50]:
+            partials.pop(rid, None)
+        return {"ok": True}

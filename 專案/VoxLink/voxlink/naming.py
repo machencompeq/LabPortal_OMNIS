@@ -69,11 +69,38 @@ def extension_of(name: str) -> str:
     return m.group(1).lower() if m else "webm"
 
 
-def formatted_name(local: datetime, term: str, course: str, week: int | None, topic: str, ext: str) -> str:
-    """2026-12-14_115-1_機器學習_第14週_注意力機制.wav；沒有課程時 2026-12-14_未匹配課程_錄音.wav。"""
+def formatted_name(local: datetime, term: str, course: str, week: int | None, topic: str, ext: str,
+                   session: int | None = None) -> str:
+    """2026-12-14_115-1_機器學習_第3堂_第14週_注意力機制.wav；沒有課程時 2026-12-14_未匹配課程_錄音.wav。
+
+    session（堂次）見 session_numbers()：有課程時是「第 N 堂」；沒課程時同一天第 2 段起加「第 N 段」。
+    """
     date = local.strftime("%Y-%m-%d")
     if not course:
         parts = [date, topic] if topic else [date, "未匹配課程", "錄音"]
+        if session and session > 1:
+            parts.append(f"第{session}段")
     else:
-        parts = [date, term, course, f"第{week}週" if week else "", topic]
+        parts = [date, term, course, f"第{session}堂" if session else "", f"第{week}週" if week else "", topic]
     return "_".join(p for p in (_clean(x) for x in parts) if p) + f".{ext}"
+
+
+def session_numbers(recs: list, tz_name: str) -> dict[int, int]:
+    """堂次規則（2026-12 需求 3）：
+
+    - 有課程：同一學期、同一門課的錄音依錄音時間排，第 1 筆是第 1 堂、第 2 筆是第 2 堂……
+      同一天同一門課錄兩段（例如上下午、或中間斷掉重錄），也各算一堂，檔名就不會重複。
+    - 沒課程（未匹配或非課程）：同一天依時間排，第 2 段起加「第 N 段」。
+    - 刪掉的錄音不算；改了課程或時間，堂次會跟著重排。
+    recs 需有 id、term、course_name、recorded_at（UTC naive）。
+    """
+    groups: dict[tuple, list] = {}
+    for r in recs:
+        key = (r.term, r.course_name) if r.course_name else ("", "", to_local(r.recorded_at, tz_name).date())
+        groups.setdefault(key, []).append(r)
+    out = {}
+    for items in groups.values():
+        items.sort(key=lambda r: (r.recorded_at, r.id))
+        for n, r in enumerate(items, 1):
+            out[r.id] = n
+    return out

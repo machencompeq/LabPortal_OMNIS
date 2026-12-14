@@ -81,7 +81,7 @@ def test_schedule_match_names_file_and_hands_off(client):
     rec = upload(client, topic="注意力機制")
     assert rec["course_name"] == "機器學習" and rec["week"] == 14 and rec["course_confirmed"]
     assert rec["term"] == "115-1"
-    assert rec["filename"] == "2026-12-15_115-1_機器學習_第14週_注意力機制.m4a"
+    assert rec["filename"] == "2026-12-15_115-1_機器學習_第1堂_第14週_注意力機制.m4a"
     assert handoff(client)["events"] == []            # 還沒轉錄，不交
 
     run_worker(client)
@@ -241,3 +241,79 @@ def test_open_access_needs_no_login_but_worker_still_does(tmp_path):
     assert c.get("/api/v1/recordings").status_code == 200
     assert c.post("/api/v1/worker/claim", json={"worker_id": "w"}).status_code == 401
     assert c.get("/api/v1/handoff/notedistill").status_code == 401
+
+
+def test_same_course_recordings_get_session_numbers(client):
+    """需求 3：同學期同課程依錄音時間編第 N 堂；同一天錄兩段也不重複。沒課程的同一天第 2 段起加第 N 段。"""
+    client.post("/api/v1/courses/import", headers=A, files={"file": ("c.ics", ICS.encode(), "text/calendar")})
+    late = upload(client, when="2026-12-15T11:00:00+08:00")     # 同一天第二段
+    early = upload(client, when="2026-12-15T09:10:00+08:00")
+    first = upload(client, when="2026-12-08T09:30:00+08:00")    # 上週
+    names = {r["id"]: r for r in client.get("/api/v1/recordings", headers=A).json()["recordings"]}
+    assert [names[x["id"]]["session_no"] for x in (first, early, late)] == [1, 2, 3]
+    assert "_機器學習_第2堂_第14週" in names[early["id"]]["filename"]
+    assert "_機器學習_第3堂_第14週" in names[late["id"]]["filename"]
+    assert len({r["filename"] for r in names.values()}) == 3
+    a = upload(client, when="2026-12-13T20:00:00+08:00")
+    b = upload(client, when="2026-12-13T21:00:00+08:00")
+    got = {r["id"]: r["filename"] for r in client.get("/api/v1/recordings", headers=A).json()["recordings"]}
+    assert got[a["id"]] == "2026-12-13_未匹配課程_錄音.m4a"
+    assert got[b["id"]] == "2026-12-13_未匹配課程_錄音_第2段.m4a"
+    client.delete(f"/api/v1/recordings/{first['id']}", headers=A)     # 刪掉後重排
+    assert client.get(f"/api/v1/recordings/{early['id']}", headers=A).json()["session_no"] == 1
+
+
+def test_queue_shows_running_and_waiting_with_task_ids(client):
+    """需求 1：佇列看得到正在轉的、排隊的順序與 task ID；需求 2：每個檔有自己的轉錄紀錄。"""
+    one = upload(client, when="2026-12-13T20:00:00+08:00")
+    two = upload(client, when="2026-12-14T20:00:00+08:00")
+    q = client.get("/api/v1/queue", headers=A).json()
+    assert q["running"] == [] and [(w["task_id"], w["position"]) for w in q["waiting"]] == [
+        (f"VL-{one['id']}", 1), (f"VL-{two['id']}", 2)]
+    job = client.post("/api/v1/worker/claim", headers=W, json={"worker_id": "w1", "info": {"device": "cuda"}}).json()["job"]
+    assert job["id"] == one["id"]
+    r = client.post(f"/api/v1/worker/jobs/{job['id']}/progress", headers=W,
+                    json={"worker_id": "w1", "done_s": 120, "total_s": 600})
+    assert r.status_code == 200
+    q = client.get("/api/v1/queue", headers=A).json()
+    assert [r["task_id"] for r in q["running"]] == [f"VL-{one['id']}"]
+    assert q["running"][0]["progress"]["done_s"] == 120 and q["running"][0]["progress"]["total_s"] == 600
+    assert [(w["task_id"], w["position"]) for w in q["waiting"]] == [(f"VL-{two['id']}", 1)]
+    assert q["workers"][0]["worker_id"] == "w1" and q["workers"][0]["state"] == "busy" and q["workers"][0]["online"]
+    client.post(f"/api/v1/worker/jobs/{job['id']}/fail", headers=W, json={"worker_id": "w1", "error": "boom"})
+    run_worker(client)          # 第二次領到的還是 one（建立時間較早）
+    ev = client.get(f"/api/v1/recordings/{one['id']}/events", headers=A).json()
+    assert ev["task_id"] == f"VL-{one['id']}"
+    assert [e["kind"] for e in ev["events"]] == ["uploaded", "queued", "started", "progress", "failed", "started", "completed"]
+    assert ev["events"][4]["attempt"] == 1 and ev["events"][6]["attempt"] == 2
+    assert "boom" in ev["events"][4]["message"]
+    q = client.get("/api/v1/queue", headers=A).json()
+    assert q["running"] == [] and [r["task_id"] for r in q["recent"]] == [f"VL-{one['id']}"]
+
+
+def test_worker_heartbeat_reports_waiting_reason(client):
+    r = client.post("/api/v1/worker/heartbeat", headers=W, json={"worker_id": "w1", "state": "waiting", "reason": "上課中"})
+    assert r.status_code == 200
+    w = client.get("/api/v1/queue", headers=A).json()["workers"][0]
+    assert (w["state"], w["reason"], w["online"]) == ("waiting", "上課中", True)
+    assert client.post("/api/v1/worker/heartbeat", headers=A, json={"worker_id": "x"}).status_code == 401
+
+
+def test_archive_selected_contains_exactly_selection(client):
+    """需求 5：只打包所選的那幾筆，沒選的不會混進去。"""
+    recs = [upload(client, when=f"2026-12-1{i}T20:00:00+08:00") for i in range(3)]
+    for _ in recs:
+        run_worker(client)
+    chosen = [recs[0], recs[2]]
+    r = client.post("/api/v1/recordings/archive", headers=A, json={"recordings": [
+        {"id": x["id"], "audio": True, "transcript": True, "transcript_format": "txt"} for x in chosen]})
+    assert r.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(r.content)) as archive:
+        names = set(archive.namelist())
+    current = {x["id"]: x for x in client.get("/api/v1/recordings", headers=A).json()["recordings"]}
+    want = set()
+    for x in chosen:
+        name = current[x["id"]]["filename"]
+        stem = name.rsplit(".", 1)[0]
+        want |= {f"{stem}/{name}", f"{stem}/{stem}.txt"}
+    assert names == want

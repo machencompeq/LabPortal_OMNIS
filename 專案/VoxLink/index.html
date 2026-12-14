@@ -141,7 +141,7 @@
     .chip { display: inline-block; border-radius: 20px; padding: 2px 8px; font-size: 10px; font-weight: 700; background: #eef2f0; color: #5d6965; margin-right: 6px; }
     .chip.completed { background: var(--teal-soft); color: var(--teal-dark); }
     .chip.needs_review, .chip.queued, .chip.transcribing { background: #fff3e2; color: var(--orange); }
-    .chip.failed { background: #fbeaea; color: var(--red); }
+    .chip.failed, .chip.live { background: #fbeaea; color: var(--red); }
     .srv-item { padding: 11px 7px; border-top: 1px solid #f0f2f1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; align-items: center; }
     .srv-item .file-info small { white-space: normal; }
     .login-row input { min-height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 8px; font-size: 12px; }
@@ -342,6 +342,51 @@
     .review-dl .btn { padding: 6px 10px; font-size: 11px; }
     @media (max-width: 860px) { .bench { grid-template-columns: 1fr; padding-top: 22px; } }
     @media (max-width: 560px) { .today-list li { grid-template-columns: 1fr auto; } .today-list .t { grid-column: 1 / -1; } .review-body .seg { grid-template-columns: 1fr; gap: 0; } }
+    /* 轉錄佇列（需求 1） */
+    .qbox { display: grid; gap: 6px; font-size: 11px; }
+    .qpanel .qbox { padding: 0 21px 8px; }
+    .q-host { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
+    .q-dot { width: 7px; height: 7px; border-radius: 50%; background: #aab4af; display: inline-block; }
+    .q-dot.on { background: #32a080; } .q-dot.wait { background: var(--orange); } .q-dot.off { background: var(--red); }
+    .q-sec { margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 700; }
+    .q-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; width: 100%; padding: 7px 8px; border: 0; border-radius: 7px; background: #f7faf9; color: var(--ink); text-align: left; font-size: 11px; }
+    button.q-item:hover { background: var(--teal-soft); }
+    .q-item.mine { box-shadow: inset 3px 0 0 var(--teal); }
+    .q-item .q-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .q-item small { grid-column: 2 / -1; color: var(--muted); font-size: 10px; }
+    .q-item .progress { grid-column: 1 / -1; }
+    .task-id { font-family: ui-monospace, Consolas, monospace; font-size: 10px; font-weight: 700; color: var(--teal-dark); background: var(--teal-soft); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+    .progress { height: 4px; border-radius: 3px; background: #e3ebe8; overflow: hidden; }
+    .progress > i { display: block; height: 100%; background: var(--teal); transition: width .4s ease; }
+    .progress.indet > i { width: 30% !important; animation: indet 1.4s ease-in-out infinite; }
+    @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+    .q-empty { color: var(--muted); font-size: 11px; padding: 4px 0; }
+    .q-scope { margin: 0; padding: 0 21px 14px; color: var(--muted); font-size: 10px; }
+    .upload-progress { margin-top: 8px; }
+    /* 依學期 → 課程 → 堂次 收合（需求 7、8） */
+    .history-table tr.group-row td { background: #f8faf9; padding-top: 9px; padding-bottom: 9px; }
+    .history-table tr.group-row.term td { background: #eef4f2; }
+    .group-toggle { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--ink); font-size: 12px; font-weight: 750; padding: 2px 0; }
+    .group-row.course .group-toggle { font-size: 12px; font-weight: 650; padding-left: 18px; }
+    .group-toggle svg { width: 13px; height: 13px; color: var(--muted); transition: transform .15s ease; }
+    .group-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+    .group-row small { margin-left: 10px; color: var(--muted); font-size: 10px; font-weight: 500; }
+    .history-table th.select-cell input:indeterminate, .history-table tr.group-row .select-cell input:indeterminate { border-color: var(--teal); background: white linear-gradient(var(--teal), var(--teal)) center / 9px 2px no-repeat; }
+    .history-table tr.group-row .select-cell input:checked { border-color: var(--teal); background: var(--teal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat; }
+    .session-chip { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 4px; background: #eef2f0; color: #40514c; font-size: 10px; font-weight: 700; }
+    /* 逐檔轉錄紀錄（需求 2） */
+    .history-log { list-style: none; margin: 0; padding: 0; max-height: min(52vh, 480px); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: #fbfdfc; }
+    .history-log li { display: grid; grid-template-columns: 118px 78px minmax(0, 1fr); gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 11px; align-items: baseline; }
+    .history-log li:last-child { border-bottom: 0; }
+    .history-log time { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .history-log .empty { display: block; color: var(--muted); }
+    .live-partial { color: var(--muted); }
+    @media (max-width: 560px) {
+      .history-table tbody tr.group-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #eef4f2; }
+      .history-table tbody tr.group-row.course { background: #f8faf9; }
+      .history-table tbody tr.group-row td { display: block; padding: 0; background: transparent; }
+      .history-log li { grid-template-columns: 1fr; gap: 2px; }
+    }
     @media (prefers-reduced-motion: reduce) { *, *:before, *:after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
   </style>
 </head>
@@ -395,6 +440,10 @@
           <div class="recent-head"><strong>最近錄音</strong><a href="#recordings">全部紀錄</a></div>
           <ul class="recent-list" id="recentList"><li class="empty">登入後顯示</li></ul>
         </div>
+        <div class="recent server-only">
+          <div class="recent-head"><strong>轉錄佇列</strong><a href="#recordings">詳細</a></div>
+          <div class="qbox" id="homeQueue"><span class="q-empty">登入後顯示</span></div>
+        </div>
       </div>
     </section>
 
@@ -427,7 +476,7 @@
               <small class="waveform-hint" id="waveformHint">開始錄音後顯示即時聲波</small>
             </div>
             <div class="live-panel" id="livePanel" hidden>
-              <div class="live-head"><strong>即時逐字稿（預覽）<span class="live-course" id="liveCourse"></span></strong><span class="live-state"><span class="net ok" id="liveNet">網路正常</span><small id="liveStatus"></small></span></div>
+              <div class="live-head"><strong>即時逐字稿（預覽）<span class="live-course" id="liveCourse"></span></strong><span class="live-state"><span class="net ok" id="liveNet">網路正常</span><small id="liveLag"></small><small id="liveStatus"></small></span></div>
               <div class="live-text" id="liveText" aria-live="polite"></div>
             </div>
           </div>
@@ -470,8 +519,9 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/></svg>
             <span id="filenamePreview">YYYY-MM-DD_課程名稱_錄音檔名.mp3</span>
           </div>
+          <div class="progress upload-progress" id="uploadProgress" hidden><i style="width:0"></i></div>
           <div class="save-row">
-            <small id="saveHint">新增音檔後即可套用命名並下載</small>
+            <small id="saveHint" aria-live="polite">新增音檔後即可套用命名並下載</small>
             <button type="button" class="btn primary server-only" id="uploadButton" disabled>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
               上傳並轉錄
@@ -489,12 +539,16 @@
 
     <section class="view" id="recordingsView" aria-labelledby="recordingsTab">
       <div class="history-head">
-        <div><h1>錄音紀錄</h1>        <p>依年份／月份篩選；直接勾選整筆會同時選錄音與逐字稿，也可分開勾選（逐字稿可選格式），再下載或打包所選檔案。</p></div>
+        <div><h1>錄音紀錄</h1>        <p>依學期 → 課程 → 堂次收合，同一門課由新到舊。勾選整筆會同時選錄音與逐字稿，也可分開勾選（逐字稿可選格式），再按「下載所選」。</p></div>
         <div class="history-actions">
           <span class="chip">只顯示你的紀錄</span>
-          <button type="button" class="btn primary server-only" id="archiveAllButton">打包全部逐字稿</button>
         </div>
       </div>
+      <section class="panel queue qpanel server-only" aria-labelledby="queueTitle">
+        <div class="queue-head"><h2 id="queueTitle">轉錄佇列</h2><span class="queue-count" id="queueCount"></span></div>
+        <div class="qbox" id="recQueue"><span class="q-empty">載入中…</span></div>
+        <p class="q-scope">只列聲鏈自己的轉錄工作（先進先出）；同一台主機上其他系統（例如地端 LLM）的工作不在這裡。點一筆可看它的轉錄紀錄。</p>
+      </section>
       <section class="panel queue server-only" aria-labelledby="serverTitle">
       <div class="queue-head"><h2 id="serverTitle">伺服器錄音與逐字稿</h2><span class="queue-count" id="serverCount"></span></div>
       <div class="history-tools" role="search" aria-label="搜尋錄音紀錄">
@@ -518,15 +572,17 @@
       </div>
       <div class="history-meta" id="historyMeta">登入後載入最近 500 筆紀錄</div>
       <div class="history-bulk">
-        <button type="button" class="btn" id="downloadSelectionButton" disabled>下載所選</button>
-        <small class="archive-note">只選一個檔直接下載；多個打包成 ZIP</small>
+        <button type="button" class="btn primary" id="downloadSelectionButton" disabled>下載所選</button>
+        <small class="archive-note">只選一個檔直接下載；多個打包成 ZIP，只含勾選的檔案</small>
+        <button type="button" class="btn" id="clearSelectionButton" hidden>取消選取</button>
+        <button type="button" class="btn" id="expandAllButton">全部展開</button>
         <span class="selection-count" id="selectionCount">已選 0 筆</span>
       </div>
       <div class="queue-empty" id="serverEmpty">還沒有上傳的錄音。</div>
       <div class="history-table-wrap">
         <table class="history-table">
           <caption class="sr-only">伺服器錄音紀錄</caption>
-          <thead><tr><th class="select-cell" scope="col">選取</th><th scope="col">錄音時間</th><th scope="col">檔名</th><th scope="col">課程與主題</th><th scope="col">狀態</th><th scope="col">長度（時:分:秒）</th><th scope="col" class="pick-head">錄音</th><th scope="col" class="pick-head">逐字稿</th><th scope="col">逐字稿格式</th><th scope="col">送去蒸餾</th><th scope="col">編輯</th></tr></thead>
+          <thead><tr><th class="select-cell" scope="col"><input type="checkbox" id="selectAll" aria-label="全選目前列出的錄音（錄音與逐字稿）" title="全選目前列出的錄音"></th><th scope="col">錄音時間</th><th scope="col">檔名</th><th scope="col">課程・堂次・主題</th><th scope="col">狀態</th><th scope="col">長度（時:分:秒）</th><th scope="col" class="pick-head">錄音</th><th scope="col" class="pick-head">逐字稿</th><th scope="col">逐字稿格式</th><th scope="col">送去蒸餾</th><th scope="col">編輯</th></tr></thead>
           <tbody id="serverList"></tbody>
         </table>
       </div>
@@ -544,7 +600,6 @@
         </div>
         <div class="history-bulk">
           <button type="button" class="btn" id="demoDownloadSelection" disabled>下載所選</button>
-          <button type="button" class="btn primary" id="demoArchiveAll">打包全部逐字稿</button>
           <small class="archive-note">只選一個檔直接下載；多個打包成 ZIP</small>
           <span class="selection-count" id="demoSelectionCount">已選 0 筆示範資料</span>
         </div>
@@ -663,6 +718,15 @@
     </form>
   </dialog>
 
+  <dialog class="edit-dialog review-dialog" id="historyDialog" aria-labelledby="historyTitle">
+    <form method="dialog">
+      <div class="review-top"><h2 id="historyTitle">轉錄紀錄</h2><span class="task-id" id="historyTask"></span></div>
+      <p class="hint" id="historyMeta"></p>
+      <ul class="history-log" id="historyLog"></ul>
+      <div class="edit-actions"><button type="submit" class="btn">關閉</button></div>
+    </form>
+  </dialog>
+
   <script src="voxlink-live.js"></script>
   <script>
     (() => {
@@ -688,8 +752,8 @@
           $(`#${v}Tab`).setAttribute("aria-current", v === name ? "page" : "false");
         }
         if (location.hash.slice(1) !== name) history.replaceState(null, "", name === "home" ? location.pathname + location.search : `#${name}`);
-        if (name === "settings") clearTimeout(pollTimer);
-        if (name !== "settings" && SERVER) refreshServer();
+        if (name === "settings") { clearTimeout(pollTimer); clearTimeout(queueTimer); }
+        if (name !== "settings" && SERVER) { refreshServer(); loadQueue(); }
         if (name === "settings" && SERVER) loadEeclass();
       }
 
@@ -753,9 +817,6 @@
       });
       $("#demoDownloadSelection").addEventListener("click", () => {
         showToast("這是假資料預覽，沒有實際錄音或逐字稿可下載。");
-      });
-      $("#demoArchiveAll").addEventListener("click", () => {
-        showToast("這是假資料預覽，沒有實際逐字稿可打包。");
       });
       filterDemoRows();
 
@@ -1112,11 +1173,23 @@
         return SERVER && $("#liveToggle").checked && window.VoxLinkLive && window.VoxLinkLive.supported();
       }
 
-      function appendLiveText(segments) {
-        if (!segments.length) return;
+      // 正式預覽段落接在後面；還沒切段的暫定文字（灰色）約每秒整段更新
+      function appendLiveText(segments, info) {
         const box = $("#liveText");
+        const partialText = (info && info.partial) || "";
+        let done = box.querySelector(".live-done");
+        if (info && info.live_status === "live") {
+          const behind = Math.max(0, info.received_s - Math.max(info.partial_s || 0, info.transcribed_s || 0));
+          $("#liveLag").textContent = `文字落後約 ${behind.toFixed(1)} 秒`;
+        }
+        if (!done && !segments.length && !partialText) return;
         const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-        box.textContent += segments.map((segment) => segment.text).join("");
+        if (!done) {
+          done = el("span", { className: "live-done" });
+          box.append(done, el("span", { className: "live-partial" }));
+        }
+        if (segments.length) done.textContent += segments.map((segment) => segment.text).join("");
+        box.querySelector(".live-partial").textContent = partialText;
         if (atBottom) box.scrollTop = box.scrollHeight;
       }
 
@@ -1162,6 +1235,7 @@
         }
         $("#recordButton").disabled = false;
         $("#liveText").textContent = "";
+        $("#liveLag").textContent = "";
         $("#liveCourse").textContent = course || (state.matchedEvent ? state.matchedEvent.title : "未指定課程");
         updateNet();
         $("#livePanel").hidden = false;
@@ -1357,6 +1431,125 @@
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
       }
 
+      // ── 錄音紀錄：學期 → 課程 → 堂次 收合，先依課程、再依時間（新到舊）排（需求 7、8）──
+      // 學期照台灣學年度：8 月～隔年 1 月上學期（例 115-1），2～7 月下學期（115-2）。伺服器已算好 rec.term。
+      const termOf = (rec) => {
+        if (rec.term) return rec.term;
+        const d = new Date(rec.recorded_at), y = d.getFullYear(), m = d.getMonth() + 1;
+        return m >= 8 ? `${y - 1911}-1` : m === 1 ? `${y - 1912}-1` : `${y - 1912}-2`;
+      };
+      const termLabel = (term) => { const [y, n] = term.split("-"); return n ? `${term} 學期（${y} 學年度${n === "1" ? "上" : "下"}學期）` : term; };
+      const termRank = (term) => { const [y, n] = term.split("-").map(Number); return (y || 0) * 10 + (n || 0); };
+      const NON_COURSE = "\u0001非課程", UNMATCHED = "\u0002未匹配課程";
+      const courseKeyOf = (rec) => rec.course_name || (rec.course_confirmed ? NON_COURSE : UNMATCHED);
+      const courseLabel = (key) => key.replace(/^[\u0001\u0002]/, "");
+      // 收合狀態只存在這台瀏覽器；沒動過的群組：最新學期展開、課程收合
+      let groupState = {};
+      try { groupState = JSON.parse(prefGet("groups.v1", "{}")) || {}; } catch (error) { groupState = {}; }
+      let forceOpen = false;
+      let filteredRecordings = [];
+      const isOpen = (key, fallback) => forceOpen || (key in groupState ? groupState[key] : fallback);
+      function setOpen(keys, open) {
+        for (const key of keys) groupState[key] = open;
+        prefSet("groups.v1", JSON.stringify(groupState));
+        renderFilteredServer();
+      }
+      const selectable = (rec) => hasAudio(rec) || hasTranscript(rec);
+      const fullyPicked = (rec) => (!hasAudio(rec) || pickedAudio.has(rec.id)) && (!hasTranscript(rec) || pickedTranscript.has(rec.id));
+      function pickAll(recs, on) {
+        for (const rec of recs) { pick(rec, "audio", on); pick(rec, "transcript", on); }
+      }
+      // 三態勾選框：全選／部分（indeterminate）／沒選
+      function setTri(input, recs) {
+        const sel = recs.filter(selectable);
+        const any = sel.some((rec) => isPicked(rec.id));
+        const all = sel.length > 0 && sel.every(fullyPicked);
+        input.checked = all;
+        input.indeterminate = any && !all;
+        input.disabled = sel.length === 0;
+      }
+      const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+
+      function groupRow(kind, key, label, note, recs, open, fallback) {
+        const box = el("input", { type: "checkbox" });
+        box.setAttribute("aria-label", `選取「${label}」裡的全部錄音`);
+        box.groupRecs = recs;
+        setTri(box, recs);
+        box.addEventListener("change", () => { pickAll(recs, box.checked); renderFilteredServer(); });
+        const toggle = el("button", { type: "button", className: "group-toggle", innerHTML: CHEVRON });
+        toggle.append(label);
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.addEventListener("click", () => setOpen([key], !isOpen(key, fallback)));
+        const cell = el("td", { colSpan: 10 }, toggle, note ? el("small", { textContent: note }) : null);
+        return el("tr", { className: `group-row ${kind}` }, el("td", { className: "select-cell" }, box), cell);
+      }
+
+      function recordingRow(rec) {
+        const course = rec.course_name ? `${rec.course_name}${rec.week ? ` · 第 ${rec.week} 週` : ""}` : (rec.course_confirmed ? "非課程" : "未匹配課程");
+        const transcriptFormat = el("select", {},
+          new Option("Markdown", "md"), new Option("TXT", "txt"), new Option("SRT", "srt"), new Option("VTT", "vtt"));
+        transcriptFormat.setAttribute("aria-label", `${rec.filename} 逐字稿格式`);
+        transcriptFormat.value = recordingFormats.get(rec.id) || defaultFormat();
+        transcriptFormat.disabled = !hasTranscript(rec);
+        transcriptFormat.addEventListener("change", () => recordingFormats.set(rec.id, transcriptFormat.value));
+        const audioPick = el("input", { type: "checkbox", className: "pick", checked: pickedAudio.has(rec.id), disabled: !hasAudio(rec) });
+        audioPick.setAttribute("aria-label", `要錄音：${rec.filename}`);
+        const transcriptPick = el("input", { type: "checkbox", className: "pick", checked: pickedTranscript.has(rec.id), disabled: !hasTranscript(rec) });
+        transcriptPick.setAttribute("aria-label", `要逐字稿：${rec.filename}`);
+        if (!hasTranscript(rec)) transcriptPick.title = rec.status === "failed" ? "轉錄失敗，沒有逐字稿" : "轉錄完成後才能選";
+        const rowPick = el("input", { type: "checkbox", checked: isPicked(rec.id), disabled: !selectable(rec) });
+        rowPick.setAttribute("aria-label", `選取 ${rec.filename}（錄音與逐字稿）`);
+        let row;
+        const sync = () => {
+          rowPick.checked = isPicked(rec.id);
+          audioPick.checked = pickedAudio.has(rec.id);
+          transcriptPick.checked = pickedTranscript.has(rec.id);
+          row.classList.toggle("is-selected", rowPick.checked);
+          updateArchiveControls();
+        };
+        audioPick.addEventListener("change", () => { pick(rec, "audio", audioPick.checked); sync(); });
+        transcriptPick.addEventListener("change", () => { pick(rec, "transcript", transcriptPick.checked); sync(); });
+        rowPick.addEventListener("change", () => { pickAll([rec], rowPick.checked); sync(); });
+        const distill = el("input", { type: "checkbox", checked: rec.send_to_distill });
+        distill.setAttribute("aria-label", `${rec.filename} 送去 NoteDistill 知識蒸餾`);
+        distill.addEventListener("change", () => patch(rec.id, { send_to_distill: distill.checked }));
+        const edit = el("td", { className: "c-edit" }, rec.status === "live" ? null : (hasTranscript(rec) ? reviewButton(rec) : editButton(rec)));
+        if (rec.status === "failed") {
+          const retry = el("button", { type: "button", className: "btn", textContent: "重試" });
+          retry.addEventListener("click", () => api(`recordings/${rec.id}/retry`, { method: "POST" }).then(() => { refreshServer(); loadQueue(); }).catch((e) => showToast(e.message)));
+          edit.append(retry);
+        }
+        const log = el("button", { type: "button", className: "btn", textContent: "紀錄", title: `${rec.task_id || ""} 的轉錄紀錄` });
+        log.addEventListener("click", () => openHistory(rec.id, rec.filename));
+        edit.append(log);
+        const remove = el("button", { type: "button", className: "icon-btn", title: "刪除錄音與逐字稿", innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18m-2 0-1 14H6L5 6m3 0V4h8v2m-7 4v6m4-6v6"/></svg>' });
+        remove.setAttribute("aria-label", `刪除 ${rec.filename}`);
+        remove.addEventListener("click", () => {
+          if (!confirm(`刪除「${rec.filename}」？音檔與逐字稿都會刪除，無法復原。`)) return;
+          api(`recordings/${rec.id}`, { method: "DELETE" }).then(refreshServer).catch((e) => showToast(e.message));
+        });
+        edit.append(remove);
+        row = el("tr", { className: isPicked(rec.id) ? "is-selected" : "" },
+          el("td", { className: "select-cell" }, rowPick),
+          el("td", { className: "c-time", textContent: formatDate(new Date(rec.recorded_at)) }),
+          el("td", { className: "recording-name c-name", textContent: rec.filename, title: rec.original_filename }),
+          el("td", { className: "c-course" },
+            rec.session_no && rec.course_name ? el("span", { className: "session-chip", textContent: `第 ${rec.session_no} 堂` }) : null,
+            el("span", { textContent: course }),
+            rec.topic ? el("small", { className: "recording-detail", textContent: rec.topic }) : null,
+            rec.match_note ? el("small", { className: "match-note", textContent: rec.match_note }) : null),
+          el("td", { className: "c-status" }, el("span", { className: `chip ${rec.status}`, textContent: STATUS[rec.status] || rec.status }),
+            rec.error ? el("small", { className: "recording-detail", textContent: rec.error }) : null),
+          el("td", { className: "c-length", textContent: formatDuration(rec.duration_s) }),
+          el("td", { className: "c-audio" }, audioPick),
+          el("td", { className: "c-transcript" }, transcriptPick),
+          el("td", { className: "c-format" }, transcriptFormat),
+          el("td", { className: "c-distill" }, el("label", { title: "交給 NoteDistill 知識蒸餾" }, distill,
+            rec.distill_published ? el("small", { textContent: "已送" }) : null)),
+          edit);
+        return row;
+      }
+
       function renderFilteredServer() {
         const search = $("#historySearch").value.trim().toLocaleLowerCase();
         const course = $("#historyCourseFilter").value;
@@ -1364,7 +1557,7 @@
         const year = $("#historyYearFilter").value;
         const month = $("#historyMonthFilter").value;
         const recordings = serverRecordings.filter((rec) => {
-          const searchable = [rec.filename, rec.original_filename, rec.course_name, rec.topic, rec.term, rec.week]
+          const searchable = [rec.filename, rec.original_filename, rec.course_name, rec.topic, rec.term, rec.week, rec.task_id]
             .filter((value) => value !== null && value !== undefined).join(" ").toLocaleLowerCase();
           const date = recordingDateKey(rec.recorded_at);
           return (!search || searchable.includes(search))
@@ -1373,75 +1566,54 @@
             && (!year || date.slice(0, 4) === year)
             && (!month || Number(date.slice(5, 7)) === Number(month));
         });
-        const list = $("#serverList");
-        list.replaceChildren();
+        filteredRecordings = recordings;
+        // 勾選只留在目前篩選看得到的錄音上：下載的永遠是畫面上勾著的那些
+        const visible = new Set(recordings.map((rec) => rec.id));
+        for (const set of [pickedAudio, pickedTranscript]) for (const id of [...set]) if (!visible.has(id)) set.delete(id);
+        forceOpen = Boolean(search || course || status || year || month);
+
+        const terms = new Map();
+        for (const rec of recordings) {
+          const term = termOf(rec);
+          if (!terms.has(term)) terms.set(term, new Map());
+          const courses = terms.get(term), key = courseKeyOf(rec);
+          if (!courses.has(key)) courses.set(key, []);
+          courses.get(key).push(rec);
+        }
+        const termKeys = [...terms.keys()].sort((a, b) => termRank(b) - termRank(a));
+        const rows = [];
+        termKeys.forEach((term, index) => {
+          const courses = terms.get(term);
+          const courseKeys = [...courses.keys()].sort((a, b) =>
+            Number(/^[\u0001\u0002]/.test(a)) - Number(/^[\u0001\u0002]/.test(b)) || a.localeCompare(b, "zh-Hant"));
+          const termRecs = courseKeys.flatMap((key) => courses.get(key));
+          const tKey = `t:${term}`, tFallback = index === 0;
+          const tOpen = isOpen(tKey, tFallback);
+          rows.push(groupRow("term", tKey, termLabel(term), `${courseKeys.length} 門課 · ${termRecs.length} 筆`, termRecs, tOpen, tFallback));
+          if (!tOpen) return;
+          for (const key of courseKeys) {
+            const recs = courses.get(key).sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at) || b.id - a.id);
+            const cKey = `c:${term}:${key}`;
+            const cOpen = isOpen(cKey, false);
+            const pending = recs.filter((rec) => ["live", "queued", "transcribing"].includes(rec.status)).length;
+            const review = recs.filter((rec) => rec.status === "needs_review").length;
+            const failed = recs.filter((rec) => rec.status === "failed").length;
+            const note = [`${recs.length} ${/^[\u0001\u0002]/.test(key) ? "筆" : "堂"}`, `最近 ${formatDate(new Date(recs[0].recorded_at))}`,
+              pending ? `${pending} 筆處理中` : "", review ? `${review} 筆待確認` : "", failed ? `${failed} 筆失敗` : ""].filter(Boolean).join(" · ");
+            rows.push(groupRow("course", cKey, courseLabel(key), note, recs, cOpen, false));
+            if (cOpen) for (const rec of recs) rows.push(recordingRow(rec));
+          }
+        });
+        $("#serverList").replaceChildren(...rows);
         $("#serverEmpty").hidden = recordings.length > 0;
-        $("#serverEmpty").textContent = serverRecordings.length
-          ? "沒有符合篩選條件的錄音紀錄。"
-          : "還沒有上傳的錄音。";
+        $("#serverEmpty").textContent = serverRecordings.length ? "沒有符合篩選條件的錄音紀錄。" : "還沒有上傳的錄音。";
         $("#serverCount").textContent = recordings.length === serverRecordings.length
           ? `${serverRecordings.length} 筆`
           : `${recordings.length} / ${serverRecordings.length} 筆`;
-        for (const rec of recordings) {
-          const course = rec.course_name ? `${rec.course_name}${rec.week ? ` · 第 ${rec.week} 週` : ""}` : (rec.course_confirmed ? "非課程" : "未匹配課程");
-          const transcriptFormat = el("select", {},
-            new Option("Markdown", "md"), new Option("TXT", "txt"), new Option("SRT", "srt"), new Option("VTT", "vtt"));
-          transcriptFormat.setAttribute("aria-label", `${rec.filename} 逐字稿格式`);
-          transcriptFormat.value = recordingFormats.get(rec.id) || defaultFormat();
-          transcriptFormat.disabled = !hasTranscript(rec);
-          transcriptFormat.addEventListener("change", () => recordingFormats.set(rec.id, transcriptFormat.value));
-          const audioPick = el("input", { type: "checkbox", className: "pick", checked: pickedAudio.has(rec.id), disabled: !hasAudio(rec) });
-          audioPick.setAttribute("aria-label", `要錄音：${rec.filename}`);
-          const transcriptPick = el("input", { type: "checkbox", className: "pick", checked: pickedTranscript.has(rec.id), disabled: !hasTranscript(rec) });
-          transcriptPick.setAttribute("aria-label", `要逐字稿：${rec.filename}`);
-          if (!hasTranscript(rec)) transcriptPick.title = rec.status === "failed" ? "轉錄失敗，沒有逐字稿" : "轉錄完成後才能選";
-          const rowPick = el("input", { type: "checkbox", checked: isPicked(rec.id), disabled: !hasAudio(rec) && !hasTranscript(rec) });
-          rowPick.setAttribute("aria-label", `選取 ${rec.filename}（錄音與逐字稿）`);
-          let row;
-          const sync = () => {
-            rowPick.checked = isPicked(rec.id);
-            audioPick.checked = pickedAudio.has(rec.id);
-            transcriptPick.checked = pickedTranscript.has(rec.id);
-            row.classList.toggle("is-selected", rowPick.checked);
-            updateArchiveControls();
-          };
-          audioPick.addEventListener("change", () => { pick(rec, "audio", audioPick.checked); sync(); });
-          transcriptPick.addEventListener("change", () => { pick(rec, "transcript", transcriptPick.checked); sync(); });
-          rowPick.addEventListener("change", () => { pick(rec, "audio", rowPick.checked); pick(rec, "transcript", rowPick.checked); sync(); });
-          const distill = el("input", { type: "checkbox", checked: rec.send_to_distill });
-          distill.setAttribute("aria-label", `${rec.filename} 送去 NoteDistill 知識蒸餾`);
-          distill.addEventListener("change", () => patch(rec.id, { send_to_distill: distill.checked }));
-          const edit = el("td", { className: "c-edit" }, rec.status === "live" ? null : (hasTranscript(rec) ? reviewButton(rec) : editButton(rec)));
-          if (rec.status === "failed") {
-            const retry = el("button", { type: "button", className: "btn", textContent: "重試" });
-            retry.addEventListener("click", () => api(`recordings/${rec.id}/retry`, { method: "POST" }).then(refreshServer).catch((e) => showToast(e.message)));
-            edit.append(retry);
-          }
-          const remove = el("button", { type: "button", className: "icon-btn", title: "刪除錄音與逐字稿", innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18m-2 0-1 14H6L5 6m3 0V4h8v2m-7 4v6m4-6v6"/></svg>' });
-          remove.setAttribute("aria-label", `刪除 ${rec.filename}`);
-          remove.addEventListener("click", () => {
-            if (!confirm(`刪除「${rec.filename}」？音檔與逐字稿都會刪除，無法復原。`)) return;
-            api(`recordings/${rec.id}`, { method: "DELETE" }).then(refreshServer).catch((e) => showToast(e.message));
-          });
-          edit.append(remove);
-          row = el("tr", { className: isPicked(rec.id) ? "is-selected" : "" },
-            el("td", { className: "select-cell" }, rowPick),
-            el("td", { className: "c-time", textContent: formatDate(new Date(rec.recorded_at)) }),
-            el("td", { className: "recording-name c-name", textContent: rec.filename, title: rec.original_filename }),
-            el("td", { className: "c-course" }, el("span", { textContent: course }),
-              rec.topic ? el("small", { className: "recording-detail", textContent: rec.topic }) : null,
-              rec.match_note ? el("small", { className: "match-note", textContent: rec.match_note }) : null),
-            el("td", { className: "c-status" }, el("span", { className: `chip ${rec.status}`, textContent: STATUS[rec.status] || rec.status }),
-              rec.error ? el("small", { className: "recording-detail", textContent: rec.error }) : null),
-            el("td", { className: "c-length", textContent: formatDuration(rec.duration_s) }),
-            el("td", { className: "c-audio" }, audioPick),
-            el("td", { className: "c-transcript" }, transcriptPick),
-            el("td", { className: "c-format" }, transcriptFormat),
-            el("td", { className: "c-distill" }, el("label", { title: "交給 NoteDistill 知識蒸餾" }, distill,
-              rec.distill_published ? el("small", { textContent: "已送" }) : null)),
-            edit);
-          list.append(row);
-        }
+        const allOpen = forceOpen || allGroupKeys().every((key) => isOpen(key, key === `t:${termKeys[0]}`));
+        $("#expandAllButton").textContent = allOpen ? "全部收合" : "全部展開";
+        $("#expandAllButton").disabled = forceOpen || !recordings.length;
+        $("#expandAllButton").title = forceOpen ? "有篩選條件時會全部展開" : "";
         updateArchiveControls();
       }
 
@@ -1485,14 +1657,28 @@
         $(selector).addEventListener(selector === "#historySearch" ? "input" : "change", renderFilteredServer);
       }
 
+      function allGroupKeys() {
+        const keys = new Set();
+        for (const rec of filteredRecordings) {
+          const term = termOf(rec);
+          keys.add(`t:${term}`).add(`c:${term}:${courseKeyOf(rec)}`);
+        }
+        return [...keys];
+      }
+      $("#expandAllButton").addEventListener("click", () => setOpen(allGroupKeys(), $("#expandAllButton").textContent === "全部展開"));
+      $("#clearSelectionButton").addEventListener("click", () => { pickedAudio.clear(); pickedTranscript.clear(); renderFilteredServer(); });
+      $("#selectAll").addEventListener("change", (event) => { pickAll(filteredRecordings, event.target.checked); renderFilteredServer(); });
+
       function updateArchiveControls() {
-        const visibleIds = visibleRecordingIds;
         const files = pickedAudio.size + pickedTranscript.size;
         const recs = new Set([...pickedAudio, ...pickedTranscript]).size;
         $("#selectionCount").textContent = `已選 ${recs} 筆（錄音 ${pickedAudio.size}、逐字稿 ${pickedTranscript.size}）`;
         const download = $("#downloadSelectionButton");
         download.disabled = files === 0;
-        download.textContent = files <= 1 ? "下載所選" : `打包所選 ${files} 個檔案`;
+        download.textContent = files <= 1 ? "下載所選" : `下載所選（${files} 個檔案打包成 ZIP）`;
+        $("#clearSelectionButton").hidden = files === 0;
+        setTri($("#selectAll"), filteredRecordings);
+        for (const box of document.querySelectorAll("#serverList tr.group-row input")) setTri(box, box.groupRecs || []);
       }
 
 
@@ -1523,7 +1709,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload),
           });
-          await saveDownload(response, payload.include_all ? "VoxLink-全部逐字稿.zip" : "VoxLink-選取錄音與逐字稿.zip");
+          await saveDownload(response, "VoxLink-選取錄音與逐字稿.zip");
         } catch (error) {
           showToast(`打包失敗：${error.message}`);
         }
@@ -1565,13 +1751,154 @@
           });
         }
       });
-      $("#archiveAllButton").addEventListener("click", () => downloadArchive({
-        include_all: true,
-        recordings: serverRecordings.map((rec) => ({
-          id: rec.id,
-          transcript_format: recordingFormats.get(rec.id) || defaultFormat(),
-        })),
-      }));
+      // ── 轉錄佇列（需求 1）、上傳後追蹤（需求 10）、逐檔轉錄紀錄（需求 2）──────────
+      // 只看得到聲鏈自己的工作（API 的工作表與 worker 心跳）；同主機其他系統的排程不在範圍內。
+      let queueTimer;
+      let activeIds = "";
+      let tracked = null;            // 剛上傳的那一筆：{ id }
+      const clockText = (s) => { const x = Math.max(0, Math.round(s || 0)); const h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, sec = x % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`; };
+      const ago = (iso) => { if (!iso) return ""; const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? "剛剛" : s < 3600 ? `${Math.round(s / 60)} 分鐘前` : s < 86400 ? `${Math.round(s / 3600)} 小時前` : formatDate(new Date(iso)); };
+      const deviceName = (d) => (d === "cuda" ? "GPU" : d === "cpu" ? "CPU" : d === "cuda+cpu" ? "GPU＋CPU" : d || "");
+
+      function progressBar(fraction) {
+        const bar = el("div", { className: fraction == null ? "progress indet" : "progress" }, el("i"));
+        bar.firstChild.style.width = `${Math.round(Math.min(1, Math.max(0, fraction ?? 0)) * 100)}%`;
+        return bar;
+      }
+      function runningFraction(item) {
+        const p = item.progress;
+        return p && p.total_s ? p.done_s / p.total_s : null;
+      }
+      function queueButton(item, right, detail, bar) {
+        const button = el("button", { type: "button", className: `q-item${tracked && tracked.id === item.id ? " mine" : ""}` },
+          el("span", { className: "task-id", textContent: item.task_id }),
+          el("span", { className: "q-name", textContent: item.filename, title: item.filename }),
+          right, detail ? el("small", { textContent: detail }) : null, bar || null);
+        button.addEventListener("click", () => openHistory(item.id, item.filename));
+        return button;
+      }
+      function hostLine(workers, running) {
+        if (!workers.length) return el("div", { className: "q-host" }, el("span", { className: "q-dot off" }), "轉錄主機還沒連線過");
+        return el("div", { className: "q-host" }, ...workers.slice(0, 2).flatMap((w) => {
+          const state = !w.online ? ["off", `離線（最後連線 ${ago(w.seen_at)}）`]
+            : w.state === "busy" ? ["on", "轉錄中"]
+            : w.state === "waiting" ? ["wait", `等待中：${w.reason || "讓路給其他工作"}`]
+            : ["on", "待命，有工作就會接"];
+          return [el("span", { className: `q-dot ${state[0]}` }), el("span", { textContent: `轉錄主機 ${w.worker_id}：${state[1]}` })];
+        }));
+      }
+      function renderQueue(q, box, full) {
+        const parts = [hostLine(q.workers, q.running)];
+        const section = (title) => el("div", { className: "q-sec", textContent: title });
+        if (q.live.length) {
+          parts.push(section("即時錄音"));
+          for (const item of q.live) parts.push(queueButton(item, el("span", { className: "chip live", textContent: item.live_status === "live" ? "錄音中" : "收尾中" }),
+            `已收 ${clockText(item.received_s)}，預覽轉到 ${clockText(item.transcribed_s)}`));
+        }
+        parts.push(section(`正在轉錄（${q.running.length}）`));
+        if (!q.running.length) parts.push(el("div", { className: "q-empty", textContent: "目前沒有正在轉的工作" }));
+        for (const item of q.running) {
+          const f = runningFraction(item), p = item.progress || {};
+          const detail = [`第 ${item.attempt} 次`, deviceName(p.device), p.total_s ? `已轉 ${clockText(p.done_s)} / ${clockText(p.total_s)}` : "準備中",
+            item.started_at ? `${ago(item.started_at)}開始` : "", item.stale ? "太久沒回報，可能卡住" : ""].filter(Boolean).join(" · ");
+          parts.push(queueButton(item, el("span", { className: "chip transcribing", textContent: f == null ? "轉錄中" : `${Math.round(f * 100)}%` }), detail, progressBar(f)));
+        }
+        parts.push(section(`排隊中（${q.waiting.length}）`));
+        if (!q.waiting.length) parts.push(el("div", { className: "q-empty", textContent: "沒有排隊的工作" }));
+        for (const item of q.waiting.slice(0, full ? 50 : 4)) {
+          parts.push(queueButton(item, el("span", { className: "chip queued", textContent: `第 ${item.position} 位` }),
+            item.last_error ? `上次失敗：${item.last_error}` : (item.duration_s ? `音長 ${clockText(item.duration_s)}` : "")));
+        }
+        if (!full && q.waiting.length > 4) parts.push(el("div", { className: "q-empty", textContent: `還有 ${q.waiting.length - 4} 筆，看「錄音紀錄」` }));
+        if (q.recent.length) {
+          parts.push(section("最近完成"));
+          for (const item of q.recent.slice(0, full ? 5 : 2)) {
+            parts.push(queueButton(item, el("span", { className: `chip ${item.status}`, textContent: STATUS[item.status] || item.status }),
+              item.status === "failed" && item.error ? item.error : ago(item.finished_at)));
+          }
+        }
+        box.replaceChildren(...parts);
+      }
+      // 首頁「上傳並轉錄」下方的進度條：數字＝百分比，null＝進行中但不知道多少，false＝收起來
+      function setUploadBar(fraction) {
+        const bar = Object.assign(progressBar(fraction === false ? 0 : fraction), { id: "uploadProgress" });
+        bar.classList.add("upload-progress");
+        bar.hidden = fraction === false;
+        $("#uploadProgress").replaceWith(bar);
+      }
+      function updateTracked(q) {
+        if (!tracked) return;
+        const find = (list) => list.find((item) => item.id === tracked.id);
+        const run = find(q.running), wait = find(q.waiting), live = find(q.live), done = find(q.recent);
+        const hint = $("#saveHint");
+        if (run) {
+          const f = runningFraction(run);
+          hint.textContent = `${run.task_id} 轉錄中${f == null ? "" : ` ${Math.round(f * 100)}%`}${run.progress && run.progress.device ? `（${deviceName(run.progress.device)}）` : ""}`;
+          setUploadBar(f);
+        } else if (wait) {
+          hint.textContent = `${wait.task_id} 已上傳，排隊等轉錄：第 ${wait.position} 位${wait.position === 1 ? "（下一個就輪到）" : ""}`;
+          setUploadBar(null);
+        } else if (live) {
+          hint.textContent = `${live.task_id} 收尾中`;
+        } else if (done) {
+          const ok = done.status !== "failed";
+          hint.textContent = ok ? `${done.task_id} 轉錄完成${done.status === "needs_review" ? "，請到「錄音紀錄」確認課程" : "，可到「錄音紀錄」下載逐字稿"}` : `${done.task_id} 轉錄失敗：${done.error || "原因見轉錄紀錄"}`;
+          showToast(ok ? `${done.task_id} 轉錄完成。` : `${done.task_id} 轉錄失敗。`);
+          setUploadBar(ok ? 1 : false);
+          tracked = null;
+        }
+      }
+      async function loadQueue() {
+        clearTimeout(queueTimer);
+        if (!SERVER) return;
+        let busy = false;
+        try {
+          const q = await api("queue");
+          renderQueue(q, $("#homeQueue"), false);
+          renderQueue(q, $("#recQueue"), true);
+          const total = q.running.length + q.waiting.length + q.live.length;
+          $("#queueCount").textContent = total ? `${q.running.length} 轉錄中 · ${q.waiting.length} 排隊` : "空閒";
+          busy = total > 0;
+          updateTracked(q);
+          // 有工作狀態變了（開始、完成、失敗）→ 重新載入列表
+          const ids = [...q.running, ...q.waiting, ...q.live].map((item) => `${item.id}:${item.status}`).join(",");
+          if (activeIds && ids !== activeIds) refreshServer();
+          activeIds = ids;
+        } catch (error) {
+          if (error.message === "401") return;
+        }
+        if (activeView !== "settings") queueTimer = setTimeout(loadQueue, document.hidden ? 60000 : (busy || tracked) ? 4000 : 30000);
+      }
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && SERVER && activeView !== "settings") loadQueue(); });
+
+      const EVENT_KIND = { uploaded: "上傳", live: "即時錄音", queued: "排隊", started: "開始轉錄", progress: "進度", completed: "完成", failed: "失敗", retry: "重試", edited: "修訂" };
+      const fullWhen = new Intl.DateTimeFormat("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+      async function openHistory(id, filename) {
+        $("#historyTask").textContent = `VL-${id}`;
+        $("#historyMeta").textContent = filename || "";
+        $("#historyLog").replaceChildren(el("li", {}, el("span", { className: "empty", textContent: "載入中…" })));
+        if (!$("#historyDialog").open) $("#historyDialog").showModal();
+        try {
+          const data = await api(`recordings/${id}/events`);
+          const rec = serverRecordings.find((item) => item.id === id);
+          $("#historyMeta").textContent = [filename, `目前狀態：${STATUS[data.status] || data.status}`, data.attempts ? `已嘗試 ${data.attempts} 次` : ""].filter(Boolean).join(" · ");
+          const rows = data.events.map((e) => el("li", { className: e.kind },
+            el("time", { textContent: fullWhen.format(new Date(e.at)) }),
+            el("span", { className: `chip ${e.kind === "completed" ? "completed" : e.kind === "failed" ? "failed" : e.kind === "started" || e.kind === "progress" ? "transcribing" : ""}`, textContent: EVENT_KIND[e.kind] || e.kind }),
+            el("span", {}, e.message, e.kind === "progress" && e.detail.total_s ? progressBar(e.detail.done_s / e.detail.total_s) : null)));
+          if (!rows.length) {
+            rows.push(el("li", {}, el("span", { className: "empty", textContent: "這筆錄音在逐檔轉錄紀錄功能（2026-12-15）上線前就處理完了，沒有逐步紀錄。" })));
+            if (rec) {
+              rows.push(el("li", {}, el("time", { textContent: fullWhen.format(new Date(rec.created_at)) }), el("span", { className: "chip", textContent: "建立" }), el("span", { textContent: rec.original_filename })));
+              rows.push(el("li", {}, el("time", { textContent: fullWhen.format(new Date(rec.updated_at)) }), el("span", { className: `chip ${rec.status}`, textContent: STATUS[rec.status] || rec.status }),
+                el("span", { textContent: [rec.asr_model, deviceName(rec.asr_device), rec.error].filter(Boolean).join(" · ") || "最後更新" })));
+            }
+          }
+          $("#historyLog").replaceChildren(...rows);
+        } catch (error) {
+          if (error.message !== "401") $("#historyLog").replaceChildren(el("li", {}, el("span", { className: "empty", textContent: `讀取失敗：${error.message}` })));
+        }
+      }
 
       // ── 修正錄音資料：改時段、停課、不是上課時，手動改日期時間、課程、週次、主題 ──
       let editing = null;
@@ -1806,22 +2133,36 @@
         state.uploading = true;
         refreshFilename();
         xhr.open("POST", "api/v1/recordings");
+        tracked = null;
+        setUploadBar(0);
+        $("#saveHint").textContent = "上傳中…";
         xhr.upload.addEventListener("progress", (event) => {
-          if (event.lengthComputable) $("#saveHint").textContent = `上傳中 ${Math.round(event.loaded / event.total * 100)}%`;
+          if (!event.lengthComputable) return;
+          setUploadBar(event.loaded / event.total);
+          $("#saveHint").textContent = event.loaded < event.total
+            ? `上傳中 ${Math.round(event.loaded / event.total * 100)}%（${(event.loaded / 1048576).toFixed(1)} / ${(event.total / 1048576).toFixed(1)} MB），請勿關閉此頁`
+            : "上傳完成，伺服器存檔中…";
         });
         xhr.addEventListener("loadend", () => {
           state.uploading = false;
           if (xhr.status === 201) {
-            showToast("已上傳，排入轉錄。");
-            $("#saveHint").textContent = "已上傳；轉錄完成後可在「錄音紀錄」下載逐字稿";
+            let rec = {};
+            try { rec = JSON.parse(xhr.responseText); } catch (error) { /* 不會發生 */ }
+            showToast(`上傳成功：${rec.task_id || ""} 已排入轉錄。`);
+            $("#saveHint").textContent = `上傳成功（${rec.task_id || "已建立"}：${rec.filename || ""}），等待轉錄…`;
+            tracked = rec.id ? { id: rec.id } : null;
             state.file = null;
+            loadQueue();
           } else if (xhr.status === 401) {
+            setUploadBar(false);
+            $("#saveHint").textContent = "上傳失敗：需要登入";
             needLogin();
           } else {
             let detail = `HTTP ${xhr.status || "連線中斷"}`;
             try { detail = JSON.parse(xhr.responseText).detail || detail; } catch (error) { /* 非 JSON */ }
             showToast(`上傳失敗：${detail}`);
-            $("#saveHint").textContent = "上傳失敗，可再試一次";
+            setUploadBar(false);
+            $("#saveHint").textContent = `上傳失敗（${detail}），可再按一次「上傳並轉錄」`;
           }
           refreshFilename();
           refreshServer();
@@ -1838,7 +2179,7 @@
             .catch((error) => showToast(error.message === "401" ? "金鑰錯誤。" : error.message));
         });
         $("#loginToken").addEventListener("keydown", (event) => { if (event.key === "Enter") $("#loginButton").click(); });
-        loadCourses().then(refreshServer);
+        loadCourses().then(() => { refreshServer(); loadQueue(); });
         if (!window.VoxLinkLive || !window.VoxLinkLive.supported()) {
           $("#liveToggle").checked = false;
           $("#liveToggle").disabled = true;

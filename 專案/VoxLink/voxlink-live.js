@@ -1,14 +1,15 @@
 // VoxLink 即時轉錄（網頁端）
-// 麥克風 → 16 kHz 單聲道 16-bit PCM → 每約 2 秒 PUT 一段到 api/v1/live/{id}/chunks/{seq}。
+// 麥克風 → 16 kHz 單聲道 16-bit PCM → 每 0.5 秒 PUT 一段到 api/v1/live/{id}/chunks/{seq}。
 // 網路斷掉時音訊留在記憶體排隊，恢復後依序補傳；伺服器回 409 時照它給的 next_seq 對齊。
-// 每 2 秒取一次預覽文字（Worker 用 CPU 小模型轉，不佔 GPU）。按停止後整段送去定稿轉錄。
+// 每 0.5 秒取一次預覽文字（Worker 用 CPU 小模型轉，不佔 GPU）；回應裡的 partial 是還沒切段的暫定文字。
+// 2026-12 由 2 秒改 0.5 秒（需求 9：延遲目標 1～2 秒）。按停止後整段送去定稿轉錄。
 // 用法：const live = await VoxLinkLive.start({ courseName, week, topic, onStatus, onSegments, onEnded });
 //       await live.stop();
 (function () {
   "use strict";
   const RATE = 16000;
-  const CHUNK_SAMPLES = RATE * 2;
-  const POLL_MS = 2000;
+  const CHUNK_SAMPLES = RATE / 2;
+  const POLL_MS = 500;
   const WORKLET = `
     class VoxLinkCapture extends AudioWorkletProcessor {
       process(inputs) {

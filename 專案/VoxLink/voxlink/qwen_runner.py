@@ -120,6 +120,7 @@ def main() -> int:
         for (c, off), r in zip(batch, results):
             segments += to_segments(r.text, list(r.time_stamps or []), off)
             done = off + len(c) / RATE
+        print(f"VOXLINK_PROGRESS {done:.1f} {duration:.1f}", file=sys.stderr, flush=True)   # worker 讀來回報進度
     peak = torch.cuda.max_memory_reserved() >> 20
     del model
     torch.cuda.empty_cache()

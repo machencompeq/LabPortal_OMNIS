@@ -21,13 +21,13 @@ from starlette.background import BackgroundTask
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from . import render
 from .ics import parse_ics
-from .models import (CourseEvent, CourseSnapshot, HandoffEvent, Recording, TranscriptVersion, User,
+from .models import (CourseEvent, CourseSnapshot, HandoffEvent, JobEvent, Recording, TranscriptVersion, User,
                      WorkerHeartbeat, make_sessionmaker, utcnow)
-from .naming import extension_of, formatted_name, match_course, term_for, to_local
+from .naming import extension_of, formatted_name, match_course, session_numbers, term_for, to_local
 from .settings import Settings
 
 AUDIO_EXTS = {"mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "webm", "mp4", "flac"}
@@ -48,6 +48,7 @@ class ResultIn(BaseModel):
     model: str = Field(default="", max_length=120)
     device: str = Field(default="", max_length=20)
     duration_s: float | None = None
+    seconds: float | None = None     # 實際花了幾秒（算 RTF 用，舊版 worker 不送）
 
 
 class FailIn(BaseModel):
@@ -58,6 +59,20 @@ class FailIn(BaseModel):
 
 class ClaimIn(BaseModel):
     worker_id: str = Field(max_length=80)
+    info: dict = Field(default_factory=dict)
+
+
+class ProgressIn(BaseModel):
+    worker_id: str = Field(max_length=80)
+    done_s: float = Field(ge=0)
+    total_s: float = Field(ge=0)
+    note: str = Field(default="", max_length=300)
+
+
+class HeartbeatIn(BaseModel):
+    worker_id: str = Field(max_length=80)
+    state: str = Field(default="idle", max_length=20)      # idle / waiting（讓路中）
+    reason: str = Field(default="", max_length=300)
     info: dict = Field(default_factory=dict)
 
 
@@ -208,9 +223,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return s.scalars(select(TranscriptVersion).where(TranscriptVersion.recording_id == rec.id,
                                                          TranscriptVersion.version == v)).first()
 
-    def display_name(rec: Recording) -> str:
+    def numbers_for(s: Session | None, owner_id: int | None) -> dict[int, int]:
+        """這個人所有錄音的堂次（規則見 naming.session_numbers）。"""
+        if s is None:
+            return {}
+        recs = list(s.scalars(select(Recording).where(Recording.owner_id == owner_id, Recording.deleted_at.is_(None))))
+        return session_numbers(recs, cfg.timezone)
+
+    def session_of(rec: Recording, nums: dict | None) -> int | None:
+        if nums is None:
+            nums = numbers_for(object_session(rec), rec.owner_id)
+        return nums.get(rec.id)
+
+    def display_name(rec: Recording, nums: dict | None = None) -> str:
         return formatted_name(local(rec.recorded_at), rec.term, rec.course_name, rec.week, rec.topic,
-                              extension_of(rec.original_filename))
+                              extension_of(rec.original_filename), session_of(rec, nums))
+
+    def task_id(rec_id: int) -> str:
+        return f"VL-{rec_id}"
+
+    def log_event(s: Session, rec: Recording, kind: str, message: str = "", worker_id: str = "", **detail) -> None:
+        s.add(JobEvent(recording_id=rec.id, kind=kind, attempt=rec.attempts, worker_id=worker_id or "",
+                       message=message[:2000], detail=detail))
 
     def meta(rec: Recording) -> dict:
         return {"title": " ".join(x for x in [rec.course_name or "未匹配課程",
@@ -219,10 +253,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "course_name": rec.course_name, "week": rec.week, "topic": rec.topic,
                 "asr_model": rec.asr_model, "version": rec.transcript_version}
 
-    def out(rec: Recording) -> dict:
+    def out(rec: Recording, nums: dict | None = None) -> dict:
+        if nums is None:
+            nums = numbers_for(object_session(rec), rec.owner_id)
         return {
-            "id": rec.id, "status": rec.status, "error": rec.error, "attempts": rec.attempts,
-            "original_filename": rec.original_filename, "filename": display_name(rec),
+            "id": rec.id, "task_id": task_id(rec.id), "session_no": nums.get(rec.id),
+            "status": rec.status, "error": rec.error, "attempts": rec.attempts,
+            "original_filename": rec.original_filename, "filename": display_name(rec, nums),
             "size_bytes": rec.size_bytes, "duration_s": rec.duration_s,
             "recorded_at": iso_local(rec.recorded_at), "term": rec.term, "course_name": rec.course_name,
             "week": rec.week, "topic": rec.topic, "course_confirmed": rec.course_confirmed,
@@ -341,6 +378,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rec.course_confirmed, rec.match_source = True, "manual"
         else:
             apply_match(s, rec)
+        log_event(s, rec, "uploaded", f"上傳 {rec.original_filename}（{size / 1048576:.1f} MB）", size_bytes=size)
+        log_event(s, rec, "queued", "排入轉錄佇列")
         s.commit()
         return out(rec)
 
@@ -348,7 +387,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_recordings(owner_id: Owner, s: DB, limit: int = Query(100, ge=1, le=500)):
         recs = s.scalars(select(Recording).where(Recording.owner_id == owner_id, Recording.deleted_at.is_(None))
                          .order_by(Recording.recorded_at.desc()).limit(limit))
-        return {"recordings": [out(r) for r in recs]}
+        nums = numbers_for(s, owner_id)
+        return {"recordings": [out(r, nums) for r in recs]}
 
     @app.post("/api/v1/recordings/archive")
     def download_recordings_archive(body: ArchiveIn, owner_id: Owner, s: DB):
@@ -382,18 +422,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         archive_path: Path | None = None
         completed = False
         folder_names: dict[str, int] = {}
+        nums = numbers_for(s, owner_id)
         try:
             with tempfile.NamedTemporaryFile(prefix="voxlink-recordings-", suffix=".zip",
                                              dir=cfg.data_dir, delete=False) as archive_file:
                 archive_path = Path(archive_file.name)
             with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED) as archive:
                 for rec, tv, audio, transcript_format in items:
-                    stem = display_name(rec).rsplit(".", 1)[0]
+                    name = display_name(rec, nums)
+                    stem = name.rsplit(".", 1)[0]
                     duplicate = folder_names.get(stem, 0)
                     folder_names[stem] = duplicate + 1
                     folder = f"{stem}_{rec.id}" if duplicate else stem
                     if audio is not None:
-                        archive.write(audio, f"{folder}/{display_name(rec)}")
+                        archive.write(audio, f"{folder}/{name}")
                     if tv is None:
                         continue
                     segments = tv.segments
@@ -472,6 +514,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if rec.status == "transcribing":
             raise HTTPException(409, "轉錄中")
         rec.status, rec.error, rec.attempts, rec.worker_id, rec.claimed_at = "queued", "", 0, "", None
+        log_event(s, rec, "retry", "手動重試，重新排入佇列")
         sync_handoff(s, rec)
         s.commit()
         return out(rec)
@@ -506,16 +549,78 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         rec.transcript_version += 1
         s.add(TranscriptVersion(recording_id=rec.id, version=rec.transcript_version, source="edit",
                                 segments=[seg.model_dump() for seg in body.segments]))
+        log_event(s, rec, "edited", f"手動修訂逐字稿，成為第 {rec.transcript_version} 版", version=rec.transcript_version)
         sync_handoff(s, rec)
         s.commit()
         return out(rec)
+
+    @app.get("/api/v1/recordings/{rec_id}/events")
+    def recording_events(rec_id: int, owner_id: Owner, s: DB):
+        """這個錄音檔自己的轉錄紀錄（時間由舊到新）。"""
+        rec = get_rec(s, rec_id, owner_id)
+        rows = s.scalars(select(JobEvent).where(JobEvent.recording_id == rec.id).order_by(JobEvent.id))
+        return {"task_id": task_id(rec.id), "status": rec.status, "attempts": rec.attempts,
+                "events": [{"at": iso_local(e.at), "kind": e.kind, "attempt": e.attempt, "worker_id": e.worker_id,
+                            "message": e.message, "detail": e.detail or {}} for e in rows]}
+
+    # ── 工作佇列（只看得到 VoxLink 自己的工作）───────────────────────────
+    def last_progress(s: Session, rec: Recording) -> dict | None:
+        start = s.scalars(select(JobEvent).where(JobEvent.recording_id == rec.id, JobEvent.kind == "started")
+                          .order_by(JobEvent.id.desc())).first()
+        if not start:
+            return None
+        e = s.scalars(select(JobEvent).where(JobEvent.recording_id == rec.id, JobEvent.kind == "progress",
+                                             JobEvent.id > start.id).order_by(JobEvent.id.desc())).first() or start
+        d = e.detail or {}
+        return {"done_s": d.get("done_s") or 0, "total_s": d.get("total_s") or rec.duration_s or 0,
+                "device": (start.detail or {}).get("device", ""), "at": iso_local(e.at)}
+
+    @app.get("/api/v1/queue")
+    def queue(owner_id: Owner, s: DB):
+        """現在在轉哪一個、後面排了哪些。順序和 worker 領工作的順序一樣（先進先出，依建立時間）。
+
+        範圍只有 VoxLink 自己的工作；同一台主機上其他系統（地端 LLM 等）的排程不在這裡。
+        """
+        now = utcnow()
+        stale = now - timedelta(minutes=cfg.lease_min)
+        base = select(Recording).where(Recording.deleted_at.is_(None), Recording.owner_id == owner_id)
+        nums = numbers_for(s, owner_id)
+
+        def brief(rec: Recording) -> dict:
+            return {"task_id": task_id(rec.id), "id": rec.id, "filename": display_name(rec, nums),
+                    "course_name": rec.course_name, "session_no": nums.get(rec.id), "status": rec.status,
+                    "attempt": rec.attempts, "duration_s": rec.duration_s, "size_bytes": rec.size_bytes,
+                    "recorded_at": iso_local(rec.recorded_at), "created_at": iso_local(rec.created_at)}
+
+        running = [{**brief(r), "worker_id": r.worker_id, "started_at": iso_local(r.claimed_at),
+                    "stale": bool(r.claimed_at and r.claimed_at < stale), "progress": last_progress(s, r)}
+                   for r in s.scalars(base.where(Recording.status == "transcribing").order_by(Recording.claimed_at))]
+        waiting = [{**brief(r), "position": i, "last_error": r.error}
+                   for i, r in enumerate(s.scalars(base.where(Recording.status == "queued")
+                                                   .order_by(Recording.created_at)), 1)]
+        live = [{**brief(r), "live_status": r.live_status, "received_s": r.live_samples / 16000,
+                 "transcribed_s": r.live_done_samples / 16000}
+                for r in s.scalars(base.where(Recording.live_status.in_(("live", "ended"))).order_by(Recording.id))]
+        recent = [{**brief(r), "finished_at": iso_local(r.updated_at), "error": r.error}
+                  for r in s.scalars(base.where(Recording.status.in_(("completed", "needs_review", "failed")))
+                                     .order_by(Recording.updated_at.desc()).limit(5))]
+        workers = []
+        for w in s.scalars(select(WorkerHeartbeat).order_by(WorkerHeartbeat.seen_at.desc())):
+            info = w.info or {}
+            busy = any(r["worker_id"] == w.worker_id for r in running)
+            age = (now - w.seen_at).total_seconds()
+            workers.append({"worker_id": w.worker_id, "seen_at": iso_local(w.seen_at), "seen_s": round(age),
+                            "online": busy or age < 180, "state": "busy" if busy else info.get("state", "idle"),
+                            "reason": info.get("reason", ""), "device": info.get("device", "")})
+        return {"now": iso_local(now), "running": running, "waiting": waiting, "live": live, "recent": recent,
+                "workers": workers, "scope": "voxlink"}
 
     # ── Worker（GPU 主機）────────────────────────────────────────────
     @app.post("/api/v1/worker/claim", dependencies=[Depends(worker)])
     def claim(body: ClaimIn, s: DB):
         now = utcnow()
         hb = s.get(WorkerHeartbeat, body.worker_id) or WorkerHeartbeat(worker_id=body.worker_id)
-        hb.seen_at, hb.info = now, body.info
+        hb.seen_at, hb.info = now, {**body.info, "state": "idle"}
         s.add(hb)
         stale = now - timedelta(minutes=cfg.lease_min)
         q = (select(Recording).where(Recording.deleted_at.is_(None),
@@ -523,11 +628,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                          (Recording.status == "transcribing") & (Recording.claimed_at < stale)))
              .order_by(Recording.created_at).with_for_update(skip_locked=True))
         for rec in s.scalars(q):
+            expired = rec.status == "transcribing"
             if rec.attempts >= cfg.max_attempts:
                 rec.status, rec.error = "failed", rec.error or "超過重試次數"
+                log_event(s, rec, "failed", f"已試 {rec.attempts} 次仍失敗，停止重試：{rec.error}")
                 continue
+            if expired:
+                log_event(s, rec, "queued", f"{rec.worker_id} 超過 {cfg.lease_min} 分鐘沒回報，收回重排",
+                          worker_id=rec.worker_id)
             rec.status, rec.worker_id, rec.claimed_at = "transcribing", body.worker_id, now
             rec.attempts += 1
+            hb.info = {**body.info, "state": "busy", "job": rec.id}
+            info = body.info or {}
+            log_event(s, rec, "started", f"{body.worker_id} 開始轉錄（第 {rec.attempts} 次，{info.get('device', '?')}"
+                      f"{'：' + str(info['reason']) if info.get('reason') else ''}）", worker_id=body.worker_id,
+                      device=info.get("device", ""), total_s=rec.duration_s)
             s.commit()
             return {"job": {"id": rec.id, "language": rec.language, "audio_ext": extension_of(rec.audio_path),
                             "size_bytes": rec.size_bytes, "audio_sha256": rec.audio_sha256,
@@ -557,6 +672,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         rec.duration_s, rec.error, rec.claimed_at = body.duration_s, "", None
         rec.status = "completed"
         review_status(rec)
+        took = f"，花 {body.seconds:.0f} 秒" if body.seconds else ""
+        log_event(s, rec, "completed", f"轉錄完成：音長 {body.duration_s or 0:.0f} 秒{took}，{body.model}（{body.device}），"
+                  f"第 {rec.transcript_version} 版", worker_id=body.worker_id, done_s=body.duration_s,
+                  total_s=body.duration_s, seconds=body.seconds, device=body.device, model=body.model)
         sync_handoff(s, rec)
         s.commit()
         return {"ok": True, "status": rec.status}
@@ -566,8 +685,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         rec = worker_job(s, rec_id, body.worker_id)
         rec.error, rec.claimed_at, rec.worker_id = body.error, None, ""
         rec.status = "queued" if body.retryable and rec.attempts < cfg.max_attempts else "failed"
+        then = "，重新排隊" if rec.status == "queued" else "，不再重試"
+        log_event(s, rec, "failed", f"第 {rec.attempts} 次失敗{then}：{body.error}", worker_id=body.worker_id,
+                  retryable=body.retryable)
         s.commit()
         return {"ok": True, "status": rec.status}
+
+    @app.post("/api/v1/worker/jobs/{rec_id}/progress", dependencies=[Depends(worker)])
+    def worker_progress(rec_id: int, body: ProgressIn, s: DB):
+        rec = worker_job(s, rec_id, body.worker_id)
+        hb = s.get(WorkerHeartbeat, body.worker_id)
+        if hb:
+            hb.seen_at = utcnow()
+        pct = f"（{body.done_s / body.total_s * 100:.0f}%）" if body.total_s else ""
+        log_event(s, rec, "progress", f"已轉 {body.done_s:.0f}／{body.total_s:.0f} 秒{pct}{'，' + body.note if body.note else ''}",
+                  worker_id=body.worker_id, done_s=round(body.done_s, 1), total_s=round(body.total_s, 1))
+        s.commit()
+        return {"ok": True}
+
+    @app.post("/api/v1/worker/heartbeat", dependencies=[Depends(worker)])
+    def worker_heartbeat(body: HeartbeatIn, s: DB):
+        """worker 沒領工作時（保留時段讓路、上課中 CPU 讓給即時轉錄）也回報一下，佇列頁才知道它活著、為什麼在等。"""
+        hb = s.get(WorkerHeartbeat, body.worker_id) or WorkerHeartbeat(worker_id=body.worker_id)
+        hb.seen_at, hb.info = utcnow(), {**body.info, "state": body.state, "reason": body.reason}
+        s.add(hb)
+        s.commit()
+        return {"ok": True}
 
     # ── NoteDistill handoff（只讀）────────────────────────────────────
     @app.get("/api/v1/handoff/notedistill", dependencies=[Depends(notedistill)])
@@ -600,7 +743,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from . import live, schedule_sync
     ctx = SimpleNamespace(cfg=cfg, Sessions=Sessions, Owner=Owner, DB=DB, worker=worker, get_rec=get_rec,
                           apply_match=apply_match, review_status=review_status, sync_handoff=sync_handoff,
-                          out=out, local=local, iso_local=iso_local, as_utc=as_utc)
+                          out=out, local=local, iso_local=iso_local, as_utc=as_utc, log_event=log_event)
     live.register(app, ctx)
     schedule_sync.register(app, ctx)
 

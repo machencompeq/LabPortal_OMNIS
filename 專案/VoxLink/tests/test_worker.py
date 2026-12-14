@@ -19,8 +19,10 @@ class FakeEngine:
     def __init__(self, fail_cuda_oom=False):
         self.calls, self.fail_cuda_oom = [], fail_cuda_oom
 
-    def transcribe(self, path, device, language="zh", context=""):
+    def transcribe(self, path, device, language="zh", context="", progress=None):
         self.calls.append(device)
+        if progress:
+            progress(0.5, 1.0)
         if self.fail_cuda_oom and device == "cuda":
             raise RuntimeError("CUDA failed with error out of memory")
         assert open(path, "rb").read() == b"fake-audio"
@@ -62,6 +64,8 @@ def test_worker_round_trip(server, monkeypatch):
     assert worker.run_once(api, eng, "w1", "llm-first", 3000, "http://x") is False
     rec = c.get(f"/api/v1/recordings/{rid}", headers={"Authorization": "Bearer a"}).json()
     assert rec["status"] == "completed" and rec["asr_device"] == "cuda"
+    kinds = [e["kind"] for e in c.get(f"/api/v1/recordings/{rid}/events", headers={"Authorization": "Bearer a"}).json()["events"]]
+    assert kinds == ["queued", "started", "progress", "completed"] or kinds == ["uploaded", "queued", "started", "progress", "completed"]
 
 
 def test_worker_falls_back_to_cpu_on_oom(server, monkeypatch):
@@ -99,7 +103,7 @@ def test_live_transcriber_cuts_and_posts(server, monkeypatch):
     quiet = struct.pack("<8000h", *([0] * 8000))
     for i, part in enumerate([loud * 4 + quiet + loud * 4]):     # 8.5 秒，中間有 0.5 秒安靜
         c.put(f"/api/v1/live/{rid}/chunks/{i}", headers=A, content=part)
-    lt = worker.LiveTranscriber(worker.Api(url, "w"))
+    lt = worker.LiveTranscriber(worker.Api(url, "w"), partial=False, chunk_s=8)
     calls = []
     monkeypatch.setattr(lt, "_transcribe", lambda audio, offset, prompt: calls.append((len(audio), offset)) or
                         [{"start": offset, "end": offset + 1, "text": "預覽"}])
@@ -111,3 +115,45 @@ def test_live_transcriber_cuts_and_posts(server, monkeypatch):
     segs = c.get(f"/api/v1/live/{rid}/segments", headers=A).json()
     assert [s["text"] for s in segs["segments"]] == ["預覽", "預覽"]
     assert worker.run_once(worker.Api(url, "w"), FakeEngine(), "w1", "cpu", 0, "", lambda: True) is False
+    w = c.get("/api/v1/queue", headers=A).json()["workers"][0]          # 讓路時也回報心跳與原因
+    assert w["state"] == "waiting" and "即時轉錄" in w["reason"]
+
+
+def test_live_transcriber_posts_partial_before_commit(server, monkeypatch):
+    """不到 8 秒也先送暫定文字；沒有新音訊就不重轉。"""
+    app, url = server
+    c = TestClient(app)
+    A = {"Authorization": "Bearer a"}
+    rid = c.post("/api/v1/live", headers=A, json={}).json()["id"]
+    c.put(f"/api/v1/live/{rid}/chunks/0", headers=A, content=b"\x10\x00" * 16000)     # 1 秒
+    lt = worker.LiveTranscriber(worker.Api(url, "w"))
+    monkeypatch.setattr(lt, "_transcribe", lambda audio, offset, prompt, fast=False: [{"start": 0, "end": 1, "text": f"{len(audio)}"}])
+    assert lt.step() is True
+    assert c.get(f"/api/v1/live/{rid}/segments", headers=A).json()["partial"] == "16000"
+    assert lt.step() is False                       # 沒有新音訊
+    c.put(f"/api/v1/live/{rid}/chunks/1", headers=A, content=b"\x10\x00" * 8000)
+    assert lt.step() is True
+    seg = c.get(f"/api/v1/live/{rid}/segments", headers=A).json()
+    assert seg["partial"] == "24000" and seg["segments"] == []
+
+
+def test_live_audio_is_fetched_incrementally_in_small_pieces(server, monkeypatch):
+    """已抓過的音訊不重抓；每次最多 4 秒，避免大回應被主機防毒卡住。"""
+    app, url = server
+    c = TestClient(app)
+    A = {"Authorization": "Bearer a"}
+    rid = c.post("/api/v1/live", headers=A, json={}).json()["id"]
+    c.put(f"/api/v1/live/{rid}/chunks/0", headers=A, content=b"\x10\x00" * 16000 * 6)     # 6 秒
+    api = worker.Api(url, "w")
+    lt = worker.LiveTranscriber(api)
+    asked = []
+    real = api.get_bytes
+    monkeypatch.setattr(api, "get_bytes", lambda path, **k: asked.append(path) or real(path, **k))
+    monkeypatch.setattr(lt, "_transcribe", lambda audio, offset, prompt, fast=False: [{"start": 0, "end": 1, "text": str(len(audio))}])
+    assert lt.step() is True
+    assert [p.split("?")[1] for p in asked] == ["start=0&max_samples=64000", "start=64000&max_samples=32000"]
+    c.put(f"/api/v1/live/{rid}/chunks/1", headers=A, content=b"\x10\x00" * 8000)
+    asked.clear()
+    assert lt.step() is True
+    assert [p.split("?")[1] for p in asked] == ["start=96000&max_samples=8000"]
+    assert c.get(f"/api/v1/live/{rid}/segments", headers=A).json()["partial"] == "104000"
