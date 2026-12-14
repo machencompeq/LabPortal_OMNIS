@@ -937,6 +937,7 @@ a.rec:hover{border-color:var(--ink-3)}
         <label>專案<select data-proj>${projects.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join("")}</select></label>
         ${models.length > 1 ? `<label>模型<select data-model>${models.map(m => `<option value="${esc(m.id)}"${m.id === model ? " selected" : ""}>${esc(m.label || m.id)}</option>`).join("")}</select></label>` : ""}
         <span class="ep" title="${esc(endpoint)}">${models.length > 1 ? "" : esc(model)}${endpoint ? " · " + esc(endpoint) : " · 未設定 endpoint"}</span>
+        ${s.think ? `<label class="think" title="打開：模型先推理再回答，較準但慢；關閉：直接回答"><input type="checkbox" data-think${pref("think") ? " checked" : ""}>深入思考</label>` : ""}
         ${s.auth ? `<button class="btn" type="button" data-key>${icon("shield")}<span>API 金鑰</span></button>` : ""}
         <button class="btn" type="button" data-clear>${icon("x")}<span>清空這個專案的對話</span></button>
       </div>
@@ -955,6 +956,7 @@ a.rec:hover{border-color:var(--ink-3)}
     if ($("[data-model]", el)) $("[data-model]", el).onchange = e => { model = e.target.value; setPref("model", model); };
     const askKey = () => { const v = prompt("輸入 API 金鑰（向負責人索取；只存在這台瀏覽器，留空 = 清除）", ""); if (v !== null) { setPref("key", v.trim()); toast(v.trim() ? "已存金鑰" : "已清除金鑰"); } };
     if ($("[data-key]", el)) $("[data-key]", el).onclick = askKey;
+    if ($("[data-think]", el)) $("[data-think]", el).onchange = e => setPref("think", e.target.checked ? "1" : "");
     $("[data-clear]", el).onclick = () => { try { localStorage.removeItem(key()); } catch {} draw(); };
     ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px"; };
     ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
@@ -966,14 +968,35 @@ a.rec:hover{border-color:var(--ink-3)}
       if (!endpoint) { busy = false; draw(bubble("err", "內容檔沒有設定 endpoint，也沒有 server.url。")); return; }
       try {
         if (s.auth && !pref("key")) askKey();
-        const body = { model, messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map(x => ({ role: x.role, content: x.content }))] };
+        const body = { model, stream: true, messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map(x => ({ role: x.role, content: x.content }))] };
+        // 深入思考關閉時，請模型跳過推理直接回答（各模型可在 s.models[].fast 指定用哪個等級）
+        if (s.think && !pref("think")) { const mm = models.find(x => x.id === model); body.reasoning_effort = (mm && mm.fast) || "none"; }
         const headers = { "Content-Type": "application/json", ...(pref("key") ? { Authorization: `Bearer ${pref("key")}` } : {}) };
         const r = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
         if (r.status === 401 || r.status === 403) { busy = false; draw(bubble("err", "金鑰不對或沒有權限（校外連線也會被擋）。按「API 金鑰」重新輸入。")); return; }
         if (r.status === 502 || r.status === 503 || r.status === 504) { busy = false; draw(bubble("err", `模型主機沒有回應（HTTP ${r.status}）。可能在保留時段、重開機中，或還沒接上。`)); return; }
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const data = await r.json();
-        const reply = data.choices?.[0]?.message?.content ?? JSON.stringify(data).slice(0, 400);
+        let reply = "", thought = "";
+        const paint = () => draw(reply ? bubble("assistant", reply) : bubble("wait", thought ? "思考中…\n" + thought.slice(-600) : "…"));
+        if ((r.headers.get("content-type") || "").includes("text/event-stream") && r.body) {
+          // 串流：一邊收一邊畫，最多每 80ms 重畫一次
+          const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", last = 0;
+          for (;;) {
+            const { done, value } = await rd.read(); if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split("\n"); buf = lines.pop();
+            for (const ln of lines) {
+              const t = ln.trim(); if (!t.startsWith("data:")) continue;
+              const d = t.slice(5).trim(); if (d === "[DONE]") continue;
+              try { const dl = JSON.parse(d).choices?.[0]?.delta || {}; reply += dl.content || ""; thought += dl.reasoning || dl.reasoning_content || ""; } catch {}
+            }
+            if (Date.now() - last > 80) { last = Date.now(); paint(); }
+          }
+        } else {
+          const data = await r.json();
+          reply = data.choices?.[0]?.message?.content ?? JSON.stringify(data).slice(0, 400);
+        }
+        if (!reply) reply = thought ? "（模型只產生了思考內容，沒有給出回答）" : "（模型沒有回應內容）";
         const m2 = load(); m2.push({ role: "assistant", content: reply }); save(m2); busy = false; draw();
       } catch (err) {
         busy = false; draw(bubble("err", `連不到模型（${err.message}）。確認 VM 有開、${endpoint} 可以從這個網址存取，而且 API 允許跨來源請求（CORS）。`));

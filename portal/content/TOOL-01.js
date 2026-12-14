@@ -11,11 +11,10 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
     },
     sections: [
       { kind: "chat", label: "對話", hint: "OpenCode 之後再接；先用這個對話視窗。選專案和模型就能談",
-        endpoint: "/v1/chat/completions", auth: true,
-        notice: "第一次使用先按「API key」輸入金鑰（向負責人索取），之後存在這台瀏覽器。換模型或第一次載入要等幾十秒。",
+        endpoint: "/v1/chat/completions", auth: true, think: true,
+        notice: "第一次使用先按「API key」輸入金鑰（向負責人索取），之後存在這台瀏覽器。預設直接回答（約 1 秒開始出字）；勾「深入思考」會先推理，較準但要多等 10–30 秒。換模型要等約 1 分鐘載入。",
         models: [
           { id: "qwen3:14b", label: "Qwen3 14B（中文）" },
-          { id: "gpt-oss:20b", label: "gpt-oss 20B（推理、英文、程式）" },
           { id: "gemma4:12b", label: "Gemma 4 12B（看圖）" },
         ],
         projects: [
@@ -26,7 +25,7 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
           { key: "VoxLink", label: "聲鏈 VoxLink", system: "你是聲鏈 VoxLink 語音轉逐字稿工具的開發助理。用繁體中文回答。" },
         ] },
       { kind: "records", label: "模型", hint: "顯卡上同時只放一個，換模型要等幾秒；閒置 30 分鐘自動卸載", items: [
-        { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "13–14 GB", status: "已安裝", tags: ["預設"],
+        { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "13–14 GB", status: "故障：CUDA 啟動失敗，已從對話選單移除", tags: ["待修"],
           summary: "推理、英文、寫程式、agent。MoE，每個 token 只用 3.6B 參數，約 90 tok/s。中文較弱。" },
         { title: "qwen3:14b", date: "2026-12-14", path: ["Ollama"], vram: "約 9.3 GB＋上下文", status: "已安裝", tags: ["中文"],
           summary: "中文最好，給 NoteDistill 整理筆記與課堂摘要。常輸出簡體，接 OpenCC 轉台灣繁體。" },
