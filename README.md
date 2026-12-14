@@ -1,2 +1,50 @@
 # LabPortal_OMNIS
-全名： Operational Monitoring &amp; Network Intelligence System
+全名：Operational Monitoring & Network Intelligence System
+
+實驗室入口網站（Portal）。核心是一張「應用對帳表」：實驗室有哪些應用、分在哪一類、誰負責、入口在哪、彼此怎麼依賴、還缺哪些資料。
+
+## 檔案
+
+| 檔案 | 用途 |
+|---|---|
+| `portal/apps.js` | **對帳表正本，唯一要維護的檔案。** 21 列應用、5 個分類、4 種狀態都定義在這裡。 |
+| `portal/index.html` | Portal 介面。開啟時讀 `apps.js`，自動算分類比例、計數、待補欄位、依賴關係。不用改它。 |
+
+直接用瀏覽器打開 `portal/index.html` 就能看（檔案協定下「複製」按鈕可能被瀏覽器擋，用 `python -m http.server` 開 localhost 就正常）。
+
+## 怎麼維護對帳表
+
+只改 `portal/apps.js`，存檔後重新整理頁面。
+
+- **新增應用**：在 `OMNIS_APPS` 陣列裡複製一段 `{ ... }`，改 `id`（分類－兩位數，往下編號、不重用）、`cat`、`name`，其餘欄位可以先留空。
+- **補資料**：頁面右上「只看待補」或左欄「待補對帳」會列出還有欄位空白的列；點進明細會告訴你缺哪幾欄。`brief`（說明）、`owner`（負責人）、`url`（入口）三欄空白就算待補。
+- **改狀態**：`status` 填 `運作中` / `開發中` / `規劃中` / `停用`。
+- **標依賴**：`deps` 填其他應用的 `id`；明細抽屜會顯示「依賴」與「被誰用」兩個方向。
+- **機密應用**：`confidential: true`，卡片與表格會出現紅色「機密．地端」標記（COMPEQ、麥味登已標）。
+- **新增分類**：在 `OMNIS_CATEGORIES` 加一個 key，給 `label`、`desc`、`color`，頂部比例條與側欄會自動多一段。
+- **匯出**：頁面「複製 Markdown」會把目前篩選到的列複製成 Markdown 表格，可直接貼到筆記或訊息。
+- **資料錯誤**：id 重複、分類不存在、依賴指到不存在的 id，頁面會跳提示並把細節印在瀏覽器主控台（F12）。
+
+## 介面怎麼用
+
+- 頂部彩色比例條：每段寬度代表該分類的應用數，點一下只看該分類，再點一次取消。
+- 「卡片」看全貌、「對帳表」看欄位齊不齊；選擇會記住。
+- 按 `/` 直接跳到搜尋；`Esc` 關閉明細。
+- 手機寬度下，左欄收成分類 chips。
+
+## 設計代幣（之後做其他頁面請沿用）
+
+| 代幣 | 值 | 用途 |
+|---|---|---|
+| 底色 | `#EEF0F2` | 冷灰紀錄紙 |
+| 面 | `#FFFFFF` | 卡片、表格、頂欄 |
+| 主文字 | `#16202B` | 藍黑墨 |
+| 次文字 | `#5B6773` | 說明、標籤 |
+| 互動主色 | `#0E7C86` | 連結、焦點框 |
+| 警示 | `#B4600F` | 待補、開發中 |
+| 危險 | `#A83A3A` | 機密標記 |
+| 正常 | `#1F7A5C` | 運作中 |
+| 分類色 | TOOL `#B4600F`、LEARNING `#1F7A5C`、WEBAPP `#5B4BB5`、INDUSTRY `#A83A3A`、SYSTEM `#2F5F9E` | 只用在分類，不另作裝飾 |
+| 字體 | IBM Plex Sans + Noto Sans TC，fallback Microsoft JhengHei | 數字開 `tnum` 對齊 |
+| 圓角 | 4px（小元件）、8px（卡片、按鈕） | |
+| 動畫 | 160ms；`prefers-reduced-motion` 時 0ms | |
