@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7f6">
-  <title>VoxLink｜聲鏈</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Crect width=%2724%27 height=%2724%27 rx=%276%27 fill=%27%23137a74%27/%3E%3Cpath d=%27M12 5v14M8.5 8v8M5 10.5v3M15.5 8v8M19 10.5v3%27 stroke=%27white%27 stroke-width=%271.8%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+    <title>VoxLink｜聲鏈</title>
   <style>
     :root {
       color-scheme: light;
@@ -316,6 +317,16 @@
     .today-list small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
     .today-list .empty, .recent-list .empty { color: var(--muted); font-size: 12px; background: none; border: 0; padding: 4px 0; display: block; }
     .bench-side { display: grid; gap: 12px; }
+    /* 寬螢幕：三欄等高（今天的課程＋課表｜最近錄音｜轉錄佇列），避免右欄太長在左邊留一大塊空白 */
+    @media (min-width: 1101px) {
+      .bench { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: stretch; }
+      .bench-main { grid-column: 1; grid-row: 1; }
+      .bench-side { display: contents; }
+      .bench-side .schedule-pill { grid-column: 1; grid-row: 2; align-self: start; }
+      .bench-side .recent:nth-of-type(2) { grid-column: 2; grid-row: 1 / span 2; }
+      .bench-side .recent:nth-of-type(3) { grid-column: 3; grid-row: 1 / span 2; }
+      .bench-side .recent { min-width: 0; }
+    }
     .bench-side .schedule-pill { width: 100%; }
     .recent { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; box-shadow: var(--shadow); }
     .recent-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-size: 12px; }
@@ -1621,7 +1632,7 @@
         const recent = [...recordings].sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at)).slice(0, 3);
         $("#recentList").replaceChildren(...(recent.length ? recent.map((rec) => {
           const button = el("button", { type: "button" },
-            el("span", {}, rec.course_name ? `${rec.course_name}${rec.week ? ` · 第 ${rec.week} 週` : ""}` : rec.filename,
+            el("span", {}, rec.course_name ? `${rec.course_name}${rec.session_no ? ` · 第 ${rec.session_no} 堂` : ""}${rec.week ? ` · 第 ${rec.week} 週` : ""}` : rec.filename,
               el("small", { textContent: formatDate(new Date(rec.recorded_at)) })),
             el("span", { className: `chip ${rec.status}`, textContent: STATUS[rec.status] || rec.status }));
           button.addEventListener("click", () => (hasTranscript(rec) ? openReview(rec) : switchView("recordings")));
