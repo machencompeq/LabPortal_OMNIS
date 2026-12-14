@@ -15,7 +15,7 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
         notice: "第一次使用先按「API key」輸入金鑰（向負責人索取），之後存在這台瀏覽器。預設直接回答（約 1 秒開始出字）；勾「深入思考」會先推理，較準但要多等 10–30 秒。換模型要等約 1 分鐘載入。",
         models: [
           { id: "qwen3:14b", label: "Qwen3 14B（中文）" },
-          { id: "gemma4:12b", label: "Gemma 4 12B（看圖）" },
+          { id: "gemma4:12b", label: "Gemma 4 12B（看圖）", vision: true },
         ],
         projects: [
           { key: "general", label: "一般", system: "你是實驗室的開發助理，用繁體中文回答。" },

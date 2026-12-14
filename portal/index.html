@@ -331,6 +331,17 @@ a.rec:hover{border-color:var(--ink-3)}
 @keyframes typing{0%,60%,100%{transform:translateY(0); opacity:.35} 30%{transform:translateY(-4px); opacity:1}}
 @media (prefers-reduced-motion:reduce){ .typing i{animation:none; opacity:.6} }
 .chat-form{display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:flex-end}
+.chat-form.drop{background:var(--surface)}
+.chat-pics{display:flex; gap:8px; flex-wrap:wrap; padding:8px 12px 0}
+.chat-pics:empty{display:none}
+.chat-pics .pic{position:relative}
+.chat-pics img{width:64px; height:64px; object-fit:cover; border-radius:8px; border:1px solid var(--line); display:block}
+.chat-pics button{position:absolute; top:-6px; right:-6px; width:20px; height:20px; border-radius:50%; border:0; background:var(--ink); color:#fff; font-size:12px; line-height:20px; cursor:pointer}
+.msg .imgs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px}
+.msg .imgs img{max-width:180px; max-height:180px; border-radius:8px; display:block}
+.msg details.thought{margin-bottom:8px; color:var(--ink-3); font-size:12.5px}
+.msg details.thought summary{cursor:pointer; user-select:none}
+.msg details.thought div{margin-top:6px; padding-left:10px; border-left:2px solid var(--line); max-height:260px; overflow:auto}
 .chat-form textarea{flex:1; min-width:0; font:inherit; font-size:14px; line-height:1.4; resize:none; border:1px solid var(--line); border-radius:var(--r-s); padding:9px 12px; min-height:var(--ctl); max-height:140px; background:var(--surface); color:var(--ink)}
 .chat-form textarea:focus{outline:2px solid var(--accent); outline-offset:0; border-color:transparent}
 
@@ -468,6 +479,7 @@ a.rec:hover{border-color:var(--ink-3)}
     package: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
   };
   const icon = (name, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.folder}</svg>`;
 
@@ -931,7 +943,12 @@ a.rec:hover{border-color:var(--ink-3)}
     const proj = () => projects.find(p => p.key === cur) || projects[0];
     const key = () => `omnis.chat.${a.id}.${cur}`;
     const load = () => { try { return JSON.parse(localStorage.getItem(key()) || "[]"); } catch { return []; } };
-    const save = m => { try { localStorage.setItem(key(), JSON.stringify(m.slice(-40))); } catch {} };
+    // 存最近 40 則；圖片只留最近 6 則的（localStorage 約 5 MB），還是太大就整串去圖再存
+    const save = m => {
+      const keep = m.slice(-40).map((x, i, arr) => (x.images && i < arr.length - 6) ? { ...x, images: undefined, content: x.content + "（附圖未保存）" } : x);
+      try { localStorage.setItem(key(), JSON.stringify(keep)); }
+      catch { try { localStorage.setItem(key(), JSON.stringify(keep.map(x => x.images ? { ...x, images: undefined } : x))); } catch {} }
+    };
     // 模型可選（s.models）；s.auth = true 時要先輸入 API 金鑰，只存在這台瀏覽器
     const models = (s.models && s.models.length) ? s.models : (s.model ? [{ id: s.model, label: s.model }] : []);
     const pref = k => { try { return localStorage.getItem(`omnis.chat.${a.id}.${k}`) || ""; } catch { return ""; } };
@@ -947,15 +964,18 @@ a.rec:hover{border-color:var(--ink-3)}
         <button class="btn" type="button" data-clear>${icon("x")}<span>清空這個專案的對話</span></button>
       </div>
       <div class="msgs" aria-live="polite"></div>
-      <form class="chat-form"><textarea rows="1" placeholder="輸入訊息，Enter 送出，Shift+Enter 換行" aria-label="訊息"></textarea><button class="btn primary" type="submit">${icon("send")}<span>送出</span></button></form>
+      <div class="chat-pics" data-pics></div>
+      <form class="chat-form">${models.some(m => m.vision) ? `<button class="btn" type="button" data-attach title="附加圖片（也可以直接貼上或拖曳）；會改用能看圖的模型">${icon("image")}<span>圖片</span></button><input type="file" accept="image/*" multiple hidden data-file>` : ""}<textarea rows="1" placeholder="輸入訊息，Enter 送出，Shift+Enter 換行" aria-label="訊息"></textarea><button class="btn primary" type="submit">${icon("send")}<span>送出</span></button></form>
     </div>`;
     const msgs = $(".msgs", el), form = $(".chat-form", el), ta = $("textarea", el), sel = $("[data-proj]", el);
     const bubble = (role, text) => `<div class="msg ${role}">${esc(text)}</div>`;
+    // 一則對話紀錄：附圖縮圖、可展開的思考過程、內文
+    const msgHtml = x => `<div class="msg ${x.role}">${x.images && x.images.length ? `<div class="imgs">${x.images.map(u => `<img src="${esc(u)}" alt="附圖">`).join("")}</div>` : ""}${x.reasoning ? `<details class="thought"><summary>思考過程（${x.reasoning.length} 字）</summary><div>${esc(x.reasoning)}</div></details>` : ""}${esc(x.content)}</div>`;
     // 等待中：跳動的點點，後面接狀態文字（載入中／思考中＋思考內容）
     const waiting = (label, detail = "") => `<div class="msg wait"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>${esc(label)}${detail ? "\n" + esc(detail) : ""}</div>`;
     const draw = (extra = "") => {
       const m = load();
-      msgs.innerHTML = (m.length ? m.map(x => bubble(x.role, x.content)).join("") : bubble("sys", `跟「${proj().label}」的模型對話。紀錄只存在這台瀏覽器。${s.notice ? "\n" + s.notice : ""}`)) + extra;
+      msgs.innerHTML = (m.length ? m.map(msgHtml).join("") : bubble("sys", `跟「${proj().label}」的模型對話。紀錄只存在這台瀏覽器。${s.notice ? "\n" + s.notice : ""}`)) + extra;
       msgs.scrollTop = msgs.scrollHeight;
     };
     draw();
@@ -964,13 +984,38 @@ a.rec:hover{border-color:var(--ink-3)}
     const askKey = () => { const v = prompt("輸入 API 金鑰（向負責人索取；只存在這台瀏覽器，留空 = 清除）", ""); if (v !== null) { setPref("key", v.trim()); toast(v.trim() ? "已存金鑰" : "已清除金鑰"); } };
     if ($("[data-key]", el)) $("[data-key]", el).onclick = askKey;
     if ($("[data-think]", el)) $("[data-think]", el).onchange = e => setPref("think", e.target.checked ? "1" : "");
+    // 圖片：縮到最長邊 1280px、轉 JPEG（/v1 請求上限 4 MB）；附圖時自動換成能看圖的模型
+    let pics = [];
+    const picsBox = $("[data-pics]", el);
+    const drawPics = () => { picsBox.innerHTML = pics.map((u, i) => `<div class="pic"><img src="${esc(u)}" alt="待送出的圖片"><button type="button" data-rm="${i}" aria-label="移除這張圖">×</button></div>`).join(""); };
+    picsBox.onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { pics.splice(+b.dataset.rm, 1); drawPics(); } };
+    const shrink = async file => {
+      const bmp = await createImageBitmap(file); const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.85);
+    };
+    const addPics = async files => {
+      const imgs = [...files].filter(f => f.type.startsWith("image/")); if (!imgs.length) return;
+      if (!models.some(m => m.vision)) { toast("目前沒有能看圖的模型"); return; }
+      for (const f of imgs.slice(0, 4 - pics.length)) { try { pics.push(await shrink(f)); } catch { toast("這張圖讀不出來"); } }
+      if (imgs.length > 4) toast("一次最多 4 張圖");
+      const cur = models.find(m => m.id === model);
+      if (!(cur && cur.vision)) { const v = models.find(m => m.vision); model = v.id; setPref("model", model); const ms = $("[data-model]", el); if (ms) ms.value = model; toast(`看圖改用 ${v.label || v.id}`); if (s.warm !== false) warm(); }
+      drawPics(); ta.focus();
+    };
+    if ($("[data-attach]", el)) { $("[data-attach]", el).onclick = () => $("[data-file]", el).click(); $("[data-file]", el).onchange = e => { addPics(e.target.files); e.target.value = ""; }; }
+    ta.addEventListener("paste", e => { const f = [...(e.clipboardData?.files || [])]; if (f.some(x => x.type.startsWith("image/"))) { e.preventDefault(); addPics(f); } });
+    form.addEventListener("dragover", e => { e.preventDefault(); form.classList.add("drop"); });
+    form.addEventListener("dragleave", () => form.classList.remove("drop"));
+    form.addEventListener("drop", e => { e.preventDefault(); form.classList.remove("drop"); addPics(e.dataTransfer.files); });
     $("[data-clear]", el).onclick = () => { try { localStorage.removeItem(key()); } catch {} draw(); };
     ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px"; };
     ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
     form.onsubmit = async e => {
       e.preventDefault();
-      const text = ta.value.trim(); if (!text || busy) return;
-      const m = load(); m.push({ role: "user", content: text }); save(m);
+      const text = ta.value.trim(); if ((!text && !pics.length) || busy) return;
+      const m = load(); m.push({ role: "user", content: text || "（請看圖）", ...(pics.length ? { images: pics } : {}) }); save(m);
+      pics = []; drawPics();
       ta.value = ""; ta.style.height = "auto"; busy = true; draw(waiting("回應中"));
       if (!endpoint) { busy = false; draw(bubble("err", "內容檔沒有設定 endpoint，也沒有 server.url。")); return; }
       // 還沒出字前每秒更新等待文字：超過 4 秒多半是模型在載入
@@ -979,7 +1024,7 @@ a.rec:hover{border-color:var(--ink-3)}
       const tick = setInterval(() => { if (!reply && !thought) draw(waitLabel()); }, 1000);
       try {
         if (s.auth && !pref("key")) askKey();
-        const body = { model, stream: true, messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map(x => ({ role: x.role, content: x.content }))] };
+        const body = { model, stream: true, messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map((x, i) => ({ role: x.role, content: x.images && x.images.length && m.slice(i + 1).filter(y => y.images && y.images.length).length < 2 ? [{ type: "text", text: x.content }, ...x.images.map(u => ({ type: "image_url", image_url: { url: u } }))] : x.content }))] };
         // 深入思考關閉時，請模型跳過推理直接回答（各模型可在 s.models[].fast 指定用哪個等級）
         if (s.think && !pref("think")) { const mm = models.find(x => x.id === model); body.reasoning_effort = (mm && mm.fast) || "none"; }
         const headers = { "Content-Type": "application/json", ...(pref("key") ? { Authorization: `Bearer ${pref("key")}` } : {}) };
@@ -1007,7 +1052,7 @@ a.rec:hover{border-color:var(--ink-3)}
           reply = data.choices?.[0]?.message?.content ?? JSON.stringify(data).slice(0, 400);
         }
         if (!reply) reply = thought ? "（模型只產生了思考內容，沒有給出回答）" : "（模型沒有回應內容）";
-        const m2 = load(); m2.push({ role: "assistant", content: reply }); save(m2); busy = false; draw();
+        const m2 = load(); m2.push({ role: "assistant", content: reply, ...(thought ? { reasoning: thought } : {}) }); save(m2); busy = false; draw();
       } catch (err) {
         busy = false; draw(bubble("err", `連不到模型（${err.message}）。確認 VM 有開、${endpoint} 可以從這個網址存取，而且 API 允許跨來源請求（CORS）。`));
       } finally { clearInterval(tick); }
