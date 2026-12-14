@@ -10,6 +10,7 @@
 | `portal/apps.js` | **對帳表正本，唯一要維護的檔案。** 21 列應用、5 個分類、4 種狀態都定義在這裡。 |
 | `portal/index.html` | Portal 介面。開啟時讀 `apps.js`，自動長出分類磚、側欄樹、麵包屑、計數、待補欄位、依賴關係。不用改它。 |
 | `portal/logo.svg` | OMNIS 商標（環＋五個節點＋中心點：一個「O」，也是監控中樞連著各分類）。頁面內嵌同一份。 |
+| `規劃/LOCALLLM/地端LLM架構規劃.md` | 地端 LLM 平台的 BMAD 規劃（Project Brief → PRD → Architecture → Epics/Stories → PO 檢核）。只是規劃，尚未實作。 |
 | `portal/content/<id>.js` | 各應用自己的內容：後端所在、後台與入口、下載、紀錄、對話視窗。結構與範例見 [docs/應用內容規劃.md](docs/應用內容規劃.md)。目前有 TOOL-01、TOOL-02、LEARNING-01、WEBAPP-04 四個範例檔（標了 sample）。 |
 
 直接用瀏覽器打開 `portal/index.html` 就能看（檔案協定下「複製」按鈕可能被瀏覽器擋，用 `python -m http.server` 開 localhost 就正常）。
