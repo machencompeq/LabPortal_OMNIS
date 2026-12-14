@@ -7,7 +7,9 @@
 
 ## 狀態
 - 對帳表：`portal/apps.js` 的 `TOOL-02`
-- 目前：離線轉錄、即時轉錄、EEClass 自動匯入已實作、本機測過，**尚未部署**。
+- 目前：**2026-12-14 上線**：https://omnis.140-115-82-165.sslip.io/voxlink/ （只限校內 IP）。登入金鑰在主機 `Datacenter\_private\VoxLink-登入金鑰.txt`。
+- 部署：VM `~/voxlink`（`deploy/vm/docker-compose.yml`，容器 `voxlink`，資料 `~/voxlink/data`，金鑰 `~/voxlink/.env`），NPM 在 omnis 網域加 `/voxlink/`（`deploy/vm/npm-location.conf`，改前備份在 `~/backup/npm-http.conf.*-before-voxlink`）。更新程式：把 `Dockerfile requirements-server.txt index.html voxlink-live.js voxlink/` 複製到 `~/voxlink/app` 後 `docker compose up -d --build`。
+- 轉錄：主機工作排程器「VoxLink 轉錄」登入後跑 `host/start-worker.ps1`，log 在 `%LOCALAPPDATA%\VoxLink\worker.log`。定稿 Qwen3-ASR-1.7B（`.venv-qwen`），模型不在 VM。
 
 ## 組成
 

@@ -37,7 +37,7 @@ from .asr import FasterWhisperEngine, QwenAsrEngine
 from .gpu import choose_device, ollama_loaded, reserved_by_other, vram_mib
 
 log = logging.getLogger("voxlink.worker")
-QWEN_NEED_MIB = 0  # 實測後填
+QWEN_NEED_MIB = 9000  # 實測 40 分鐘峰值 7.7 GB，留 1.3 GB 餘裕
 
 
 class Api:

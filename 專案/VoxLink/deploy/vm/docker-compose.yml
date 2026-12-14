@@ -1,0 +1,22 @@
+# VM 140.115.82.165：~/voxlink/docker-compose.yml（這份是 repo 副本）
+# 只有網頁、API、SQLite、錄音檔；ASR 模型跑在 GPU 主機，由主機的 worker 主動來領工作。
+# 金鑰在 ~/voxlink/.env（mode 600，不得進 git）：VOXLINK_ADMIN_TOKEN、VOXLINK_WORKER_TOKEN、VOXLINK_NOTEDISTILL_TOKEN
+services:
+  voxlink:
+    build: ./app
+    image: voxlink:latest
+    container_name: voxlink
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      VOXLINK_DATA_DIR: /data
+      VOXLINK_EECLASS_FILE: /eeclass/app_data.json      # eeclass 爬蟲輸出，整個資料夾唯讀掛（檔案被換掉也讀得到新的）
+      VOXLINK_SECURE_COOKIE: "1"
+    volumes:
+      - ./data:/data
+      - ../eeclass/data/eeclass/_系統資料:/eeclass:ro
+    networks: [proxy]                                     # 不開 port，只給 NPM 轉發
+
+networks:
+  proxy:
+    external: true

@@ -279,6 +279,31 @@
       .save-row { align-items: stretch; flex-direction: column; }
       .save-row .btn { width: 100%; }
     }
+    .sync-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .stat { padding: 16px 18px; }
+    .stat small { display: block; color: var(--muted); font-size: 11px; font-weight: 650; }
+    .stat strong { display: block; margin-top: 6px; font-size: 15px; overflow-wrap: anywhere; }
+    .stat.warn strong { color: var(--red); }
+    .line-list { list-style: none; margin: 0; padding: 0 21px 16px; }
+    .line-list li { display: grid; grid-template-columns: 150px 1fr auto; gap: 12px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
+    .line-list li.cancelled .l-main { text-decoration: line-through; color: var(--muted); }
+    .line-list .l-when { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .line-list .l-main small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .line-list .empty { display: block; color: var(--muted); }
+    .view-stack { display: grid; gap: 18px; }
+    .settings-form { display: grid; gap: 16px; padding: 2px 21px 21px; max-width: 520px; }
+    .settings-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 650; }
+    .settings-form label.check { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+    .settings-form select { height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: white; font: inherit; }
+    .settings-form input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--teal); }
+    @media (max-width: 560px) {
+      .sidebar { flex-wrap: wrap; row-gap: 6px; }
+      .side-nav { width: 100%; overflow-x: auto; scrollbar-width: none; }
+      .side-link { flex: 0 0 auto; white-space: nowrap; }
+      .sync-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .stat { padding: 12px 14px; }
+      .line-list li { grid-template-columns: 1fr; gap: 3px; }
+    }
     @media (prefers-reduced-motion: reduce) { *, *:before, *:after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
   </style>
 </head>
@@ -293,10 +318,16 @@
       </div>
       <nav class="side-nav" aria-label="主要導覽">
         <button class="side-link" id="homeTab" type="button" aria-current="page" aria-controls="homeView">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/></svg>首頁
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>錄音／即時轉錄
         </button>
         <button class="side-link" id="recordingsTab" type="button" aria-current="false" aria-controls="recordingsView">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/><path d="M5 3 3 5m16-2 2 2"/></svg>錄音紀錄
+        </button>
+        <button class="side-link" id="eeclassTab" type="button" aria-current="false" aria-controls="eeclassView">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3m2 0h3m-8 3h3"/></svg>EEClass 同步
+        </button>
+        <button class="side-link" id="outputTab" type="button" aria-current="false" aria-controls="outputView">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>逐字稿與輸出
         </button>
       </nav>
       <div class="sidebar-footer">你的個人錄音工作區<br>課表僅用於課程配對與命名</div>
@@ -490,6 +521,51 @@
         </div>
       </section>
     </section>
+
+    <section class="view" id="eeclassView" aria-labelledby="eeclassTab">
+      <div class="history-head">
+        <div><h1>EEClass 同步</h1><p>課表每天自動同步（07:40、17:40），停課與改時段的公告會算進課程配對。這裡看同步狀態、近期課程與公告。</p></div>
+        <div class="history-actions"><button type="button" class="btn primary server-only" id="eeclassReimport">立即重新匯入</button></div>
+      </div>
+      <div class="panel history-empty offline-only">從實驗室 VoxLink 網址開啟，才看得到同步資料。</div>
+      <div class="server-only view-stack">
+        <div class="sync-grid" style="margin:0">
+          <div class="panel stat"><small>EEClass 最後爬取</small><strong id="syncSource">—</strong></div>
+          <div class="panel stat"><small>VoxLink 匯入</small><strong id="syncImported">—</strong></div>
+          <div class="panel stat"><small>課程與時段</small><strong id="syncCounts">—</strong></div>
+          <div class="panel stat" id="syncStateBox"><small>狀態</small><strong id="syncState">—</strong></div>
+        </div>
+        <section class="panel" aria-labelledby="sessionsTitle">
+          <div class="panel-head"><div><h2 id="sessionsTitle">近兩週課程時段</h2><p>刪除線是停課；公告改過的時段會附註</p></div></div>
+          <ul class="line-list" id="sessionList"></ul>
+        </section>
+        <section class="panel" aria-labelledby="noticesTitle">
+          <div class="panel-head"><div><h2 id="noticesTitle">課程公告</h2><p>「已套用」= 已經改到課表（改時段、停課）</p></div></div>
+          <ul class="line-list" id="noticeList"></ul>
+        </section>
+      </div>
+    </section>
+
+    <section class="view" id="outputView" aria-labelledby="outputTab">
+      <div class="history-head">
+        <div><h1>逐字稿與輸出</h1><p>設定逐字稿預設格式、新錄音要不要交給 NoteDistill，並看轉錄主機現在的狀態。</p></div>
+      </div>
+      <div class="view-stack">
+        <section class="panel" aria-labelledby="defaultsTitle">
+          <div class="panel-head"><div><h2 id="defaultsTitle">預設值</h2><p>只存在這台瀏覽器；每筆錄音仍可在錄音紀錄裡個別改</p></div></div>
+          <div class="settings-form">
+            <label>逐字稿預設格式
+              <select id="defaultFormat"><option value="md">Markdown（含時間）</option><option value="txt">TXT 純文字</option><option value="srt">SRT 字幕</option><option value="vtt">VTT 字幕</option></select>
+            </label>
+            <label class="check"><input type="checkbox" id="defaultDistill" checked>新錄音預設送去 NoteDistill 知識蒸餾</label>
+          </div>
+        </section>
+        <section class="panel server-only" aria-labelledby="workersTitle">
+          <div class="panel-head"><div><h2 id="workersTitle">轉錄主機</h2><p>定稿用 Qwen3-ASR-1.7B（GPU）；地端 LLM 在用顯卡時改用 Whisper（CPU），即時預覽一律用 CPU</p></div></div>
+          <ul class="line-list" id="workerList"></ul>
+        </section>
+      </div>
+    </section>
     </div>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -546,18 +622,33 @@
       let activeView = "home";
       let toastTimer;
 
+      // 側邊導覽：錄音／即時轉錄、錄音紀錄、EEClass 同步、逐字稿與輸出（網址 #eeclass 之類可直接開該頁）
+      const VIEWS = ["home", "recordings", "eeclass", "output"];
       function switchView(name) {
+        if (!VIEWS.includes(name)) name = "home";
         activeView = name;
-        $("#homeView").classList.toggle("active", name === "home");
-        $("#recordingsView").classList.toggle("active", name === "recordings");
-        $("#homeTab").setAttribute("aria-current", name === "home" ? "page" : "false");
-        $("#recordingsTab").setAttribute("aria-current", name === "recordings" ? "page" : "false");
-        if (name === "home") clearTimeout(pollTimer);
+        for (const v of VIEWS) {
+          $(`#${v}View`).classList.toggle("active", v === name);
+          $(`#${v}Tab`).setAttribute("aria-current", v === name ? "page" : "false");
+        }
+        if (location.hash.slice(1) !== name) history.replaceState(null, "", name === "home" ? location.pathname + location.search : `#${name}`);
+        if (name !== "recordings") clearTimeout(pollTimer);
         if (name === "recordings" && SERVER) refreshServer();
+        if (name === "eeclass" && SERVER) loadEeclass();
+        if (name === "output" && SERVER) loadWorkers();
       }
 
-      $("#homeTab").addEventListener("click", () => switchView("home"));
-      $("#recordingsTab").addEventListener("click", () => switchView("recordings"));
+      for (const v of VIEWS) $(`#${v}Tab`).addEventListener("click", () => switchView(v));
+
+      // 預設值（逐字稿與輸出頁）：只存在這台瀏覽器
+      const prefGet = (k, d) => { try { return localStorage.getItem(`voxlink.${k}`) ?? d; } catch (error) { return d; } };
+      const prefSet = (k, v) => { try { localStorage.setItem(`voxlink.${k}`, v); } catch (error) {} };
+      const defaultFormat = () => prefGet("format", "md");
+      const defaultDistill = () => prefGet("distill", "1") === "1";
+      $("#defaultFormat").value = defaultFormat();
+      $("#defaultDistill").checked = defaultDistill();
+      $("#defaultFormat").addEventListener("change", (e) => { prefSet("format", e.target.value); showToast("已設定預設格式。"); });
+      $("#defaultDistill").addEventListener("change", (e) => { prefSet("distill", e.target.checked ? "1" : "0"); showToast(e.target.checked ? "新錄音會送去蒸餾。" : "新錄音預設不送去蒸餾。"); });
 
       function showToast(message) {
         const toast = $("#toast");
@@ -968,6 +1059,7 @@
             courseName: course,
             week: course && state.matchedEvent && state.matchedEvent.title === course ? state.matchedEvent.week : null,
             topic: topic && !/^第\s*\d+\s*週$/.test(topic) ? topic : "",
+            sendToDistill: defaultDistill(),
             onStatus: (text, kind) => { $("#liveStatus").textContent = text; $("#liveStatus").className = kind; },
             onSegments: appendLiveText,
             onRestart: () => showToast("網路中斷太久，接續錄成新的一段錄音。"),
@@ -1111,6 +1203,76 @@
         } catch (error) { serverCourses = []; }
       }
 
+      // ── EEClass 同步頁 ───────────────────────────────────────────
+      const whenFmt = new Intl.DateTimeFormat("zh-TW", { month: "2-digit", day: "2-digit", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+      const dayFmt = new Intl.DateTimeFormat("zh-TW", { month: "2-digit", day: "2-digit", weekday: "short" });
+      const showWhen = (value) => {
+        if (!value) return "—";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(value)) { const [y, m, d] = value.split("-").map(Number); return dayFmt.format(new Date(y, m - 1, d)); }
+        const d = new Date(value); return isNaN(d) ? String(value) : whenFmt.format(d);
+      };
+      const lineItem = (when, main, sub, tail, cls = "") => el("li", { className: cls },
+        el("span", { className: "l-when", textContent: when }),
+        el("span", { className: "l-main" }, main, sub ? el("small", { textContent: sub }) : null),
+        tail || el("span"));
+      const emptyItem = (text) => el("li", {}, el("span", { className: "empty", textContent: text }));
+
+      async function loadEeclass() {
+        try {
+          const [n, c] = await Promise.all([api("courses/notices"), api("courses")]);
+          $("#syncSource").textContent = showWhen(n.source_last_run);
+          $("#syncImported").textContent = n.imported_at ? showWhen(n.imported_at) : "尚未匯入";
+          $("#syncCounts").textContent = `${c.courses.length} 門課 · ${c.events.length} 個時段`;
+          $("#syncState").textContent = n.last_error ? `匯入失敗：${n.last_error}` : (n.imported_at ? "正常" : "等第一次同步");
+          $("#syncStateBox").classList.toggle("warn", Boolean(n.last_error));
+          const from = Date.now() - 864e5, to = Date.now() + 14 * 864e5;
+          const soon = c.events.filter((e) => { const t = new Date(e.start).getTime(); return t >= from && t <= to; });
+          $("#sessionList").replaceChildren(...(soon.length ? soon.map((e) => lineItem(
+            e.all_day ? showWhen(e.start).replace(/\s*\d{2}:\d{2}$/, " 整天") : showWhen(e.start),
+            `${e.course_name}${e.week ? ` · 第 ${e.week} 週` : ""}`, e.note || "",
+            e.cancelled ? el("span", { className: "chip failed", textContent: "停課" }) : null,
+            e.cancelled ? "cancelled" : "")) : [emptyItem("近兩週沒有課程時段。")]));
+          $("#noticeList").replaceChildren(...(n.notices.length ? n.notices.slice(0, 30).map((x) => lineItem(
+            showWhen(x.posted), x.url ? el("a", { href: x.url, target: "_blank", rel: "noopener", textContent: x.title }) : x.title,
+            x.course, x.applied ? el("span", { className: "chip completed", textContent: "已套用" }) : null)) : [emptyItem("沒有公告。")]));
+        } catch (error) {
+          if (error.message !== "401") showToast(`讀取 EEClass 同步資料失敗：${error.message}`);
+        }
+      }
+
+      $("#eeclassReimport").addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          const r = await api("courses/import-eeclass", { method: "POST" });
+          showToast(`已重新匯入：${r.event_count} 個時段，重新配對 ${r.rematched} 筆錄音。`);
+          loadCourses();
+          loadEeclass();
+        } catch (error) {
+          if (error.message !== "401") showToast(`重新匯入失敗：${error.message}`);
+        } finally { button.disabled = false; }
+      });
+
+      // ── 逐字稿與輸出頁：轉錄主機狀態 ───────────────────────────────
+      async function loadWorkers() {
+        try {
+          const st = await api("status");
+          const items = st.workers.map((w) => {
+            const ageMin = (Date.now() - new Date(w.seen_at).getTime()) / 60000;
+            const info = w.info || {};
+            const vram = info.vram ? `顯卡剩 ${(info.vram.free / 1024).toFixed(1)} / ${(info.vram.total / 1024).toFixed(1)} GB` : "";
+            return lineItem(showWhen(w.seen_at), w.worker_id, [info.reason, vram].filter(Boolean).join(" · "),
+              el("span", { className: `chip ${ageMin < 3 ? "completed" : "failed"}`, textContent: ageMin < 3 ? (info.device === "cuda" ? "GPU" : "CPU") : "沒有回報" }));
+          });
+          const q = st.queue || {};
+          const queueText = ["queued", "transcribing", "live", "needs_review", "failed"].filter((k) => q[k]).map((k) => `${STATUS[k]} ${q[k]}`).join(" · ") || "佇列是空的";
+          items.push(lineItem("佇列", queueText, "", null));
+          $("#workerList").replaceChildren(...(st.workers.length ? items : [emptyItem("轉錄主機還沒連上。"), ...items]));
+        } catch (error) {
+          if (error.message !== "401") showToast(`讀取轉錄主機狀態失敗：${error.message}`);
+        }
+      }
+
       // 課程是依課表自動帶出、使用者沒改：交給伺服器比對（之後 EEClass 公告改時段或停課還能自動更新）
       function chosenCourse() {
         const course = $("#courseSelect").value;
@@ -1167,7 +1329,7 @@
           const transcriptFormat = el("select", {},
             new Option("Markdown", "md"), new Option("TXT", "txt"), new Option("SRT", "srt"), new Option("VTT", "vtt"));
           transcriptFormat.setAttribute("aria-label", `${rec.filename} 逐字稿格式`);
-          transcriptFormat.value = recordingFormats.get(rec.id) || "md";
+          transcriptFormat.value = recordingFormats.get(rec.id) || defaultFormat();
           transcriptFormat.disabled = !hasTranscript(rec);
           transcriptFormat.addEventListener("change", () => recordingFormats.set(rec.id, transcriptFormat.value));
           const audioPick = el("input", { type: "checkbox", className: "pick", checked: pickedAudio.has(rec.id), disabled: !hasAudio(rec) });
@@ -1320,14 +1482,14 @@
         if (files === 1) {
           const rec = recs[0];
           if (pickedAudio.has(rec.id)) downloadAudio(rec);
-          else downloadTranscript(rec, recordingFormats.get(rec.id) || "md");
+          else downloadTranscript(rec, recordingFormats.get(rec.id) || defaultFormat());
         } else if (files > 1) {
           downloadArchive({
             recordings: recs.map((rec) => ({
               id: rec.id,
               audio: pickedAudio.has(rec.id),
               transcript: pickedTranscript.has(rec.id),
-              transcript_format: recordingFormats.get(rec.id) || "md",
+              transcript_format: recordingFormats.get(rec.id) || defaultFormat(),
             })),
           });
         }
@@ -1336,7 +1498,7 @@
         include_all: true,
         recordings: serverRecordings.map((rec) => ({
           id: rec.id,
-          transcript_format: recordingFormats.get(rec.id) || "md",
+          transcript_format: recordingFormats.get(rec.id) || defaultFormat(),
         })),
       }));
 
@@ -1486,6 +1648,7 @@
         if (!state.file || state.uploading) return;
         const form = new FormData();
         form.append("file", state.file, state.file.name);
+        form.append("send_to_distill", defaultDistill() ? "true" : "false");
         const at = parseDate($("#recordedAt").value);
         if (at) form.append("recorded_at", at.toISOString());
         const course = chosenCourse();
@@ -1549,6 +1712,8 @@
       $("#recordedAt").value = localDateTimeValue(new Date());
       renderCourseOptions();
       updateCourseMatch();
+      if (location.hash.length > 1) switchView(location.hash.slice(1));
+      window.addEventListener("hashchange", () => { if (location.hash.slice(1) !== activeView) switchView(location.hash.slice(1)); });
     })();
   </script>
 </body>

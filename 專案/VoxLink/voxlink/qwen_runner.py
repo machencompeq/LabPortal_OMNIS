@@ -6,7 +6,7 @@
 
 照 專案/ComputeQueue/docx/GPU使用規則.md：
 - 模型只從固定 commit 的本機快取載入，執行時離線（HF_HUB_OFFLINE）。
-- 每段最多 180 秒（時間戳對齊器的上限），每批之間檢查 Ollama；LLM 一載入模型就停手，
+- 每段 60 秒（對齊器上限 180 秒；60 秒較準也較省顯存），每批之間檢查 Ollama；LLM 一載入模型就停手，
   輸出 yielded=true 與 done_s，剩下的由 worker 用 CPU 補完。
 """
 from __future__ import annotations
@@ -24,8 +24,8 @@ ASR = ("Qwen/Qwen3-ASR-1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5")
 ALIGNER = ("Qwen/Qwen3-ForcedAligner-0.6B", "c7cbfc2048c462b0d63a45797104fc9db3ad62b7")
 MODEL_TAG = f"qwen3-asr-1.7b@{ASR[1][:7]}"
 RATE = 16000
-CHUNK_S = 180
-BATCH = 4
+CHUNK_S = int(os.environ.get("QWEN_CHUNK_S", "60"))   # 實測 40 分鐘：60 秒段錯字 0.85%、峰值 7.7 GB；180 秒段 1.8%、13 GB
+BATCH = int(os.environ.get("QWEN_BATCH", "2"))     # 60 秒段：2 段一批 125 秒、7.7 GB；4 段一批 74 秒、10 GB
 
 _CJK = "㐀-鿿豈-﫿"
 _UNIT = re.compile(rf"[{_CJK}]|[A-Za-z0-9]+(?:['’][A-Za-z]+)?")
@@ -103,7 +103,8 @@ def main() -> int:
     if sr != RATE or wav.ndim != 1:
         raise SystemExit("需要 16 kHz 單聲道 wav（worker 會先轉好）")
     duration = len(wav) / RATE
-    kw = dict(dtype=torch.bfloat16, device_map="cuda:0", use_safetensors=True)
+    kw = dict(dtype=torch.bfloat16, device_map="cuda:0", use_safetensors=True,
+              attn_implementation=os.environ.get("QWEN_ATTN", "sdpa"))
     model = Qwen3ASRModel.from_pretrained(snapshot(*ASR), max_inference_batch_size=BATCH, max_new_tokens=2048,
                                           forced_aligner=snapshot(*ALIGNER), forced_aligner_kwargs=kw, **kw)
     context = ("大學課堂講課錄音。" + a.context).strip()

@@ -107,7 +107,8 @@
       throw error;
     }
 
-    const meta = { course_name: opts.courseName || "", week: opts.week || null, topic: opts.topic || "" };
+    const meta = { course_name: opts.courseName || "", week: opts.week || null, topic: opts.topic || "",
+                   send_to_distill: opts.sendToDistill !== false };
     let rec;
     try {
       rec = await call("live", {

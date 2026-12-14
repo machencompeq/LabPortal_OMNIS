@@ -52,7 +52,7 @@ window.OMNIS_APPS = [
 
   { id: "TOOL-02", cat: "TOOL", name: "VoxLink（聲鏈）",
     brief: "Voice eXtraction & Linkage：錄音轉成逐字稿",
-    status: "開發中", owner: "", url: "",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/voxlink/",
     tags: ["語音", "逐字稿", "ASR"], deps: ["TOOL-01"],
     confidential: false, updated: "2026-12-14", note: "", content: "content/TOOL-02.js" },
 

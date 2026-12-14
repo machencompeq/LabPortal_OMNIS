@@ -19,6 +19,7 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
       { kind: "records", label: "定時工作", hint: "新增工作前先找空檔：同一時間最多一個重工作；03:00–05:30 是備份時段", items: [
         job("Start hcsi-web VM", "開機／登入", "主機", "常駐", "CardLearn", "正式站 VM，約 12 GB RAM。"),
         job("Ollama 地端 LLM", "登入", "主機", "常駐", "LOCALLLM", "只聽本機；保留時段自動停、結束自動開。"),
+        job("VoxLink 轉錄", "登入", "主機", "常駐", "VoxLink", "向 VM 領工作，GPU 照規則用；保留時段讓路。"),
         job("CardLearn 備份複製到本機", "05:00", "主機", "重", "CardLearn", "從 VM 拉備份到主機磁碟。"),
         job("EEClass 同步到 Datacenter", "07:40、17:40", "主機", "輕", "EEClass", "平常幾秒；遇保留時段會等。"),
         job("EEClass 爬蟲", "07:00、11:00、17:00、22:00", "VM", "中", "EEClass", "eeclass 容器內排程。"),

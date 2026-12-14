@@ -51,8 +51,8 @@
 | `qwen3:14b` | LLM 中文 | Ollama library | 約 9.3 GB＋上下文 |
 | `gemma4:12b` | LLM 看圖 | Ollama library | 約 7.6 GB＋上下文 |
 | `bge-m3` | 知識庫向量 | Open WebUI 內建，CPU | 不用 GPU |
-| Qwen3-ASR-1.7B | VoxLink 定稿轉錄 | `Qwen/Qwen3-ASR-1.7B` @ `7278e1e70fe206f11671096ffdd38061171dd6e5` | 實測後填 |
-| Qwen3-ForcedAligner-0.6B | VoxLink 時間戳 | `Qwen/Qwen3-ForcedAligner-0.6B` @ `c7cbfc2048c462b0d63a45797104fc9db3ad62b7` | 實測後填 |
+| Qwen3-ASR-1.7B | VoxLink 定稿轉錄 | `Qwen/Qwen3-ASR-1.7B` @ `7278e1e70fe206f11671096ffdd38061171dd6e5` | 和對齊器合計峰值 7.7 GB（60 秒段、2 段一批）；申報 9000 MiB |
+| Qwen3-ForcedAligner-0.6B | VoxLink 時間戳 | `Qwen/Qwen3-ForcedAligner-0.6B` @ `c7cbfc2048c462b0d63a45797104fc9db3ad62b7` | 含在上一列 |
 | Whisper large-v3-turbo | VoxLink 備援（LLM 佔用 GPU 時用 CPU 跑） | `mobiuslabsgmbh/faster-whisper-large-v3-turbo` | CPU |
 | Whisper small | VoxLink 即時預覽 | `Systran/faster-whisper-small` | CPU |
 

@@ -30,6 +30,7 @@ class LiveStart(BaseModel):
     course_name: str = Field(default="", max_length=200)
     week: int | None = Field(default=None, ge=0, le=60)
     topic: str = Field(default="", max_length=200)
+    send_to_distill: bool = True
 
 
 class LiveSegmentIn(BaseModel):
@@ -102,7 +103,8 @@ def register(app, ctx) -> None:
         now = utcnow()
         rec = Recording(owner_id=owner_id, original_filename=f"live-{now:%Y%m%d-%H%M%S}.wav",
                         recorded_at=ctx.as_utc(body.recorded_at) if body.recorded_at else now, status="live",
-                        topic=body.topic.strip(), live_status="live", live_seen_at=now)
+                        topic=body.topic.strip(), live_status="live", live_seen_at=now,
+                        send_to_distill=body.send_to_distill)
         rec.term = term_for(ctx.local(rec.recorded_at))
         s.add(rec)
         s.flush()
