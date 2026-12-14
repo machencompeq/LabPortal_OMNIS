@@ -8,10 +8,15 @@ Worker 主動向 VM 上的 VoxLink API 領工作（只需主機 → VM 的 HTTPS
 
 環境變數：
     VOXLINK_GPU_POLICY   llm-first（預設）/ gpu / cpu，見 gpu.py
-    VOXLINK_ASR_MODEL    large-v3-turbo（預設）
-    VOXLINK_ASR_NEED_MIB GPU 至少要空這麼多才用 GPU，預設 2000（實測 batch 4 峰值約 1.6 GiB）
+    VOXLINK_ASR_ENGINE   qwen3-asr（預設，GPU 定稿）/ faster-whisper
+    VOXLINK_QWEN_PYTHON  .venv-qwen 的 python.exe（預設 VoxLink/.venv-qwen/Scripts/python.exe；不存在就用 Whisper）
+    VOXLINK_ASR_MODEL    Whisper 模型，預設 large-v3-turbo（Qwen 的 CPU 備援也用它）
+    VOXLINK_ASR_NEED_MIB GPU 至少要空這麼多才用 GPU；Qwen 預設見 QWEN_NEED_MIB，Whisper 預設 2000
     VOXLINK_CPU_THREADS  CPU 轉錄用幾個執行緒，預設 8（留核心給 VM）
     VOXLINK_BATCH        批次大小，預設 4（8 快 8% 但多吃 0.6 GiB）
+    VOXLINK_LIVE_MODEL   即時預覽模型，預設 small（CPU 上每 8 秒音訊約 1.4 秒）
+    VOXLINK_LIVE_DEVICE  即時預覽用 cpu（預設，LLM 優先、完全不碰 GPU）或 cuda
+    VOXLINK_LIVE_THREADS 即時預覽 CPU 執行緒，預設 4
     OLLAMA_URL           http://127.0.0.1:11434
 """
 from __future__ import annotations
@@ -22,15 +27,17 @@ import logging
 import os
 import socket
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .asr import FasterWhisperEngine
-from .gpu import choose_device, ollama_loaded, vram_mib
+from .asr import FasterWhisperEngine, QwenAsrEngine
+from .gpu import choose_device, ollama_loaded, reserved_by_other, vram_mib
 
 log = logging.getLogger("voxlink.worker")
+QWEN_NEED_MIB = 0  # 實測後填
 
 
 class Api:
@@ -48,6 +55,28 @@ class Api:
         with self._req("POST", path, body) as r:
             return json.load(r)
 
+    def get_json(self, path: str) -> dict:
+        with self._req("GET", path) as r:
+            return json.load(r)
+
+    def get_bytes(self, path: str, attempts: int = 3) -> bytes:
+        """連線被重置或卡住時重試，並核對長度。
+        本機實測：Norton 360 開著時，127.0.0.1 上 256 KB 以上的 HTTP 回應偶爾在約 19 秒後被重置（連 python -m http.server 也會），
+        所以逾時設短（8 秒；60 秒音訊約 1.9 MB，區網不到 1 秒）。"""
+        for i in range(attempts):
+            try:
+                with self._req("GET", path, timeout=8) as r:
+                    data = r.read()
+                    expected = r.headers.get("Content-Length")
+                    if expected is not None and int(expected) != len(data):
+                        raise ConnectionError(f"只收到 {len(data)}／{expected} bytes")
+                    return data
+            except (ConnectionError, OSError) as exc:
+                if isinstance(exc, urllib.error.HTTPError) or i == attempts - 1:
+                    raise
+                time.sleep(0.3 * (i + 1))
+        raise AssertionError("unreachable")
+
     def download(self, path: str, dest: Path) -> str:
         digest = hashlib.sha256()
         with self._req("GET", path, timeout=600) as r, dest.open("wb") as fh:
@@ -57,9 +86,97 @@ class Api:
         return digest.hexdigest()
 
 
-def run_once(api: Api, engine, worker_id: str, policy: str, need_mib: int, ollama_url: str) -> bool:
+RATE = 16000
+
+
+def quiet_cut(audio, tail_s: float = 2.0, win_s: float = 0.3) -> int:
+    """在最後 tail_s 秒裡找最安靜的 0.3 秒，從那裡切，避免把一個字切成兩半。"""
+    import numpy as np
+    n, win = len(audio), int(win_s * RATE)
+    lo = max(0, n - int(tail_s * RATE))
+    if n - lo < win * 2:
+        return n
+    energy = np.convolve(audio[lo:] ** 2, np.ones(win), mode="valid")
+    return lo + int(np.argmin(energy)) + win // 2
+
+
+class LiveTranscriber(threading.Thread):
+    """即時預覽：輪詢 API 上正在錄的課，每累積約 8 秒就轉一段。預設 CPU，GPU 留給 LLM。"""
+
+    def __init__(self, api: Api, model: str = "small", device: str = "cpu", threads: int = 4,
+                 chunk_s: float = 8.0, poll_s: float = 1.0, idle_release_s: float = 300):
+        super().__init__(name="live", daemon=True)
+        self.api, self.model_name, self.device, self.threads = api, model, device, threads
+        self.chunk, self.poll, self.idle_release = int(chunk_s * RATE), poll_s, idle_release_s
+        self.active = False          # 有課正在錄 → 主迴圈暫停 CPU 定稿，避免搶 CPU 讓預覽延遲
+        self._model, self._last_used, self._prev = None, 0.0, {}
+
+    def _transcribe(self, audio, offset: float, prompt: str) -> list[dict]:
+        from .asr import PROMPT, to_traditional
+        from .gpu import add_cuda_dll_dirs
+        if self._model is None:
+            add_cuda_dll_dirs()
+            from faster_whisper import WhisperModel
+            compute = "int8_float16" if self.device == "cuda" else "int8"
+            self._model = WhisperModel(self.model_name, device=self.device, compute_type=compute,
+                                       cpu_threads=self.threads)
+            log.info("即時預覽模型已載入：%s／%s", self.model_name, self.device)
+        segs, _ = self._model.transcribe(audio, language="zh", beam_size=1, vad_filter=True,
+                                         initial_prompt=(PROMPT + prompt)[-200:], condition_on_previous_text=False)
+        self._last_used = time.monotonic()
+        return [{"start": round(offset + s.start, 2), "end": round(offset + s.end, 2),
+                 "text": to_traditional(s.text.strip())} for s in segs if s.text.strip()]
+
+    def step(self) -> bool:
+        import numpy as np
+        sessions = self.api.get_json("/api/v1/worker/live")["sessions"]
+        self.active = any(s["live_status"] == "live" for s in sessions)
+        if sessions and reserved_by_other("cpu"):
+            return False      # 別的專案的保留時段：預覽先停，音訊照收，下課後定稿一樣會做
+        if not sessions and self._model is not None and time.monotonic() - self._last_used > self.idle_release:
+            self._model = None
+            log.info("即時預覽閒置，釋放模型")
+        did = False
+        for sess in sessions:
+            sid, done = sess["id"], sess["done_samples"]
+            avail, ended = sess["samples"] - done, sess["live_status"] == "ended"
+            if avail <= 0 or (not ended and avail < self.chunk):
+                continue
+            take = min(avail, 30 * RATE)
+            raw = self.api.get_bytes(f"/api/v1/worker/live/{sid}/audio?start={done}&max_samples={take}")
+            audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768
+            cut = len(audio) if ended and take == avail else quiet_cut(audio)
+            segments = self._transcribe(audio[:cut], done / RATE, self._prev.get(sid, ""))
+            if segments:
+                self._prev[sid] = "".join(s["text"] for s in segments)[-100:]
+            try:
+                self.api.post(f"/api/v1/worker/live/{sid}/segments",
+                              {"from_sample": done, "to_sample": done + cut, "segments": segments})
+            except urllib.error.HTTPError as exc:
+                if exc.code != 409:      # 409 = 別的 worker 已處理過這段
+                    raise
+            did = True
+        return did
+
+    def run(self) -> None:
+        while True:
+            try:
+                busy = self.step()
+            except Exception:
+                log.exception("即時轉錄失敗，稍後重試")
+                busy = False
+            if not busy:
+                time.sleep(self.poll)
+
+
+def run_once(api: Api, engine, worker_id: str, policy: str, need_mib: int, ollama_url: str,
+             live_active=lambda: False) -> bool:
     """領一個工作做完。回傳 True = 有做事。"""
     device, reason = choose_device(policy, need_mib, ollama_url)
+    if device is None:
+        return False          # 別的專案的保留時段，連 CPU 都要讓
+    if device == "cpu" and live_active():
+        return False          # 上課即時轉錄中，CPU 定稿等下課再做
     job = api.post("/api/v1/worker/claim", {"worker_id": worker_id,
                                             "info": {"device": device, "reason": reason, "vram": vram_mib()}})["job"]
     if not job:
@@ -73,12 +190,12 @@ def run_once(api: Api, engine, worker_id: str, policy: str, need_mib: int, ollam
             if sha != job["audio_sha256"]:
                 raise RuntimeError("音檔雜湊不符")
             try:
-                result = engine.transcribe(str(audio), device, job.get("language") or "zh")
+                result = engine.transcribe(str(audio), device, job.get("language") or "zh", job.get("context", ""))
             except RuntimeError as exc:
                 if device != "cuda" or "out of memory" not in str(exc).lower():
                     raise
                 log.warning("GPU 顯存不足，改用 CPU：%s", exc)
-                result = engine.transcribe(str(audio), "cpu", job.get("language") or "zh")
+                result = engine.transcribe(str(audio), "cpu", job.get("language") or "zh", job.get("context", ""))
             api.post(f"/api/v1/worker/jobs/{jid}/result", {
                 "worker_id": worker_id, "segments": result.segments, "language": result.language,
                 "model": result.model, "device": result.device, "duration_s": result.duration_s})
@@ -106,18 +223,30 @@ def main() -> None:
     if not base or not token:
         raise SystemExit("需要 VOXLINK_API 與 VOXLINK_WORKER_TOKEN")
     api = Api(base, token)
-    engine = FasterWhisperEngine(os.environ.get("VOXLINK_ASR_MODEL", "large-v3-turbo"),
-                                 int(os.environ.get("VOXLINK_CPU_THREADS", "8")),
-                                 int(os.environ.get("VOXLINK_BATCH", "4")))
+    ollama = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+    whisper = FasterWhisperEngine(os.environ.get("VOXLINK_ASR_MODEL", "large-v3-turbo"),
+                                  int(os.environ.get("VOXLINK_CPU_THREADS", "8")),
+                                  int(os.environ.get("VOXLINK_BATCH", "4")))
+    qwen_py = Path(os.environ.get("VOXLINK_QWEN_PYTHON",
+                                  Path(__file__).resolve().parents[1] / ".venv-qwen" / "Scripts" / "python.exe"))
+    engine = whisper
+    if os.environ.get("VOXLINK_ASR_ENGINE", "qwen3-asr") == "qwen3-asr":
+        if qwen_py.exists():
+            engine = QwenAsrEngine(str(qwen_py), whisper, ollama)
+        else:
+            log.warning("找不到 %s，定稿改用 Whisper", qwen_py)
     worker_id = os.environ.get("VOXLINK_WORKER_ID", socket.gethostname())
     policy = os.environ.get("VOXLINK_GPU_POLICY", "llm-first")
-    need = int(os.environ.get("VOXLINK_ASR_NEED_MIB", "2000"))
-    ollama = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+    need = int(os.environ.get("VOXLINK_ASR_NEED_MIB", QWEN_NEED_MIB if engine is not whisper else 2000))
     poll = float(os.environ.get("VOXLINK_POLL_S", "20"))
-    log.info("Worker %s 啟動，GPU 政策 %s，模型 %s", worker_id, policy, engine.model_name)
+    live = LiveTranscriber(api, os.environ.get("VOXLINK_LIVE_MODEL", "small"),
+                           os.environ.get("VOXLINK_LIVE_DEVICE", "cpu"), int(os.environ.get("VOXLINK_LIVE_THREADS", "4")))
+    live.start()
+    log.info("Worker %s 啟動，GPU 政策 %s，定稿模型 %s，即時預覽 %s／%s", worker_id, policy, engine.model_name,
+             live.model_name, live.device)
     while True:
         try:
-            busy = run_once(api, engine, worker_id, policy, need, ollama)
+            busy = run_once(api, engine, worker_id, policy, need, ollama, lambda: live.active)
         except Exception:
             log.exception("連不到 API，稍後重試")
             busy = False

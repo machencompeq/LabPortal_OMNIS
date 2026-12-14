@@ -9,12 +9,15 @@
 import hashlib
 import hmac
 import secrets
+import tempfile
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from starlette.background import BackgroundTask
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
@@ -74,6 +77,19 @@ class TranscriptIn(BaseModel):
 
 class LoginIn(BaseModel):
     token: str = Field(max_length=500)
+
+
+class ArchiveRecordingIn(BaseModel):
+    id: int = Field(gt=0)
+    transcript_format: Literal["md", "txt", "srt", "vtt"] = "md"
+    audio: bool = False          # 打包錄音檔
+    transcript: bool = True      # 打包逐字稿
+
+
+class ArchiveIn(BaseModel):
+    include_all: bool = False
+    recordings: list[ArchiveRecordingIn] = Field(default_factory=list, max_length=500)
+    default_transcript_format: Literal["md", "txt", "srt", "vtt"] = "md"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -143,7 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def apply_match(s: Session, rec: Recording) -> None:
         result = match_course(rec.recorded_at, latest_events(s, rec.owner_id), cfg.match_buffer_min)
-        rec.match_candidates = result["candidates"]
+        rec.match_candidates, rec.match_note = result["candidates"], result.get("note", "")
         if result["status"] == "matched":
             rec.course_name, rec.week = result["course_name"], result["week"]
             if result["topic"] and not rec.topic:
@@ -154,8 +170,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rec.course_confirmed, rec.match_source = False, "none"
 
     def review_status(rec: Recording) -> None:
+        # 手動確認「不是課程」（course_name 空、course_confirmed=True）也算完成，只是不送蒸餾
         if rec.transcript_version and rec.status in ("completed", "needs_review"):
-            rec.status = "completed" if rec.course_confirmed and rec.course_name else "needs_review"
+            rec.status = "completed" if rec.course_confirmed else "needs_review"
 
     def handoff_path(rec: Recording) -> list:
         return [rec.term, rec.course_name, f"第 {rec.week} 週"]
@@ -208,6 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "recorded_at": iso_local(rec.recorded_at), "term": rec.term, "course_name": rec.course_name,
             "week": rec.week, "topic": rec.topic, "course_confirmed": rec.course_confirmed,
             "match_source": rec.match_source, "match_candidates": rec.match_candidates or [],
+            "match_note": rec.match_note, "live_status": rec.live_status,
             "send_to_distill": rec.send_to_distill, "transcript_version": rec.transcript_version,
             "distill_published": rec.handoff_published, "asr_model": rec.asr_model,
             "asr_device": rec.asr_device, "created_at": iso_local(rec.created_at),
@@ -276,7 +294,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         events.sort(key=lambda e: e.start)
         return {"courses": sorted({e.course_name for e in latest_events(s, owner_id)}),
                 "events": [{"course_name": e.course_name, "start": iso_local(e.start), "end": iso_local(e.end),
-                            "week": e.week, "topic": e.topic} for e in events][:500]}
+                            "week": e.week, "topic": e.topic, "all_day": bool(e.all_day),
+                            "cancelled": bool(e.cancelled), "note": e.note or ""} for e in events][:500]}
 
     # ── 錄音 ─────────────────────────────────────────────────────────
     @app.post("/api/v1/recordings", status_code=201)
@@ -329,6 +348,71 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                          .order_by(Recording.recorded_at.desc()).limit(limit))
         return {"recordings": [out(r) for r in recs]}
 
+    @app.post("/api/v1/recordings/archive")
+    def download_recordings_archive(body: ArchiveIn, owner_id: Owner, s: DB):
+        if not body.include_all and not body.recordings:
+            raise HTTPException(422, "請選擇要打包的錄音")
+        requested_ids = [recording.id for recording in body.recordings]
+        if len(requested_ids) != len(set(requested_ids)):
+            raise HTTPException(422, "打包清單含重複錄音")
+        query = select(Recording).where(Recording.owner_id == owner_id, Recording.deleted_at.is_(None))
+        if not body.include_all:
+            query = query.where(Recording.id.in_(requested_ids))
+        recs = list(s.scalars(query.order_by(Recording.recorded_at.desc())))
+        if not body.include_all and len(recs) != len(requested_ids):
+            raise HTTPException(404, "找不到部分錄音紀錄")
+        if not recs:
+            raise HTTPException(404, "目前沒有可打包的逐字稿")
+        wanted = {recording.id: recording for recording in body.recordings}
+        default = ArchiveRecordingIn(id=1, transcript_format=body.default_transcript_format)
+        items = []   # (rec, 逐字稿版本或 None, 錄音檔路徑或 None)
+        for rec in recs:
+            want = wanted.get(rec.id, default)
+            tv = latest_transcript(s, rec) if want.transcript else None
+            audio = cfg.audio_dir / rec.audio_path if want.audio and rec.audio_path else None
+            if audio is not None and not audio.is_file():
+                audio = None
+            if tv or audio:
+                items.append((rec, tv, audio, want.transcript_format))
+        if not items:
+            raise HTTPException(404, "所選錄音沒有可打包的逐字稿或錄音檔")
+
+        archive_path: Path | None = None
+        completed = False
+        folder_names: dict[str, int] = {}
+        try:
+            with tempfile.NamedTemporaryFile(prefix="voxlink-recordings-", suffix=".zip",
+                                             dir=cfg.data_dir, delete=False) as archive_file:
+                archive_path = Path(archive_file.name)
+            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED) as archive:
+                for rec, tv, audio, transcript_format in items:
+                    stem = display_name(rec).rsplit(".", 1)[0]
+                    duplicate = folder_names.get(stem, 0)
+                    folder_names[stem] = duplicate + 1
+                    folder = f"{stem}_{rec.id}" if duplicate else stem
+                    if audio is not None:
+                        archive.write(audio, f"{folder}/{display_name(rec)}")
+                    if tv is None:
+                        continue
+                    segments = tv.segments
+                    renderers = {
+                        "md": lambda: render.to_markdown(segments, meta(rec)),
+                        "txt": lambda: render.to_txt(segments),
+                        "srt": lambda: render.to_srt(segments),
+                        "vtt": lambda: render.to_vtt(segments),
+                    }
+                    archive.writestr(f"{folder}/{stem}.{transcript_format}",
+                                     renderers[transcript_format]().encode("utf-8"))
+            completed = True
+        finally:
+            if not completed and archive_path:
+                archive_path.unlink(missing_ok=True)
+
+        assert archive_path is not None
+        filename = "VoxLink-全部逐字稿.zip" if body.include_all else "VoxLink-選取錄音與逐字稿.zip"
+        return FileResponse(archive_path, media_type="application/zip", filename=filename,
+                            background=BackgroundTask(archive_path.unlink, missing_ok=True))
+
     @app.get("/api/v1/recordings/{rec_id}")
     def get_recording(rec_id: int, owner_id: Owner, s: DB):
         return out(get_rec(s, rec_id, owner_id))
@@ -346,10 +430,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if "course_name" in fields:
             name = (body.course_name or "").strip()
             rec.course_name = name
-            rec.course_confirmed = bool(name) if body.course_confirmed is None else (body.course_confirmed and bool(name))
-            rec.match_source = "manual" if name else "none"
-        elif body.course_confirmed is not None:
-            rec.course_confirmed = body.course_confirmed and bool(rec.course_name)
+            # 課程留空 + course_confirmed=True = 手動確認「這段不是上課」（例：停課後改開會）
+            rec.course_confirmed = bool(name) if body.course_confirmed is None else body.course_confirmed
+            rec.match_source = "manual" if name or body.course_confirmed else "none"
+        elif body.course_confirmed is True:
+            rec.course_confirmed, rec.match_source = True, "manual"
+        elif body.course_confirmed is False:
+            # 取消手動設定：回到依錄音時間自動比對課表
+            apply_match(s, rec)
         if "week" in fields:
             rec.week = body.week
         if "term" in fields and body.term:
@@ -370,7 +458,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             (cfg.audio_dir / rec.audio_path).unlink(missing_ok=True)
         for tv in s.scalars(select(TranscriptVersion).where(TranscriptVersion.recording_id == rec.id)):
             s.delete(tv)
-        rec.deleted_at, rec.audio_path = utcnow(), ""
+        (cfg.live_dir / f"{rec.id}.pcm").unlink(missing_ok=True)
+        rec.deleted_at, rec.audio_path, rec.live_status = utcnow(), "", ""
         sync_handoff(s, rec)
         s.commit()
         return Response(status_code=204)
@@ -439,7 +528,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             rec.attempts += 1
             s.commit()
             return {"job": {"id": rec.id, "language": rec.language, "audio_ext": extension_of(rec.audio_path),
-                            "size_bytes": rec.size_bytes, "audio_sha256": rec.audio_sha256}}
+                            "size_bytes": rec.size_bytes, "audio_sha256": rec.audio_sha256,
+                            # 給 ASR 當提示（課名、主題裡的專有名詞比較不會聽錯）
+                            "context": "；".join(x for x in (rec.course_name, rec.topic) if x)}}
         s.commit()
         return {"job": None}
 
@@ -501,6 +592,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "markdown": render.to_markdown(tv.segments, meta(rec)),
                 "segments": [{"start": p["start"], "end": p["end"], "text": p["text"]}
                              for p in render.paragraphs(tv.segments)]}
+
+    # ── 即時轉錄、EEClass 課表自動匯入（各自的模組）──────────────────────
+    from types import SimpleNamespace
+    from . import live, schedule_sync
+    ctx = SimpleNamespace(cfg=cfg, Sessions=Sessions, Owner=Owner, DB=DB, worker=worker, get_rec=get_rec,
+                          apply_match=apply_match, review_status=review_status, sync_handoff=sync_handoff,
+                          out=out, local=local, iso_local=iso_local, as_utc=as_utc)
+    live.register(app, ctx)
+    schedule_sync.register(app, ctx)
 
     return app
 

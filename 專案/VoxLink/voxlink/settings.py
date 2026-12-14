@@ -25,6 +25,9 @@ class Settings:
     match_buffer_min: int = field(default_factory=lambda: int(_env("VOXLINK_MATCH_BUFFER_MIN", "10")))
     lease_min: int = field(default_factory=lambda: int(_env("VOXLINK_LEASE_MIN", "180")))
     max_attempts: int = field(default_factory=lambda: int(_env("VOXLINK_MAX_ATTEMPTS", "3")))
+    eeclass_file: str = field(default_factory=lambda: _env("VOXLINK_EECLASS_FILE"))   # eeclass 爬蟲的 app_data.json
+    eeclass_check_min: int = field(default_factory=lambda: int(_env("VOXLINK_EECLASS_CHECK_MIN", "10")))
+    live_idle_min: int = field(default_factory=lambda: int(_env("VOXLINK_LIVE_IDLE_MIN", "10")))
     secure_cookie: bool = field(default_factory=lambda: _env("VOXLINK_SECURE_COOKIE", "1") == "1")
 
     def __post_init__(self) -> None:
@@ -35,3 +38,7 @@ class Settings:
     @property
     def audio_dir(self) -> Path:
         return self.data_dir / "audio"
+
+    @property
+    def live_dir(self) -> Path:
+        return self.data_dir / "live"

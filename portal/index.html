@@ -927,24 +927,34 @@ a.rec:hover{border-color:var(--ink-3)}
     const key = () => `omnis.chat.${a.id}.${cur}`;
     const load = () => { try { return JSON.parse(localStorage.getItem(key()) || "[]"); } catch { return []; } };
     const save = m => { try { localStorage.setItem(key(), JSON.stringify(m.slice(-40))); } catch {} };
+    // 模型可選（s.models）；s.auth = true 時要先輸入 API 金鑰，只存在這台瀏覽器
+    const models = (s.models && s.models.length) ? s.models : (s.model ? [{ id: s.model, label: s.model }] : []);
+    const pref = k => { try { return localStorage.getItem(`omnis.chat.${a.id}.${k}`) || ""; } catch { return ""; } };
+    const setPref = (k, v) => { try { v ? localStorage.setItem(`omnis.chat.${a.id}.${k}`, v) : localStorage.removeItem(`omnis.chat.${a.id}.${k}`); } catch {} };
+    let model = models.some(m => m.id === pref("model")) ? pref("model") : (models[0] ? models[0].id : "default");
     el.innerHTML = `<div class="chat">
       <div class="chat-top">
-        <label>專案<select>${projects.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join("")}</select></label>
-        <span class="ep" title="${esc(endpoint)}">${esc(s.model || "")}${endpoint ? " · " + esc(endpoint) : " · 未設定 endpoint"}</span>
+        <label>專案<select data-proj>${projects.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join("")}</select></label>
+        ${models.length > 1 ? `<label>模型<select data-model>${models.map(m => `<option value="${esc(m.id)}"${m.id === model ? " selected" : ""}>${esc(m.label || m.id)}</option>`).join("")}</select></label>` : ""}
+        <span class="ep" title="${esc(endpoint)}">${models.length > 1 ? "" : esc(model)}${endpoint ? " · " + esc(endpoint) : " · 未設定 endpoint"}</span>
+        ${s.auth ? `<button class="btn" type="button" data-key>${icon("shield")}<span>API 金鑰</span></button>` : ""}
         <button class="btn" type="button" data-clear>${icon("x")}<span>清空這個專案的對話</span></button>
       </div>
       <div class="msgs" aria-live="polite"></div>
       <form class="chat-form"><textarea rows="1" placeholder="輸入訊息，Enter 送出，Shift+Enter 換行" aria-label="訊息"></textarea><button class="btn primary" type="submit">${icon("send")}<span>送出</span></button></form>
     </div>`;
-    const msgs = $(".msgs", el), form = $(".chat-form", el), ta = $("textarea", el), sel = $("select", el);
+    const msgs = $(".msgs", el), form = $(".chat-form", el), ta = $("textarea", el), sel = $("[data-proj]", el);
     const bubble = (role, text) => `<div class="msg ${role}">${esc(text)}</div>`;
     const draw = (extra = "") => {
       const m = load();
-      msgs.innerHTML = (m.length ? m.map(x => bubble(x.role, x.content)).join("") : bubble("sys", `跟「${proj().label}」的模型對話。紀錄只存在這台瀏覽器。`)) + extra;
+      msgs.innerHTML = (m.length ? m.map(x => bubble(x.role, x.content)).join("") : bubble("sys", `跟「${proj().label}」的模型對話。紀錄只存在這台瀏覽器。${s.notice ? "\n" + s.notice : ""}`)) + extra;
       msgs.scrollTop = msgs.scrollHeight;
     };
     draw();
     sel.onchange = () => { cur = sel.value; draw(); };
+    if ($("[data-model]", el)) $("[data-model]", el).onchange = e => { model = e.target.value; setPref("model", model); };
+    const askKey = () => { const v = prompt("輸入 API 金鑰（向負責人索取；只存在這台瀏覽器，留空 = 清除）", ""); if (v !== null) { setPref("key", v.trim()); toast(v.trim() ? "已存金鑰" : "已清除金鑰"); } };
+    if ($("[data-key]", el)) $("[data-key]", el).onclick = askKey;
     $("[data-clear]", el).onclick = () => { try { localStorage.removeItem(key()); } catch {} draw(); };
     ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px"; };
     ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
@@ -955,8 +965,12 @@ a.rec:hover{border-color:var(--ink-3)}
       ta.value = ""; ta.style.height = "auto"; busy = true; draw(bubble("wait", "…"));
       if (!endpoint) { busy = false; draw(bubble("err", "內容檔沒有設定 endpoint，也沒有 server.url。")); return; }
       try {
-        const body = { model: s.model || "default", messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map(x => ({ role: x.role, content: x.content }))] };
-        const r = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (s.auth && !pref("key")) askKey();
+        const body = { model, messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map(x => ({ role: x.role, content: x.content }))] };
+        const headers = { "Content-Type": "application/json", ...(pref("key") ? { Authorization: `Bearer ${pref("key")}` } : {}) };
+        const r = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
+        if (r.status === 401 || r.status === 403) { busy = false; draw(bubble("err", "金鑰不對或沒有權限（校外連線也會被擋）。按「API 金鑰」重新輸入。")); return; }
+        if (r.status === 502 || r.status === 503 || r.status === 504) { busy = false; draw(bubble("err", `模型主機沒有回應（HTTP ${r.status}）。可能在保留時段、重開機中，或還沒接上。`)); return; }
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const data = await r.json();
         const reply = data.choices?.[0]?.message?.content ?? JSON.stringify(data).slice(0, 400);

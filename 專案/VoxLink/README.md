@@ -7,35 +7,49 @@
 
 ## 狀態
 - 對帳表：`portal/apps.js` 的 `TOOL-02`
-- 目前：離線轉錄 MVP 已實作、本機測過，**尚未部署**。
+- 目前：離線轉錄、即時轉錄、EEClass 自動匯入已實作、本機測過，**尚未部署**。
 
 ## 組成
 
 | 部分 | 跑在哪 | 檔案 |
 |---|---|---|
-| 網頁 | 由 API 提供（`/`） | `index.html`。直接用瀏覽器開檔案時是離線模式：只命名、下載，不轉錄 |
-| API | VM `140.115.82.165`（容器） | `voxlink/api.py`、`Dockerfile`、`requirements-server.txt` |
+| 網頁 | 由 API 提供（`/`） | `index.html`、`voxlink-live.js`（即時錄音）。直接用瀏覽器開檔案時是離線模式：只命名、下載，不轉錄 |
+| API | VM `140.115.82.165`（容器） | `voxlink/api.py`、`voxlink/live.py`（即時錄音）、`voxlink/schedule_sync.py`（EEClass 匯入）、`Dockerfile`、`requirements-server.txt` |
+| EEClass 整理 | API 內，也可單獨執行 | `voxlink/eeclass.py`：把 eeclass-app 的 `app_data.json` 整理成每一堂課（只用標準函式庫） |
 | ASR Worker | GPU 主機 `DESKTOP-UM87FMH`（Windows 原生） | `voxlink/worker.py`、`voxlink/asr.py`、`voxlink/gpu.py`、`requirements-worker.txt` |
 | 顯存量測 | GPU 主機 | `tools/measure_asr.py` |
 
-流程：網頁上傳音檔 → API 存檔、比對課表、排隊 → Worker 主動來領工作（主機連 VM，VM 不必連進主機）→ 轉錄、轉繁體 → 回傳逐字稿 → 課程已確認就交給 NoteDistill。
+流程：網頁上傳音檔或即時錄音 → API 存檔、比對課表、排隊 → Worker 主動來領工作（主機連 VM，VM 不必連進主機）→ 轉錄、轉繁體 → 回傳逐字稿 → 課程已確認就交給 NoteDistill。
 
 ## 已做
 
 - 上傳音檔（大小上限 `VOXLINK_MAX_UPLOAD_MB`，預設 1024 MB）、轉錄佇列、失敗重試（最多 3 次）、Worker 斷線後租約到期自動放回佇列。
-- 匯入 `.ics` 課表（存在伺服器，每人一份快照），依錄音時間比對課程與週次；多堂重疊或沒命中時，網頁要求確認課程。
+- **即時轉錄**：從實驗室網址開啟時，錄音預設「邊錄邊轉逐字稿」。網頁每 2 秒送一段 16 kHz PCM，斷線時暫存、恢復後補傳；Worker 用 CPU `small` 模型轉預覽文字（不佔 GPU），網頁幾秒內看到。按停止後整段用 turbo 定稿。網頁關掉 10 分鐘沒有新音訊，API 自動結束這段錄音。
+- **EEClass 自動同步**：讀 VM 上 eeclass-app 的爬取結果（`VOXLINK_EECLASS_FILE`，每 10 分鐘檢查），套用停課、補課、改時間、改教室公告與校曆停課。停課那堂不會自動對上錄音。課表更新後，還沒手動確認的錄音會重新比對。
+- 依錄音時間比對課程與週次；多堂重疊或沒命中時，網頁要求確認課程。
+- **修正錄音資料**：每筆錄音可改日期時間、課程（當天的課、其他課、「非課程」或自行輸入）、週次、學期、主題、是否送去蒸餾；會列出當天的 EEClass 公告。選「依時間自動比對」可取消手動設定。
 - 檔名：`2026-12-14_115-1_機器學習_第14週_注意力機制.wav`；沒課程時 `2026-12-14_未匹配課程_錄音.wav`。
 - 逐字稿下載 MD、SRT、VTT、TXT；修訂逐字稿會產生新版本（API：`PUT /api/v1/recordings/{id}/transcript`，網頁上還沒有編輯器）。
+- 錄音紀錄以表格呈現，可用年份／月份收斂；每筆可分別勾選錄音與逐字稿，直接勾選該筆則同時選取兩者。逐字稿格式（MD、TXT、SRT 或 VTT）逐筆設定；打包內容依勾選項目決定，ZIP 內以錄音檔名建立資料夾；也可打包全部逐字稿。
 - 交給 NoteDistill：「送去蒸餾」預設開；由 NoteDistill 拉 `GET /api/v1/handoff/notedistill?since=`。規則見 [docx/架構規劃.md](docx/架構規劃.md#交給-notedistilllearning-01的輸出)。
 - 三把金鑰分開：管理者（網頁，登入後用 HttpOnly cookie）、Worker、NoteDistill（只讀）。
 - GPU 與地端 LLM 共用：預設 `llm-first`，LLM 載入中 ASR 就走 CPU，用完 GPU 立刻釋放。算法見 [docx/顯存估算.md](docx/顯存估算.md)。
 
 ## 還沒做
 
-- 即時串流轉錄（WebSocket、partial 文字）。這會讓 ASR 在上課時一直佔著 GPU，與「部署最好的 LLM」衝突，見顯存估算。
-- 可續傳上傳、EEClass 授權匯入（現在只吃 `.ics`）、訪客模式、多使用者、網頁上的逐字稿編輯器。
+- 可續傳上傳（大檔上傳中斷要重傳）、訪客模式、多使用者、網頁上的逐字稿編輯器。
+- 手機長時間即時錄音（iPhone 鎖屏、切 App）還沒實測。
 - 資料庫目前是 SQLite（`data/voxlink.db`）；要換 PostgreSQL 設 `VOXLINK_DB_URL`。
-- 部署到 VM、NPM 路由、Worker 開機自動啟動：都會動到正式環境，要負責人同意後再做。
+- 部署到 VM、NPM 路由、Worker 開機自動啟動：都會動到正式環境，要負責人同意後再做。部署時把 `~/eeclass/data/eeclass/_系統資料/app_data.json` 唯讀掛進容器，設 `VOXLINK_EECLASS_FILE`。
+
+## 已知問題
+
+- 即時錄音中，頁面跳出對話框（例如「確定要離開？」、刪除確認）的期間，實測會漏掉那段音訊。所以「音檔」連結改成直接下載，不會跳離開提示；錄音中請不要刪除錄音或關閉分頁。
+- 本機（`127.0.0.1`）測試時，Norton 360 開著，256 KB 以上的 HTTP 回應偶爾在約 19 秒後被重置（連 `python -m http.server` 也會）。Worker 取音訊設 8 秒逾時並重試 3 次。正式環境走 HTTPS 到 VM，預期不受影響，部署後要再確認。
+
+## 其他應用要用 EEClass 資料
+
+讀 `Datacenter\_private\EEClass\課表.json`（每天 07:40、17:40 從 VM 同步），格式見該資料夾的 README。不要各自登入 EEClass。
 
 ## 本機開發
 

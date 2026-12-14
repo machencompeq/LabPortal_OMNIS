@@ -32,6 +32,7 @@ class CourseSnapshot(Base):
     source_name: Mapped[str] = mapped_column(String(200), default="")
     imported_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     event_count: Mapped[int] = mapped_column(Integer, default=0)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)   # EEClass 匯入時存公告異動等，給網頁看
 
 
 class CourseEvent(Base):
@@ -43,6 +44,9 @@ class CourseEvent(Base):
     end: Mapped[datetime] = mapped_column(DateTime)
     week: Mapped[int | None] = mapped_column(Integer, nullable=True)
     topic: Mapped[str] = mapped_column(String(200), default="")
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)     # 只知道日期、不知道幾點上課
+    cancelled: Mapped[bool] = mapped_column(Boolean, default=False)   # 公告或校曆停課
+    note: Mapped[str] = mapped_column(Text, default="")
 
 
 class Recording(Base):
@@ -76,6 +80,7 @@ class Recording(Base):
     course_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     match_source: Mapped[str] = mapped_column(String(20), default="none")  # schedule / manual / none
     match_candidates: Mapped[list] = mapped_column(JSON, default=list)
+    match_note: Mapped[str] = mapped_column(Text, default="")             # 例：這堂公告停課
 
     send_to_distill: Mapped[bool] = mapped_column(Boolean, default=True)
     transcript_version: Mapped[int] = mapped_column(Integer, default=0)
@@ -85,9 +90,26 @@ class Recording(Base):
     handoff_version: Mapped[int] = mapped_column(Integer, default=0)
     handoff_path: Mapped[list] = mapped_column(JSON, default=list)
 
+    # 即時轉錄：網頁邊錄邊傳 16 kHz 單聲道 PCM；live → ended → done
+    live_status: Mapped[str] = mapped_column(String(10), default="")
+    live_next_seq: Mapped[int] = mapped_column(Integer, default=0)
+    live_samples: Mapped[int] = mapped_column(Integer, default=0)
+    live_done_samples: Mapped[int] = mapped_column(Integer, default=0)
+    live_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class LiveSegment(Base):
+    """即時預覽文字。錄完後的定稿另存 TranscriptVersion，這裡不改。"""
+    __tablename__ = "live_segments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"), index=True)
+    start: Mapped[float] = mapped_column(Float)
+    end: Mapped[float] = mapped_column(Float)
+    text: Mapped[str] = mapped_column(Text)
 
 
 class TranscriptVersion(Base):

@@ -1,0 +1,131 @@
+"""保留時段：負責人指定某專案的使用時段，時段內其他工作一律讓路。
+
+時段寫在同資料夾的 `保留時段.json`（主機讀本機 repo；VM 讀 ~/omnis 的 git pull 版本）。
+只用標準函式庫，主機和 VM 的任何 Python 3.9+ 都能跑。
+
+程式內用：
+    from reservation import blocking
+    r = blocking("VoxLink", "gpu")      # None = 可以用；否則是佔用中的時段
+
+殼層用（排程工作開頭加一行）：
+    python reservation.py --as EEClass --need network            # 0 = 可以跑，75 = 保留中
+    python reservation.py --as EEClass --need network --wait 6   # 等到時段結束（最多 6 小時）
+    python reservation.py --status                               # 列出現在與今天的保留時段
+
+規則：
+- 時段的主人（project）照常用；其他專案用到時段 needs 裡的資源就要讓路。
+- 主人自己的維護工作（部署、備份、同步）也會打斷使用，用 --as _maintenance 呼叫，一樣要讓路。
+- 時段檔讀不到或格式錯：視為沒有保留（不能因為打錯字讓所有服務停擺），並在 stderr 警告。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+TW = timezone(timedelta(hours=8))          # 台灣沒有日光節約；Windows 的 Python 沒有 tz 資料庫，直接用 +8
+RESOURCES = ("cpu", "gpu", "network")
+RESERVED_EXIT = 75                          # EX_TEMPFAIL
+DEFAULT_FILE = Path(__file__).with_name("保留時段.json")
+
+
+def _hm(s: str) -> tuple[int, int]:
+    h, m = s.split(":")
+    return int(h), int(m)
+
+
+def load(path: Path | None = None) -> list[dict]:
+    path = Path(path or os.environ.get("SCHEDULER_RESERVATIONS", DEFAULT_FILE))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        items = data.get("reservations", [])
+        for r in items:
+            _hm(r["start"]), _hm(r["end"])
+            if not r.get("project"):
+                raise ValueError("缺 project")
+        return items
+    except FileNotFoundError:
+        return []
+    except Exception as exc:
+        print(f"保留時段檔 {path} 讀取失敗，當作沒有保留：{exc}", file=sys.stderr)
+        return []
+
+
+def _windows_on(r: dict, day: date) -> list[tuple[datetime, datetime]]:
+    """某一天這筆保留的時段（可跨午夜）。"""
+    if r.get("date") and date.fromisoformat(r["date"]) != day:
+        return []
+    if not r.get("date"):
+        if day.isoweekday() not in r.get("weekdays", []):
+            return []
+        if r.get("from") and day < date.fromisoformat(r["from"]):
+            return []
+        if r.get("until") and day > date.fromisoformat(r["until"]):
+            return []
+    (sh, sm), (eh, em) = _hm(r["start"]), _hm(r["end"])
+    start = datetime(day.year, day.month, day.day, sh, sm, tzinfo=TW)
+    end = datetime(day.year, day.month, day.day, eh, em, tzinfo=TW)
+    if end <= start:
+        end += timedelta(days=1)
+    return [(start, end)]
+
+
+def active(now: datetime | None = None, items: list[dict] | None = None) -> list[dict]:
+    now = (now or datetime.now(TW)).astimezone(TW)
+    items = load() if items is None else items
+    out = []
+    for r in items:
+        for d in (now.date() - timedelta(days=1), now.date()):
+            for start, end in _windows_on(r, d):
+                if start <= now < end:
+                    out.append({**r, "_start": start, "_end": end})
+    return out
+
+
+def blocking(project: str, need: str, now: datetime | None = None, items: list[dict] | None = None) -> dict | None:
+    """project 想用 need 資源；被別人的保留時段擋住就回那筆，否則 None。"""
+    for r in active(now, items):
+        if r["project"] != project and need in r.get("needs", RESOURCES):
+            return r
+    return None
+
+
+def describe(r: dict) -> str:
+    return f"{r['project']} 保留到 {r['_end']:%H:%M}" + (f"（{r['note']}）" if r.get("note") else "")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="檢查保留時段")
+    ap.add_argument("--as", dest="project", help="呼叫的專案（主人自己的維護工作用 _maintenance）")
+    ap.add_argument("--need", default=",".join(RESOURCES), help="要用的資源，逗號分隔：cpu,gpu,network")
+    ap.add_argument("--wait", type=float, metavar="小時", help="被擋就等，最多等幾小時")
+    ap.add_argument("--status", action="store_true")
+    a = ap.parse_args(argv)
+    if a.status:
+        now = datetime.now(TW)
+        for r in load():
+            for s, e in _windows_on(r, now.date()):
+                mark = "進行中" if s <= now < e else ""
+                print(f"{s:%H:%M}-{e:%H:%M} {r['project']} {','.join(r.get('needs', RESOURCES))} {r.get('note', '')} {mark}")
+        return 0
+    if not a.project:
+        ap.error("需要 --as")
+    needs = [n.strip() for n in a.need.split(",") if n.strip()]
+    deadline = time.time() + (a.wait or 0) * 3600
+    while True:
+        hits = [r for r in (blocking(a.project, n) for n in needs) if r]
+        if not hits:
+            return 0
+        if time.time() >= deadline:
+            print(f"保留時段中，{a.project} 讓路：{describe(hits[0])}", file=sys.stderr)
+            return RESERVED_EXIT
+        print(f"保留時段中，{a.project} 等待：{describe(hits[0])}", file=sys.stderr)
+        time.sleep(min(60, max(1, deadline - time.time())))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

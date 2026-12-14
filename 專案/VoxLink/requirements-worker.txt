@@ -3,7 +3,7 @@ faster-whisper==1.2.1
 ctranslate2==4.9.3
 av==17.1.0          # av 19 拿掉了 faster-whisper 1.2.1 用的 metadata_errors 參數
 nvidia-cublas-cu12
-nvidia-cudnn-cu12==9.*
+# cuDNN 9 已內含在 Windows 版 ctranslate2 wheel，不必另裝
 nvidia-ml-py==13.620.70
 opencc-python-reimplemented
 tzdata==2026.6

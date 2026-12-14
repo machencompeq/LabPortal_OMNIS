@@ -19,7 +19,7 @@ class FakeEngine:
     def __init__(self, fail_cuda_oom=False):
         self.calls, self.fail_cuda_oom = [], fail_cuda_oom
 
-    def transcribe(self, path, device, language="zh"):
+    def transcribe(self, path, device, language="zh", context=""):
         self.calls.append(device)
         if self.fail_cuda_oom and device == "cuda":
             raise RuntimeError("CUDA failed with error out of memory")
@@ -87,3 +87,27 @@ def test_llm_first_policy(monkeypatch):
     monkeypatch.setattr(gpu, "vram_mib", lambda: {"name": "g", "total": 16311, "used": 14000, "free": 2300})
     assert gpu.choose_device("llm-first", 3000, "")[0] == "cpu"
     assert gpu.choose_device("cpu", 3000, "")[0] == "cpu"
+
+
+def test_live_transcriber_cuts_and_posts(server, monkeypatch):
+    import struct
+    app, url = server
+    c = TestClient(app)
+    A = {"Authorization": "Bearer a"}
+    rid = c.post("/api/v1/live", headers=A, json={}).json()["id"]
+    loud = struct.pack("<16000h", *([3000, -3000] * 8000))
+    quiet = struct.pack("<8000h", *([0] * 8000))
+    for i, part in enumerate([loud * 4 + quiet + loud * 4]):     # 8.5 秒，中間有 0.5 秒安靜
+        c.put(f"/api/v1/live/{rid}/chunks/{i}", headers=A, content=part)
+    lt = worker.LiveTranscriber(worker.Api(url, "w"))
+    calls = []
+    monkeypatch.setattr(lt, "_transcribe", lambda audio, offset, prompt: calls.append((len(audio), offset)) or
+                        [{"start": offset, "end": offset + 1, "text": "預覽"}])
+    assert lt.step() is True and lt.active is True
+    assert calls[0][1] == 0.0 and calls[0][0] < 136000          # 在安靜處切，沒有整段吃完
+    assert lt.step() is False                                    # 剩下不到 8 秒，等更多音訊
+    c.post(f"/api/v1/live/{rid}/stop", headers=A)
+    assert lt.step() is True                                     # 停止後把尾巴轉完
+    segs = c.get(f"/api/v1/live/{rid}/segments", headers=A).json()
+    assert [s["text"] for s in segs["segments"]] == ["預覽", "預覽"]
+    assert worker.run_once(worker.Api(url, "w"), FakeEngine(), "w1", "cpu", 0, "", lambda: True) is False

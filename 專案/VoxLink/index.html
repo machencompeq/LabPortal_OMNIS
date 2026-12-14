@@ -25,14 +25,26 @@
     body { margin: 0; background: var(--bg); color: var(--ink); min-width: 320px; }
     button, input, select { font: inherit; }
     button { cursor: pointer; }
-    .shell { max-width: 1260px; margin: 0 auto; padding: 0 34px 42px; }
-    .topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+    .shell { min-height: 100vh; display: grid; grid-template-columns: 224px minmax(0, 1fr); }
+    .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 22px 14px; background: #fff; border-right: 1px solid var(--line); }
+    .sidebar .brand { padding: 0 7px; }
+    .side-nav { display: grid; gap: 5px; margin-top: 34px; }
+    .side-link { width: 100%; min-height: 43px; display: flex; align-items: center; gap: 11px; padding: 9px 11px; border: 0; border-radius: 8px; background: transparent; color: #64716c; text-align: left; font-size: 13px; font-weight: 650; }
+    .side-link svg { width: 17px; height: 17px; color: #78827f; }
+    .side-link:hover { background: #f5f8f7; color: var(--teal-dark); }
+    .side-link[aria-current="page"] { color: var(--teal-dark); background: var(--teal-soft); }
+    .side-link[aria-current="page"] svg { color: var(--teal); }
+    .sidebar-footer { margin-top: auto; padding: 13px 8px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; line-height: 1.6; }
+    .workspace { width: 100%; max-width: 1420px; min-width: 0; margin: 0 auto; padding: 0 34px 42px; }
+    .topbar { min-height: 82px; display: flex; align-items: center; justify-content: flex-end; border-bottom: 1px solid var(--line); }
     .brand { display: flex; align-items: center; gap: 12px; }
     .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: white; background: var(--teal); }
     .brand-mark svg { width: 21px; height: 21px; }
-    .brand-name { font-weight: 750; letter-spacing: -.03em; font-size: 19px; }
+    .brand-name { white-space: nowrap; font-weight: 750; letter-spacing: -.03em; font-size: 19px; }
     .brand-name span { color: var(--muted); font-weight: 500; margin-left: 5px; font-size: 14px; letter-spacing: 0; }
     .top-actions { display: flex; align-items: center; gap: 10px; }
+    .view { display: none; }
+    .view.active { display: block; }
     .privacy { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; margin-right: 10px; }
     .privacy svg { width: 15px; height: 15px; color: var(--teal); }
     .btn { border: 1px solid var(--line); background: white; color: var(--ink); border-radius: 8px; padding: 9px 13px; font-size: 13px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: .18s ease; }
@@ -65,16 +77,20 @@
     .formats { color: #929b98; font-size: 10px; margin-top: 9px; }
     .divider { display: flex; align-items: center; gap: 12px; color: #9aa39f; font-size: 10px; margin: 17px 0; }
     .divider:before, .divider:after { content: ""; height: 1px; background: var(--line); flex: 1; }
-    .record-box { border: 1px solid var(--line); border-radius: 10px; padding: 15px; display: flex; align-items: center; gap: 13px; }
+    .record-box { border: 1px solid var(--line); border-radius: 10px; padding: 15px; display: grid; grid-template-columns: 39px minmax(0, 1fr) 113px; align-items: center; gap: 13px; }
     .record-badge { width: 39px; height: 39px; flex: 0 0 auto; display: grid; place-items: center; background: #fff1ef; border-radius: 11px; color: var(--red); }
     .record-badge svg { width: 19px; height: 19px; }
-    .record-copy { flex: 1; min-width: 0; }
+    .record-copy { min-width: 0; }
     .record-copy strong { display: block; font-size: 12px; }
     .record-copy small { display: block; color: var(--muted); margin-top: 4px; font-size: 10px; }
     .record-control { min-width: 113px; }
     .record-control .btn { width: 100%; }
     .record-control .btn.recording { color: white; background: var(--red); border-color: var(--red); }
     .timer { font-variant-numeric: tabular-nums; color: var(--red); font-size: 11px; font-weight: 700; text-align: center; margin-top: 5px; min-height: 14px; }
+    .waveform-wrap { position: relative; grid-column: 1 / -1; height: 76px; overflow: hidden; border-radius: 8px; background: #f7fbfa; }
+    .waveform { display: block; width: 100%; height: 100%; }
+    .waveform-hint { position: absolute; inset: 0; display: grid; place-items: center; color: #96a39e; font-size: 10px; pointer-events: none; }
+    .waveform-wrap.active .waveform-hint { display: none; }
     .match-card { background: #f8fbfa; border: 1px solid var(--line); border-radius: 10px; padding: 14px 15px; margin-bottom: 16px; }
     .match-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .match-label { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
@@ -119,24 +135,147 @@
     .toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; color: white; background: #263b36; border-radius: 8px; padding: 11px 15px; box-shadow: var(--shadow); font-size: 12px; transition: .2s ease; z-index: 4; }
     .toast.show { transform: translate(-50%, 0); opacity: 1; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-    @media (max-width: 850px) {
-      .shell { padding: 0 20px 28px; }
+    .server-only { display: none; }
+    body.server .server-only { display: revert; }
+    body.server .offline-only { display: none; }
+    .chip { display: inline-block; border-radius: 20px; padding: 2px 8px; font-size: 10px; font-weight: 700; background: #eef2f0; color: #5d6965; margin-right: 6px; }
+    .chip.completed { background: var(--teal-soft); color: var(--teal-dark); }
+    .chip.needs_review, .chip.queued, .chip.transcribing { background: #fff3e2; color: var(--orange); }
+    .chip.failed { background: #fbeaea; color: var(--red); }
+    .srv-item { padding: 11px 7px; border-top: 1px solid #f0f2f1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; align-items: center; }
+    .srv-item .file-info small { white-space: normal; }
+    .login-row input { min-height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 8px; font-size: 12px; }
+    .login-row { display: flex; gap: 8px; padding: 6px 21px 16px; }
+    .login-row input { flex: 1; }
+    [hidden] { display: none !important; }
+    .history-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding: 34px 0 20px; }
+    .history-head h1 { margin: 0 0 5px; font-size: 28px; letter-spacing: -.04em; }
+    .history-head p { margin: 0; color: var(--muted); font-size: 12px; }
+    .history-tools { display: grid; grid-template-columns: minmax(210px, 1.4fr) repeat(4, minmax(110px, .7fr)); gap: 9px; padding: 14px 18px 17px; border-bottom: 1px solid var(--line); }
+    .history-tools input, .history-tools select { width: 100%; min-height: 37px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); padding: 0 10px; font-size: 11px; }
+    .history-meta { color: var(--muted); font-size: 10px; padding: 0 21px 10px; }
+    .history-empty { padding: 22px 18px; text-align: center; color: var(--muted); font-size: 12px; }
+    .history-empty strong { display: block; color: var(--ink); margin-bottom: 5px; }
+    .history-actions { display: flex; align-items: center; gap: 8px; }
+    .history-table-wrap { overflow-x: auto; }
+    .history-table { width: 100%; min-width: 1180px; border-collapse: collapse; text-align: left; }
+    .history-table th, .history-table td { padding: 12px 14px; border-top: 1px solid var(--line); vertical-align: middle; font-size: 11px; }
+    .history-table th { color: var(--muted); font-size: 10px; font-weight: 700; white-space: nowrap; background: #f8faf9; }
+    .history-table td { color: #40514c; }
+    .history-table .recording-name { max-width: 250px; overflow-wrap: anywhere; color: var(--ink); font-weight: 650; }
+    .history-table .recording-detail { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+    .history-table .c-length { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .history-table .c-edit .btn { padding: 6px 9px; white-space: nowrap; font-size: 10px; }
+    .history-table .pick-head label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .history-table .c-format select { min-height: 31px; border: 1px solid var(--line); border-radius: 6px; background: white; color: var(--ink); padding: 0 6px; font-size: 10px; }
+    .history-table .c-distill label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+    .history-table .c-distill input { width: 15px; height: 15px; accent-color: var(--teal); }
+    .history-table .c-edit { white-space: nowrap; }
+    .history-table .c-edit > * { display: inline-flex; vertical-align: middle; margin-right: 4px; }
+    .history-head .btn { white-space: nowrap; }
+    .history-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+    .history-bulk label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+    .history-bulk select { min-height: 34px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); padding: 0 8px; font-size: 11px; }
+    .history-bulk .selection-count { margin-left: auto; color: var(--muted); font-size: 10px; }
+    .history-bulk .archive-note { color: var(--muted); font-size: 10px; }
+    .history-table .select-cell { width: 36px; text-align: center; }
+    .history-table .select-cell input, .history-table input.pick { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; border: 1px solid #aebbb6; border-radius: 4px; background: white; cursor: pointer; vertical-align: middle; }
+    .history-table th.select-cell input:checked { border-color: var(--teal); background: var(--teal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat; }
+    .history-table td.select-cell input:checked { border: 2px solid var(--teal); background: white; }
+    .history-table input.pick:checked { border-color: var(--teal); background: var(--teal) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 13px no-repeat; }
+    .history-table .select-cell input:disabled, .history-table input.pick:disabled { opacity: .35; cursor: not-allowed; }
+    .history-table .select-cell input:focus-visible, .history-table input.pick:focus-visible { outline: 3px solid rgba(31, 122, 107, .22); outline-offset: 2px; }
+    .history-table tbody tr.is-selected { background: #eff8f5; }
+    .demo-preview { margin-top: 14px; padding: 0; overflow: hidden; }
+    .demo-preview-head { padding: 15px 18px; border-bottom: 1px solid var(--line); }
+    .demo-preview-head strong { display: block; margin-bottom: 4px; color: var(--ink); }
+    .demo-preview-head small { color: var(--muted); }
+    .demo-preview .history-table { min-width: 1180px; }
+    .live-toggle { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 10px; color: #5d6965; }
+    .live-toggle input { accent-color: var(--teal); }
+    .live-panel { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 8px; background: #fbfdfc; }
+    .live-head { display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 11px; }
+    .live-head small { color: var(--muted); }
+    .live-head small.warn { color: var(--orange); }
+    .live-head small.error { color: var(--red); }
+    .live-text { max-height: 220px; overflow-y: auto; padding: 10px 12px; font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+    .live-text:empty:before { content: "說話後幾秒內出現預覽文字；這是快速草稿，定稿逐字稿在錄音結束後產生。"; color: var(--muted); font-size: 11px; }
+    .match-note { display: block; margin-top: 3px; color: var(--orange); font-size: 10px; }
+    .edit-dialog { width: min(560px, calc(100vw - 24px)); border: 1px solid var(--line); border-radius: 13px; padding: 0; color: var(--ink); box-shadow: var(--shadow); }
+    .edit-dialog::backdrop { background: rgba(29, 41, 39, .35); }
+    .edit-dialog form { display: grid; gap: 12px; padding: 18px; }
+    .edit-dialog h2 { margin: 0; font-size: 16px; }
+    .edit-dialog .form-grid { margin: 0; }
+    .edit-dialog .hint { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 0; }
+    .edit-notices { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 11px; }
+    .edit-notices li { border: 1px solid #f3dfc1; background: #fff8ee; border-radius: 7px; padding: 7px 9px; }
+    .edit-notices a { color: var(--teal-dark); }
+    .edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    @media (max-width: 1100px) {
       .grid { grid-template-columns: 1fr; }
-      .hero { align-items: flex-start; }
+      .hero { display: block; }
+      .schedule-pill { margin-top: 17px; width: fit-content; max-width: 100%; }
+    }
+    @media (max-width: 850px) {
+      .shell { grid-template-columns: 190px minmax(0, 1fr); }
+      .workspace { padding: 0 20px 28px; }
     }
     @media (max-width: 560px) {
-      .shell { padding: 0 13px 22px; }
-      .topbar { height: 68px; }
+      .shell { display: block; }
+      .sidebar { position: sticky; z-index: 5; top: 0; height: auto; flex-direction: row; align-items: center; gap: 12px; padding: 8px 13px; border-right: 0; border-bottom: 1px solid var(--line); }
+      .sidebar .brand { padding: 0; margin-right: auto; gap: 8px; }
+      .sidebar .brand-mark { width: 34px; height: 34px; }
+      .sidebar .brand-name { font-size: 16px; }
+      .side-nav { display: flex; gap: 3px; margin: 0; }
+      .side-link { width: auto; min-height: 38px; gap: 6px; padding: 7px 8px; font-size: 11px; }
+      .side-link svg { width: 15px; height: 15px; }
+      .sidebar-footer { display: none; }
+      .workspace { padding: 0 13px 22px; }
+      .topbar { min-height: 60px; }
       .privacy { display: none; }
       .top-actions .btn { padding: 8px 9px; font-size: 11px; }
       .hero { padding: 27px 0 22px; display: block; }
       .schedule-pill { margin-top: 17px; width: fit-content; }
       .panel-head { padding: 16px 15px 12px; }
       .panel-body { padding: 0 15px 15px; }
-      .record-box { align-items: flex-start; flex-wrap: wrap; }
+      .record-box { grid-template-columns: 39px minmax(0, 1fr); align-items: start; }
       .record-copy { padding-top: 2px; }
-      .record-control { width: 100%; margin-left: 52px; }
+      .record-control { grid-column: 2; width: 100%; min-width: 0; }
       .form-grid { gap: 10px; }
+      .history-head { display: block; padding: 25px 0 15px; }
+      .history-head .btn { margin-top: 12px; }
+      .history-tools { grid-template-columns: 1fr 1fr; padding: 12px 14px; }
+      .history-tools input { grid-column: 1 / -1; }
+      .history-meta { padding-left: 14px; padding-right: 14px; }
+      .history-table-wrap { overflow: visible; }
+      .history-table { display: block; min-width: 0; border-collapse: separate; }
+      .demo-preview .history-table { min-width: 0; }
+      .history-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+      .history-table tbody { display: grid; gap: 9px; padding: 10px 12px; }
+      .history-table tbody tr { display: grid; grid-template-columns: 24px minmax(0, 1fr) 108px; gap: 5px 10px; padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+      .history-table tbody tr.is-selected { border-color: var(--teal); background: #eff8f5; }
+      .history-table tbody td { display: block; min-width: 0; padding: 0; border: 0; font-size: 12px; }
+      .history-table tbody td.select-cell { grid-column: 1; grid-row: 1 / span 2; padding-top: 2px; }
+      .history-table tbody td.c-name { grid-column: 2; grid-row: 1; max-width: none; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; }
+      .history-table tbody td.c-time { grid-column: 2; grid-row: 2; color: var(--muted); font-size: 11px; }
+      .history-table tbody td.c-time::before { content: "錄音時間 · "; }
+      .history-table tbody td.c-course { grid-column: 2; grid-row: 3; line-height: 1.5; }
+      .history-table tbody td.c-status { grid-column: 2; grid-row: 4; }
+      .history-table tbody td.c-length { grid-column: 2; grid-row: 5; color: var(--muted); }
+      .history-table tbody td.c-length::before { content: "長度 · "; }
+      .history-table tbody td.c-audio { grid-column: 3; grid-row: 1; }
+      .history-table tbody td.c-transcript { grid-column: 3; grid-row: 2; }
+      .history-table tbody td.c-format { grid-column: 3; grid-row: 3 / span 2; }
+      .history-table tbody td.c-format::before { content: "逐字稿格式"; display: block; margin-bottom: 5px; color: var(--muted); font-size: 10px; }
+      .history-table tbody td.c-format select { width: 100%; min-width: 0; min-height: 34px; }
+      .history-table tbody td.c-audio, .history-table tbody td.c-transcript { display: flex; align-items: center; gap: 7px; }
+      .history-table tbody td.c-audio::before { content: "錄音"; order: 2; color: var(--muted); font-size: 11px; }
+      .history-table tbody td.c-transcript::before { content: "逐字稿"; order: 2; color: var(--muted); font-size: 11px; }
+      .history-table tbody td.c-distill { grid-column: 2; grid-row: 6; display: flex; align-items: center; gap: 7px; }
+      .history-table tbody td.c-distill::before { content: "送去蒸餾"; order: 2; color: var(--muted); font-size: 11px; }
+      .history-table tbody td.c-edit { grid-column: 2 / 4; grid-row: 7; white-space: normal; }
+      .history-table .select-cell { width: auto; text-align: left; }
+      .history-table .select-cell input { width: 18px; height: 18px; }
       .save-row { align-items: stretch; flex-direction: column; }
       .save-row .btn { width: 100%; }
     }
@@ -145,23 +284,32 @@
 </head>
 <body>
   <div class="shell">
-    <header class="topbar">
+    <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M8 7v10M4 10v4M16 7v10M20 10v4"/><circle cx="12" cy="3" r="1.3" fill="currentColor"/><circle cx="12" cy="21" r="1.3" fill="currentColor"/></svg>
         </div>
         <div class="brand-name">VoxLink <span>聲鏈</span></div>
       </div>
-      <div class="top-actions">
-        <div class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg>音檔只在此瀏覽器處理</div>
-        <button class="btn" type="button" id="importCalendar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
-          匯入 EEClass 課表
+      <nav class="side-nav" aria-label="主要導覽">
+        <button class="side-link" id="homeTab" type="button" aria-current="page" aria-controls="homeView">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/></svg>首頁
         </button>
+        <button class="side-link" id="recordingsTab" type="button" aria-current="false" aria-controls="recordingsView">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/><path d="M5 3 3 5m16-2 2 2"/></svg>錄音紀錄
+        </button>
+      </nav>
+      <div class="sidebar-footer">你的個人錄音工作區<br>課表僅用於課程配對與命名</div>
+    </aside>
+    <div class="workspace">
+    <header class="topbar">
+      <div class="top-actions">
+        <div class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg><span class="offline-only">音檔只在此瀏覽器處理</span><span class="server-only">音檔只送實驗室伺服器</span></div>
         <input class="sr-only" type="file" id="calendarInput" accept=".ics,text/calendar">
       </div>
     </header>
 
+    <div class="view active" id="homeView" aria-labelledby="homeTab">
     <section class="hero">
       <div>
         <div class="eyebrow">Voice eXtraction &amp; Linkage</div>
@@ -170,7 +318,7 @@
       </div>
       <div class="schedule-pill">
         <div class="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></div>
-        <div><strong id="scheduleTitle">尚未匯入課表</strong><small id="scheduleSub">匯入 EEClass 匯出的 .ics 檔以啟用自動辨識</small></div>
+        <div><strong id="scheduleTitle">課表尚未同步</strong><small id="scheduleSub">EEClass 課表自動同步後即可辨識課程</small></div>
       </div>
     </section>
 
@@ -192,15 +340,25 @@
           <div class="divider">或使用麥克風錄音</div>
           <div class="record-box">
             <div class="record-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg></div>
-            <div class="record-copy"><strong>即時錄音</strong><small id="recordHint">使用此裝置的麥克風錄製音訊</small></div>
+            <div class="record-copy"><strong>即時錄音</strong><small id="recordHint">使用此裝置的麥克風錄製音訊</small>
+              <label class="live-toggle server-only" title="邊錄邊傳到實驗室主機，幾秒內看到預覽文字；用 CPU 轉，不佔 LLM 的 GPU"><input type="checkbox" id="liveToggle" checked>邊錄邊轉逐字稿</label></div>
             <div class="record-control">
               <button type="button" class="btn" id="recordButton"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>開始錄音</button>
               <div class="timer" id="timer" aria-live="polite"></div>
             </div>
+            <div class="waveform-wrap" id="waveformWrap">
+              <canvas class="waveform" id="waveform" aria-hidden="true"></canvas>
+              <small class="waveform-hint" id="waveformHint">開始錄音後顯示即時聲波</small>
+            </div>
+            <div class="live-panel" id="livePanel" hidden>
+              <div class="live-head"><strong>即時逐字稿（預覽）</strong><small id="liveStatus"></small></div>
+              <div class="live-text" id="liveText" aria-live="polite"></div>
+            </div>
           </div>
           <div class="notice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>
-            <div><strong>逐字稿轉錄尚未啟用。</strong>目前可錄音、上傳及依課表命名；待接上地端 Whisper／ASR 服務後，才會產生逐字稿。此頁不會把音訊送到第三方語音服務。</div>
+            <div class="offline-only"><strong>離線模式：不轉逐字稿。</strong>直接開啟檔案時只能錄音、依課表命名與下載。從實驗室 VoxLink 網址開啟才會上傳並轉錄。此頁不會把音訊送到第三方語音服務。</div>
+            <div class="server-only"><strong>上傳後在實驗室 GPU 主機轉錄。</strong>長課堂建議先用手機錄完整堂再上傳；網頁錄音請保持此頁在前景。音訊不送第三方。</div>
           </div>
         </div>
       </section>
@@ -238,6 +396,10 @@
           </div>
           <div class="save-row">
             <small id="saveHint">新增音檔後即可套用命名並下載</small>
+            <button type="button" class="btn primary server-only" id="uploadButton" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+              上傳並轉錄
+            </button>
             <button type="button" class="btn primary" id="saveButton" disabled>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
               套用檔名並下載
@@ -247,17 +409,132 @@
       </section>
     </main>
 
-    <section class="panel queue" aria-labelledby="queueTitle">
-      <div class="queue-head"><h2 id="queueTitle">本次工作階段</h2><span class="queue-count" id="queueCount">0 個音檔</span></div>
-      <div class="queue-empty" id="queueEmpty">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/></svg>
-        尚未新增音檔。上傳或錄音後，檔案會列在這裡。
+    </div>
+
+    <section class="view" id="recordingsView" aria-labelledby="recordingsTab">
+      <div class="history-head">
+        <div><h1>錄音紀錄</h1>        <p>依年份／月份篩選；直接勾選整筆會同時選錄音與逐字稿，也可分開勾選（逐字稿可選格式），再下載或打包所選檔案。</p></div>
+        <div class="history-actions">
+          <span class="chip">只顯示你的紀錄</span>
+          <button type="button" class="btn primary server-only" id="archiveAllButton">打包全部逐字稿</button>
+        </div>
       </div>
-      <ul class="queue-list" id="queueList"></ul>
+      <section class="panel queue server-only" aria-labelledby="serverTitle">
+      <div class="queue-head"><h2 id="serverTitle">伺服器錄音與逐字稿</h2><span class="queue-count" id="serverCount"></span></div>
+      <div class="history-tools" role="search" aria-label="搜尋錄音紀錄">
+        <input id="historySearch" type="search" placeholder="搜尋檔名、課程或主題" aria-label="搜尋檔名、課程或主題">
+        <select id="historyCourseFilter" aria-label="依課程篩選"><option value="">全部課程</option></select>
+        <select id="historyStatusFilter" aria-label="依狀態篩選">
+          <option value="">全部狀態</option>
+          <option value="queued">排隊中</option>
+          <option value="transcribing">轉錄中</option>
+          <option value="needs_review">待確認</option>
+          <option value="completed">已完成</option>
+          <option value="failed">失敗</option>
+        </select>
+        <select id="historyYearFilter" aria-label="依年份篩選"><option value="">全部年份</option></select>
+        <select id="historyMonthFilter" aria-label="依月份篩選">
+          <option value="">全部月份</option><option value="1">1 月</option><option value="2">2 月</option>
+          <option value="3">3 月</option><option value="4">4 月</option><option value="5">5 月</option>
+          <option value="6">6 月</option><option value="7">7 月</option><option value="8">8 月</option>
+          <option value="9">9 月</option><option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+        </select>
+      </div>
+      <div class="history-meta" id="historyMeta">登入後載入最近 500 筆紀錄</div>
+      <div class="history-bulk">
+        <button type="button" class="btn" id="downloadSelectionButton" disabled>下載所選</button>
+        <small class="archive-note">只選一個檔直接下載；多個打包成 ZIP</small>
+        <span class="selection-count" id="selectionCount">已選 0 筆</span>
+      </div>
+      <div class="login-row" id="loginRow" hidden>
+        <input type="password" id="loginToken" placeholder="輸入 VoxLink 管理金鑰" autocomplete="current-password">
+        <button type="button" class="btn primary" id="loginButton">登入</button>
+      </div>
+      <div class="queue-empty" id="serverEmpty">還沒有上傳的錄音。</div>
+      <div class="history-table-wrap">
+        <table class="history-table">
+          <caption class="sr-only">伺服器錄音紀錄</caption>
+          <thead><tr><th class="select-cell" scope="col">選取</th><th scope="col">錄音時間</th><th scope="col">檔名</th><th scope="col">課程與主題</th><th scope="col">狀態</th><th scope="col">長度（時:分:秒）</th><th scope="col" class="pick-head">錄音</th><th scope="col" class="pick-head">逐字稿</th><th scope="col">逐字稿格式</th><th scope="col">送去蒸餾</th><th scope="col">編輯</th></tr></thead>
+          <tbody id="serverList"></tbody>
+        </table>
+      </div>
+      </section>
+      <div class="panel history-empty offline-only" id="historyOffline">
+        <strong>伺服器錄音紀錄需從實驗室 VoxLink 網址登入</strong>
+        離線模式可在本機錄音並下載命名檔，但無法查詢伺服器上的歷史紀錄。
+      </div>
+      <section class="panel demo-preview offline-only" aria-label="錄音紀錄假資料預覽">
+        <div class="demo-preview-head"><strong>畫面預覽｜假資料</strong><small>以下是示範內容，不會上傳、保存或代表真實錄音。</small></div>
+        <div class="history-tools">
+          <input type="search" placeholder="搜尋檔名、課程或主題" aria-label="示範搜尋" disabled>
+          <select id="demoYearFilter" aria-label="示範年份"><option value="">全部年份</option><option value="2026">2026 年</option><option value="2025">2025 年</option></select>
+          <select id="demoMonthFilter" aria-label="示範月份"><option value="">全部月份</option><option value="11">11 月</option><option value="12">12 月</option></select>
+        </div>
+        <div class="history-bulk">
+          <button type="button" class="btn" id="demoDownloadSelection" disabled>下載所選</button>
+          <button type="button" class="btn primary" id="demoArchiveAll">打包全部逐字稿</button>
+          <small class="archive-note">只選一個檔直接下載；多個打包成 ZIP</small>
+          <span class="selection-count" id="demoSelectionCount">已選 0 筆示範資料</span>
+        </div>
+        <div class="history-table-wrap">
+          <table class="history-table">
+            <caption class="sr-only">錄音紀錄表格示範資料</caption>
+            <thead><tr><th class="select-cell" scope="col">選取</th><th scope="col">錄音時間</th><th scope="col">檔名</th><th scope="col">課程與主題</th><th scope="col">狀態</th><th scope="col">長度（時:分:秒）</th><th scope="col" class="pick-head">錄音</th><th scope="col" class="pick-head">逐字稿</th><th scope="col">逐字稿格式</th><th scope="col">送去蒸餾</th><th scope="col">編輯</th></tr></thead>
+            <tbody id="demoRecordingList">
+              <tr data-year="2026" data-month="12"><td class="select-cell"><input type="checkbox" class="demo-row-select" aria-label="選取示範錄音 1（錄音與逐字稿）"></td><td class="c-time">12/14 09:00</td><td class="recording-name c-name">2026-12-14_115-1_資料結構_第12週_圖論.webm</td><td class="c-course">資料結構 · 第 12 週<small class="recording-detail">圖論與最短路徑</small></td><td class="c-status"><span class="chip completed">完成</span></td><td class="c-length">0:52:14</td><td class="c-audio"><input type="checkbox" class="pick demo-pick-audio" aria-label="要錄音：示範錄音 1"></td><td class="c-transcript"><input type="checkbox" class="pick demo-pick-transcript" aria-label="要逐字稿：示範錄音 1"></td><td class="c-format"><select class="demo-row-format" aria-label="示範錄音 1 逐字稿格式"><option value="md">Markdown</option><option value="txt">TXT</option><option value="srt">SRT</option><option value="vtt">VTT</option></select></td><td class="c-distill"><label><input type="checkbox" checked aria-label="示範錄音 1 送去蒸餾"></label></td><td class="c-edit"><button type="button" class="btn">編輯</button></td></tr>
+              <tr data-year="2026" data-month="12"><td class="select-cell"><input type="checkbox" class="demo-row-select" aria-label="選取示範錄音 2（錄音與逐字稿）"></td><td class="c-time">12/11 14:00</td><td class="recording-name c-name">2026-12-11_115-1_訊號與系統_第11週.m4a</td><td class="c-course">訊號與系統 · 第 11 週<small class="recording-detail">傅立葉轉換</small></td><td class="c-status"><span class="chip transcribing">轉錄中</span></td><td class="c-length">—</td><td class="c-audio"><input type="checkbox" class="pick demo-pick-audio" aria-label="要錄音：示範錄音 2"></td><td class="c-transcript"><input type="checkbox" class="pick demo-pick-transcript" aria-label="要逐字稿：示範錄音 2" disabled></td><td class="c-format"><select class="demo-row-format" aria-label="示範錄音 2 逐字稿格式" disabled><option value="md">Markdown</option><option value="txt">TXT</option><option value="srt">SRT</option><option value="vtt">VTT</option></select></td><td class="c-distill"><label><input type="checkbox" checked aria-label="示範錄音 2 送去蒸餾"></label></td><td class="c-edit"><button type="button" class="btn">編輯</button></td></tr>
+              <tr data-year="2026" data-month="12"><td class="select-cell"><input type="checkbox" class="demo-row-select" aria-label="選取示範錄音 3（錄音與逐字稿）"></td><td class="c-time">12/09 10:30</td><td class="recording-name c-name">2026-12-09_未匹配課程_錄音.wav</td><td class="c-course">未匹配課程</td><td class="c-status"><span class="chip needs_review">待確認課程</span></td><td class="c-length">0:38:05</td><td class="c-audio"><input type="checkbox" class="pick demo-pick-audio" aria-label="要錄音：示範錄音 3"></td><td class="c-transcript"><input type="checkbox" class="pick demo-pick-transcript" aria-label="要逐字稿：示範錄音 3"></td><td class="c-format"><select class="demo-row-format" aria-label="示範錄音 3 逐字稿格式"><option value="md">Markdown</option><option value="txt">TXT</option><option value="srt">SRT</option><option value="vtt">VTT</option></select></td><td class="c-distill"><label><input type="checkbox" checked aria-label="示範錄音 3 送去蒸餾"></label></td><td class="c-edit"><button type="button" class="btn">編輯</button></td></tr>
+              <tr data-year="2026" data-month="11"><td class="select-cell"><input type="checkbox" class="demo-row-select" aria-label="選取示範錄音 4（錄音與逐字稿）"></td><td class="c-time">11/28 10:00</td><td class="recording-name c-name">2026-11-28_115-1_機率論_第10週.m4a</td><td class="c-course">機率論 · 第 10 週<small class="recording-detail">條件機率</small></td><td class="c-status"><span class="chip completed">完成</span></td><td class="c-length">0:46:40</td><td class="c-audio"><input type="checkbox" class="pick demo-pick-audio" aria-label="要錄音：示範錄音 4"></td><td class="c-transcript"><input type="checkbox" class="pick demo-pick-transcript" aria-label="要逐字稿：示範錄音 4"></td><td class="c-format"><select class="demo-row-format" aria-label="示範錄音 4 逐字稿格式"><option value="md">Markdown</option><option value="txt">TXT</option><option value="srt">SRT</option><option value="vtt">VTT</option></select></td><td class="c-distill"><label><input type="checkbox" checked aria-label="示範錄音 4 送去蒸餾"></label></td><td class="c-edit"><button type="button" class="btn">編輯</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </section>
+    </div>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <dialog class="edit-dialog" id="editDialog" aria-labelledby="editTitle">
+    <form method="dialog" id="editForm">
+      <h2 id="editTitle">修正錄音資料</h2>
+      <p class="hint" id="editFile"></p>
+      <ul class="edit-notices" id="editNotices" hidden></ul>
+      <div class="form-grid">
+        <div class="field">
+          <label for="editRecordedAt">錄音日期與時間</label>
+          <input id="editRecordedAt" type="datetime-local" required>
+        </div>
+        <div class="field">
+          <label for="editCourse">課程</label>
+          <select id="editCourse"></select>
+        </div>
+        <div class="field full" id="editCustomField" hidden>
+          <label for="editCustom">課程名稱</label>
+          <input id="editCustom" type="text" maxlength="200" placeholder="例如：專題討論、補課">
+        </div>
+        <div class="field">
+          <label for="editWeek">週次</label>
+          <input id="editWeek" type="number" min="0" max="60" placeholder="不填也可以">
+        </div>
+        <div class="field">
+          <label for="editTerm">學期</label>
+          <input id="editTerm" type="text" maxlength="10" placeholder="115-1">
+        </div>
+        <div class="field full">
+          <label for="editTopic">主題或補充名稱</label>
+          <input id="editTopic" type="text" maxlength="200" placeholder="例如：期中檢討、實驗室會議">
+        </div>
+      </div>
+      <label class="live-toggle"><input type="checkbox" id="editDistill">送去 NoteDistill 知識蒸餾</label>
+      <p class="hint">選「依時間自動比對」時，改了錄音時間會重新對課表。選定課程或「非課程」後會標成已確認，之後 EEClass 課表更新也不會改掉。</p>
+      <div class="edit-actions">
+        <button type="button" class="btn" id="editCancel">取消</button>
+        <button type="submit" class="btn primary" id="editSave">儲存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="voxlink-live.js"></script>
   <script>
     (() => {
       const $ = (selector) => document.querySelector(selector);
@@ -265,8 +542,22 @@
       const calendarInput = $("#calendarInput");
       const dropzone = $("#dropzone");
       const eventsKey = "voxlink.schedule.v1";
-      const state = { file: null, recordings: [], events: [], matchedEvent: null, mediaRecorder: null, stream: null, chunks: [], timerId: null, startedAt: null };
+      const state = { file: null, events: [], matchedEvent: null, mediaRecorder: null, stream: null, chunks: [], timerId: null, startedAt: null, audioContext: null, analyser: null, visualizerSource: null, animationFrame: null };
+      let activeView = "home";
       let toastTimer;
+
+      function switchView(name) {
+        activeView = name;
+        $("#homeView").classList.toggle("active", name === "home");
+        $("#recordingsView").classList.toggle("active", name === "recordings");
+        $("#homeTab").setAttribute("aria-current", name === "home" ? "page" : "false");
+        $("#recordingsTab").setAttribute("aria-current", name === "recordings" ? "page" : "false");
+        if (name === "home") clearTimeout(pollTimer);
+        if (name === "recordings" && SERVER) refreshServer();
+      }
+
+      $("#homeTab").addEventListener("click", () => switchView("home"));
+      $("#recordingsTab").addEventListener("click", () => switchView("recordings"));
 
       function showToast(message) {
         const toast = $("#toast");
@@ -275,6 +566,52 @@
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
       }
+
+      // 示範表：勾選整筆會同時選錄音與逐字稿；欄位也可分開選。
+      const demoRows = [...document.querySelectorAll("#demoRecordingList tr")];
+      const demoVisible = () => demoRows.filter((row) => !row.hidden);
+      function updateDemoSelection() {
+        let files = 0, recs = 0;
+        for (const row of demoRows) {
+          const picked = [...row.querySelectorAll("input.pick")].filter((input) => input.checked).length;
+          row.querySelector(".demo-row-select").checked = picked > 0;
+          row.classList.toggle("is-selected", picked > 0);
+          files += picked;
+          if (picked) recs += 1;
+        }
+        $("#demoSelectionCount").textContent = `已選 ${recs} 筆示範資料（${files} 個檔案）`;
+        const button = $("#demoDownloadSelection");
+        button.disabled = files === 0;
+        button.textContent = files <= 1 ? "下載所選" : `打包所選 ${files} 個檔案`;
+      }
+      function filterDemoRows() {
+        const year = $("#demoYearFilter").value;
+        const month = $("#demoMonthFilter").value;
+        demoRows.forEach((row) => {
+          row.hidden = (year && row.dataset.year !== year) || (month && row.dataset.month !== month);
+        });
+        updateDemoSelection();
+      }
+
+      demoRows.forEach((row) => {
+        row.querySelector(".demo-row-select").addEventListener("change", (event) => {
+          row.querySelectorAll("input.pick").forEach((input) => { if (!input.disabled) input.checked = event.target.checked; });
+          updateDemoSelection();
+        });
+        row.querySelectorAll("input.pick").forEach((input) => input.addEventListener("change", updateDemoSelection));
+      });
+      $("#demoYearFilter").addEventListener("change", filterDemoRows);
+      $("#demoMonthFilter").addEventListener("change", filterDemoRows);
+      $("#demoRecordingList").addEventListener("click", (event) => {
+        if (event.target.closest("button")) showToast("這是假資料預覽，沒有實際錄音或逐字稿。");
+      });
+      $("#demoDownloadSelection").addEventListener("click", () => {
+        showToast("這是假資料預覽，沒有實際錄音或逐字稿可下載。");
+      });
+      $("#demoArchiveAll").addEventListener("click", () => {
+        showToast("這是假資料預覽，沒有實際逐字稿可打包。");
+      });
+      filterDemoRows();
 
       function localDateTimeValue(date) {
         const offset = date.getTimezoneOffset() * 60000;
@@ -306,6 +643,7 @@
       function refreshFilename() {
         $("#filenamePreview").textContent = state.file ? filenameFor(state.file) : "YYYY-MM-DD_課程名稱_錄音檔名.mp3";
         $("#saveButton").disabled = !state.file;
+        $("#uploadButton").disabled = !state.file || state.uploading;
       }
 
       function formatDate(date) {
@@ -412,13 +750,16 @@
 
       function updateScheduleStatus() {
         if (!state.events.length) {
-          $("#scheduleTitle").textContent = "尚未匯入課表";
-          $("#scheduleSub").textContent = "匯入 EEClass 匯出的 .ics 檔以啟用自動辨識";
+          const online = location.protocol === "http:" || location.protocol === "https:";
+          $("#scheduleTitle").textContent = online ? "課表尚未同步" : "課表未載入";
+          $("#scheduleSub").textContent = online ? "EEClass 每天自動同步 2 次，同步後自動辨識課程" : "離線模式無法連線同步 EEClass 課表";
           return;
         }
         const uniqueCourses = new Set(state.events.map((event) => event.title));
         $("#scheduleTitle").textContent = `${uniqueCourses.size} 門課程已載入`;
-        $("#scheduleSub").textContent = `${state.events.length} 個課程時段 · 課表存在此瀏覽器`;
+        $("#scheduleSub").textContent = state.serverSchedule
+          ? `${state.events.length} 個課程時段 · 伺服器課表（EEClass 自動同步）`
+          : `${state.events.length} 個課程時段 · 課表存在此瀏覽器`;
       }
 
       function updateCourseMatch() {
@@ -428,7 +769,7 @@
         const status = $("#matchStatus");
         status.classList.toggle("none", !found);
         status.textContent = found ? "已比對課表" : "尚無課程符合";
-        $("#matchName").textContent = found ? found.title : (state.events.length ? "此時間沒有課程時段" : "請匯入 EEClass 課表");
+        $("#matchName").textContent = found ? found.title : (state.events.length ? "此時間沒有課程時段" : "課表尚未載入");
         $("#matchDetails").textContent = found
           ? `${formatDate(found.start)}–${new Intl.DateTimeFormat("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false }).format(found.end)}${found.week ? ` · 第 ${found.week} 週` : ""}`
           : "依錄音開始時間比對課程時段；也可以手動選擇課程";
@@ -457,52 +798,6 @@
         updateScheduleStatus();
       }
 
-      function addToQueue(file, name, course) {
-        state.recordings.unshift({ id: `${Date.now()}-${Math.random()}`, file, name, course, addedAt: new Date() });
-        renderQueue();
-      }
-
-      function renderQueue() {
-        const list = $("#queueList");
-        const empty = $("#queueEmpty");
-        list.replaceChildren();
-        empty.hidden = state.recordings.length > 0;
-        $("#queueCount").textContent = `${state.recordings.length} 個音檔`;
-        for (const item of state.recordings) {
-          const li = document.createElement("li");
-          li.className = "queue-item";
-          const badge = document.createElement("div");
-          badge.className = "file-badge";
-          badge.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/></svg>';
-          const info = document.createElement("div");
-          info.className = "file-info";
-          const title = document.createElement("strong");
-          title.textContent = item.name;
-          const details = document.createElement("small");
-          details.textContent = `${item.course || "未分類"} · ${(item.file.size / 1024 / 1024).toFixed(1)} MB · ${formatDate(item.addedAt)}`;
-          info.append(title, details);
-          const actions = document.createElement("div");
-          actions.className = "file-actions";
-          const download = document.createElement("button");
-          download.type = "button";
-          download.className = "icon-btn";
-          download.title = "下載命名後的音檔";
-          download.setAttribute("aria-label", `下載 ${item.name}`);
-          download.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>';
-          download.addEventListener("click", () => downloadFile(item.file, item.name));
-          const remove = document.createElement("button");
-          remove.type = "button";
-          remove.className = "icon-btn";
-          remove.title = "從清單移除";
-          remove.setAttribute("aria-label", `移除 ${item.name}`);
-          remove.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18m-2 0-1 14H6L5 6m3 0V4h8v2m-7 4v6m4-6v6"/></svg>';
-          remove.addEventListener("click", () => { state.recordings = state.recordings.filter((recording) => recording.id !== item.id); renderQueue(); });
-          actions.append(download, remove);
-          li.append(badge, info, actions);
-          list.append(li);
-        }
-      }
-
       function downloadFile(file, name) {
         const url = URL.createObjectURL(file);
         const anchor = document.createElement("a");
@@ -514,6 +809,78 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
+      function drawWaveform() {
+        const canvas = $("#waveform");
+        const context = canvas.getContext("2d");
+        const samples = new Uint8Array(state.analyser.fftSize);
+        const frame = () => {
+          if (!state.analyser) return;
+          const width = Math.max(1, canvas.clientWidth);
+          const height = Math.max(1, canvas.clientHeight);
+          const scale = window.devicePixelRatio || 1;
+          const pixelWidth = Math.round(width * scale);
+          const pixelHeight = Math.round(height * scale);
+          if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+            canvas.width = pixelWidth;
+            canvas.height = pixelHeight;
+          }
+          context.setTransform(scale, 0, 0, scale, 0, 0);
+          context.clearRect(0, 0, width, height);
+          state.analyser.getByteTimeDomainData(samples);
+          context.beginPath();
+          context.lineWidth = 2;
+          context.strokeStyle = "#0e7c86";
+          for (let index = 0; index < samples.length; index += 1) {
+            const x = index / (samples.length - 1) * width;
+            const y = samples[index] / 255 * height;
+            if (index === 0) context.moveTo(x, y);
+            else context.lineTo(x, y);
+          }
+          context.stroke();
+          state.animationFrame = requestAnimationFrame(frame);
+        };
+        frame();
+      }
+
+      function startVisualizer(stream) {
+        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextConstructor) {
+          $("#waveformHint").textContent = "此瀏覽器無法顯示聲波，錄音仍可繼續";
+          return;
+        }
+        try {
+          state.audioContext = new AudioContextConstructor();
+          state.analyser = state.audioContext.createAnalyser();
+          state.analyser.fftSize = 1024;
+          state.visualizerSource = state.audioContext.createMediaStreamSource(stream);
+          state.visualizerSource.connect(state.analyser);
+          state.audioContext.resume().catch((error) => console.warn("無法啟用聲波分析器。", error));
+          $("#waveformWrap").classList.add("active");
+          drawWaveform();
+        } catch (error) {
+          console.warn("無法啟動即時聲波顯示。", error);
+          $("#waveformHint").textContent = "無法顯示聲波，錄音仍可繼續";
+          showToast("聲波顯示不可用，錄音仍會繼續。");
+          stopVisualizer();
+        }
+      }
+
+      function stopVisualizer() {
+        if (state.animationFrame !== null) cancelAnimationFrame(state.animationFrame);
+        state.animationFrame = null;
+        state.analyser = null;
+        state.visualizerSource = null;
+        $("#waveformWrap").classList.remove("active");
+        const canvas = $("#waveform");
+        const context = canvas.getContext("2d");
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        const audioContext = state.audioContext;
+        state.audioContext = null;
+        if (audioContext && audioContext.state !== "closed") {
+          audioContext.close().catch((error) => console.warn("關閉聲波分析器時發生錯誤。", error));
+        }
+      }
+
       async function startRecording() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
           showToast("此瀏覽器不支援錄音，請改用音檔上傳或 HTTPS 網頁。");
@@ -521,6 +888,7 @@
         }
         try {
           state.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          startVisualizer(state.stream);
           const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
           state.mediaRecorder = new MediaRecorder(state.stream, mimeType ? { mimeType } : undefined);
           state.chunks = [];
@@ -529,6 +897,7 @@
             const type = state.mediaRecorder.mimeType || "audio/webm";
             const extension = type.includes("mp4") ? "m4a" : "webm";
             const file = new File(state.chunks, `VoxLink-recording.${extension}`, { type });
+            stopVisualizer();
             setRecording(file, "即時錄音");
             $("#recordHint").textContent = "錄音已完成，可確認課程並下載命名檔案";
             $("#recordButton").innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>開始錄音';
@@ -549,6 +918,9 @@
           }, 250);
         } catch (error) {
           console.error("無法啟動麥克風錄音。", error);
+          stopVisualizer();
+          if (state.stream) state.stream.getTracks().forEach((track) => track.stop());
+          state.stream = null;
           showToast(error.name === "NotAllowedError" ? "麥克風權限被拒絕，請在瀏覽器設定中允許使用。" : "無法啟動麥克風，請確認裝置連線後再試。");
         }
       }
@@ -568,8 +940,94 @@
         if (!file) { showToast("請拖曳有效的音訊檔案。"); return; }
         setRecording(file, "已上傳音檔");
       });
+      // ── 即時轉錄：邊錄邊傳到實驗室主機（voxlink-live.js），預覽文字幾秒內出現 ──
+      let liveSession = null;
+      const RECORD_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>開始錄音';
+      const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>停止錄音';
+
+      function liveAvailable() {
+        return SERVER && $("#liveToggle").checked && window.VoxLinkLive && window.VoxLinkLive.supported();
+      }
+
+      function appendLiveText(segments) {
+        if (!segments.length) return;
+        const box = $("#liveText");
+        const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        box.textContent += segments.map((segment) => segment.text).join("");
+        if (atBottom) box.scrollTop = box.scrollHeight;
+      }
+
+      async function startLive() {
+        $("#recordedAt").value = localDateTimeValue(new Date());
+        updateCourseMatch();
+        const course = chosenCourse();
+        const topic = $("#topicInput").value.trim();
+        $("#recordButton").disabled = true;
+        try {
+          liveSession = await window.VoxLinkLive.start({
+            courseName: course,
+            week: course && state.matchedEvent && state.matchedEvent.title === course ? state.matchedEvent.week : null,
+            topic: topic && !/^第\s*\d+\s*週$/.test(topic) ? topic : "",
+            onStatus: (text, kind) => { $("#liveStatus").textContent = text; $("#liveStatus").className = kind; },
+            onSegments: appendLiveText,
+            onRestart: () => showToast("網路中斷太久，接續錄成新的一段錄音。"),
+          });
+        } catch (error) {
+          liveSession = null;
+          $("#recordButton").disabled = false;
+          if (error.name === "NotAllowedError") {
+            showToast("麥克風權限被拒絕，請在瀏覽器設定中允許使用。");
+            return;
+          }
+          if (error.status === 401) {
+            $("#loginRow").hidden = false;
+            showToast("即時轉錄要先在「錄音紀錄」登入；這次先在本機錄音，錄完可再上傳。");
+          } else {
+            showToast(`無法即時轉錄（${error.message}）；先在本機錄音。`);
+          }
+          startRecording();
+          return;
+        }
+        $("#recordButton").disabled = false;
+        $("#liveText").textContent = "";
+        $("#livePanel").hidden = false;
+        startVisualizer(liveSession.stream);
+        state.startedAt = Date.now();
+        $("#recordButton").innerHTML = STOP_ICON;
+        $("#recordButton").classList.add("recording");
+        $("#recordHint").textContent = "即時轉錄中；請保持此頁開著，結束後按停止錄音";
+        state.timerId = setInterval(() => {
+          const seconds = Math.floor((Date.now() - state.startedAt) / 1000);
+          $("#timer").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+        }, 250);
+      }
+
+      async function stopLive() {
+        const session = liveSession;
+        $("#recordButton").disabled = true;
+        $("#recordHint").textContent = "正在送出剩下的音訊，請勿關閉此頁…";
+        clearInterval(state.timerId);
+        stopVisualizer();
+        try {
+          const rec = await session.stop();
+          if (rec.status === "failed") showToast(`錄音沒有成功：${rec.error || "沒有收到音訊"}`);
+          else showToast("錄音已送出，整段排入定稿轉錄。");
+          $("#recordHint").textContent = "已送出；定稿逐字稿完成後可在「錄音紀錄」下載";
+        } catch (error) {
+          showToast(`結束錄音失敗：${error.message}；請稍後在「錄音紀錄」確認。`);
+        } finally {
+          liveSession = null;
+          $("#timer").textContent = "";
+          $("#recordButton").innerHTML = RECORD_ICON;
+          $("#recordButton").classList.remove("recording");
+          $("#recordButton").disabled = false;
+        }
+      }
+
       $("#recordButton").addEventListener("click", () => {
-        if (state.mediaRecorder && state.mediaRecorder.state === "recording") state.mediaRecorder.stop();
+        if (liveSession) stopLive();
+        else if (state.mediaRecorder && state.mediaRecorder.state === "recording") state.mediaRecorder.stop();
+        else if (liveAvailable()) startLive();
         else startRecording();
       });
       $("#recordedAt").addEventListener("input", updateCourseMatch);
@@ -578,13 +1036,10 @@
       $("#saveButton").addEventListener("click", () => {
         if (!state.file) return;
         const name = filenameFor(state.file);
-        const course = $("#courseSelect").value;
-        addToQueue(state.file, name, course);
         downloadFile(state.file, name);
         showToast("已套用檔名並開始下載。");
-        $("#saveHint").textContent = "已加入本次工作階段，可繼續新增下一個音檔";
+        $("#saveHint").textContent = "已下載命名檔案；可繼續新增下一段錄音";
       });
-      $("#importCalendar").addEventListener("click", () => calendarInput.click());
       calendarInput.addEventListener("change", async () => {
         const file = calendarInput.files && calendarInput.files[0];
         if (!file) return;
@@ -597,11 +1052,493 @@
           renderCourseOptions();
           updateCourseMatch();
           showToast(`已載入 ${events.length} 個課程時段。`);
+          if (SERVER) {
+            const form = new FormData();
+            form.append("file", file);
+            api("courses/import", { method: "POST", body: form })
+              .then((r) => { showToast(`伺服器課表已更新：${r.courses.length} 門課。`); loadCourses(); })
+              .catch((error) => { if (error.message !== "401") showToast(`伺服器課表匯入失敗：${error.message}`); });
+          }
         } catch (error) {
           console.error("解析課表失敗。", error);
           showToast("讀取課表失敗，請確認 .ics 檔案格式。");
         } finally { calendarInput.value = ""; }
       });
+
+      // ── 伺服器模式：從實驗室網址開啟時，上傳並轉錄 ──────────────────
+      const SERVER = location.protocol === "http:" || location.protocol === "https:";
+      const STATUS = { live: "錄音中", queued: "排隊中", transcribing: "轉錄中", needs_review: "待確認課程", completed: "完成", failed: "失敗" };
+      let serverCourses = [];
+      let serverRecordings = [];
+      // 每筆分開勾「錄音」「逐字稿」；左邊那格＝該筆有任何一勾
+      const pickedAudio = new Set();
+      const pickedTranscript = new Set();
+      const hasAudio = (rec) => Boolean(rec.size_bytes) && rec.status !== "live";
+      const hasTranscript = (rec) => Boolean(rec.transcript_version);
+      const isPicked = (id) => pickedAudio.has(id) || pickedTranscript.has(id);
+      function pick(rec, kind, on) {
+        const set = kind === "audio" ? pickedAudio : pickedTranscript;
+        if (on && (kind === "audio" ? hasAudio(rec) : hasTranscript(rec))) set.add(rec.id);
+        else set.delete(rec.id);
+      }
+      const recordingFormats = new Map();
+      let pollTimer;
+
+      async function api(path, options = {}) {
+        const response = await fetch(`api/v1/${path}`, { credentials: "same-origin", ...options });
+        if (response.status === 401) { $("#loginRow").hidden = false; throw new Error("401"); }
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`);
+        }
+        return response.status === 204 ? null : response.json();
+      }
+
+      async function loadCourses() {
+        try {
+          const data = await api("courses");
+          serverCourses = data.courses;
+          // 伺服器有課表（EEClass 每天自動同步，或匯入過的 .ics）：首頁直接用它比對，停課的那堂不算
+          const events = data.events.filter((event) => !event.cancelled)
+            .map((event) => ({ title: event.course_name, start: new Date(event.start), end: new Date(event.end), week: event.week, allDay: event.all_day }))
+            .sort((a, b) => Number(a.allDay) - Number(b.allDay) || a.start - b.start);
+          if (events.length) {
+            state.events = events;
+            state.serverSchedule = true;
+            renderCourseOptions();
+            updateCourseMatch();
+          }
+        } catch (error) { serverCourses = []; }
+      }
+
+      // 課程是依課表自動帶出、使用者沒改：交給伺服器比對（之後 EEClass 公告改時段或停課還能自動更新）
+      function chosenCourse() {
+        const course = $("#courseSelect").value;
+        const auto = state.serverSchedule && state.matchedEvent && state.matchedEvent.title === course;
+        return auto ? "" : course;
+      }
+
+      function el(tag, props = {}, ...children) {
+        const node = Object.assign(document.createElement(tag), props);
+        node.append(...children.filter((child) => child !== null && child !== undefined));
+        return node;
+      }
+
+      function formatDuration(seconds) {
+        if (!seconds) return "—";
+        const total = Math.round(seconds);
+        const h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), sec = total % 60;
+        return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+      }
+
+      function recordingDateKey(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return String(value || "").slice(0, 10);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      }
+
+      function renderFilteredServer() {
+        const search = $("#historySearch").value.trim().toLocaleLowerCase();
+        const course = $("#historyCourseFilter").value;
+        const status = $("#historyStatusFilter").value;
+        const year = $("#historyYearFilter").value;
+        const month = $("#historyMonthFilter").value;
+        const recordings = serverRecordings.filter((rec) => {
+          const searchable = [rec.filename, rec.original_filename, rec.course_name, rec.topic, rec.term, rec.week]
+            .filter((value) => value !== null && value !== undefined).join(" ").toLocaleLowerCase();
+          const date = recordingDateKey(rec.recorded_at);
+          return (!search || searchable.includes(search))
+            && (!course || rec.course_name === course)
+            && (!status || rec.status === status)
+            && (!year || date.slice(0, 4) === year)
+            && (!month || Number(date.slice(5, 7)) === Number(month));
+        });
+        const list = $("#serverList");
+        list.replaceChildren();
+        $("#serverEmpty").hidden = recordings.length > 0;
+        $("#serverEmpty").textContent = serverRecordings.length
+          ? "沒有符合篩選條件的錄音紀錄。"
+          : "還沒有上傳的錄音。";
+        $("#serverCount").textContent = recordings.length === serverRecordings.length
+          ? `${serverRecordings.length} 筆`
+          : `${recordings.length} / ${serverRecordings.length} 筆`;
+        for (const rec of recordings) {
+          const course = rec.course_name ? `${rec.course_name}${rec.week ? ` · 第 ${rec.week} 週` : ""}` : (rec.course_confirmed ? "非課程" : "未匹配課程");
+          const transcriptFormat = el("select", {},
+            new Option("Markdown", "md"), new Option("TXT", "txt"), new Option("SRT", "srt"), new Option("VTT", "vtt"));
+          transcriptFormat.setAttribute("aria-label", `${rec.filename} 逐字稿格式`);
+          transcriptFormat.value = recordingFormats.get(rec.id) || "md";
+          transcriptFormat.disabled = !hasTranscript(rec);
+          transcriptFormat.addEventListener("change", () => recordingFormats.set(rec.id, transcriptFormat.value));
+          const audioPick = el("input", { type: "checkbox", className: "pick", checked: pickedAudio.has(rec.id), disabled: !hasAudio(rec) });
+          audioPick.setAttribute("aria-label", `要錄音：${rec.filename}`);
+          const transcriptPick = el("input", { type: "checkbox", className: "pick", checked: pickedTranscript.has(rec.id), disabled: !hasTranscript(rec) });
+          transcriptPick.setAttribute("aria-label", `要逐字稿：${rec.filename}`);
+          if (!hasTranscript(rec)) transcriptPick.title = rec.status === "failed" ? "轉錄失敗，沒有逐字稿" : "轉錄完成後才能選";
+          const rowPick = el("input", { type: "checkbox", checked: isPicked(rec.id), disabled: !hasAudio(rec) && !hasTranscript(rec) });
+          rowPick.setAttribute("aria-label", `選取 ${rec.filename}（錄音與逐字稿）`);
+          let row;
+          const sync = () => {
+            rowPick.checked = isPicked(rec.id);
+            audioPick.checked = pickedAudio.has(rec.id);
+            transcriptPick.checked = pickedTranscript.has(rec.id);
+            row.classList.toggle("is-selected", rowPick.checked);
+            updateArchiveControls();
+          };
+          audioPick.addEventListener("change", () => { pick(rec, "audio", audioPick.checked); sync(); });
+          transcriptPick.addEventListener("change", () => { pick(rec, "transcript", transcriptPick.checked); sync(); });
+          rowPick.addEventListener("change", () => { pick(rec, "audio", rowPick.checked); pick(rec, "transcript", rowPick.checked); sync(); });
+          const distill = el("input", { type: "checkbox", checked: rec.send_to_distill });
+          distill.setAttribute("aria-label", `${rec.filename} 送去 NoteDistill 知識蒸餾`);
+          distill.addEventListener("change", () => patch(rec.id, { send_to_distill: distill.checked }));
+          const edit = el("td", { className: "c-edit" }, rec.status === "live" ? null : editButton(rec));
+          if (rec.status === "failed") {
+            const retry = el("button", { type: "button", className: "btn", textContent: "重試" });
+            retry.addEventListener("click", () => api(`recordings/${rec.id}/retry`, { method: "POST" }).then(refreshServer).catch((e) => showToast(e.message)));
+            edit.append(retry);
+          }
+          const remove = el("button", { type: "button", className: "icon-btn", title: "刪除錄音與逐字稿", innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18m-2 0-1 14H6L5 6m3 0V4h8v2m-7 4v6m4-6v6"/></svg>' });
+          remove.setAttribute("aria-label", `刪除 ${rec.filename}`);
+          remove.addEventListener("click", () => {
+            if (!confirm(`刪除「${rec.filename}」？音檔與逐字稿都會刪除，無法復原。`)) return;
+            api(`recordings/${rec.id}`, { method: "DELETE" }).then(refreshServer).catch((e) => showToast(e.message));
+          });
+          edit.append(remove);
+          row = el("tr", { className: isPicked(rec.id) ? "is-selected" : "" },
+            el("td", { className: "select-cell" }, rowPick),
+            el("td", { className: "c-time", textContent: formatDate(new Date(rec.recorded_at)) }),
+            el("td", { className: "recording-name c-name", textContent: rec.filename, title: rec.original_filename }),
+            el("td", { className: "c-course" }, el("span", { textContent: course }),
+              rec.topic ? el("small", { className: "recording-detail", textContent: rec.topic }) : null,
+              rec.match_note ? el("small", { className: "match-note", textContent: rec.match_note }) : null),
+            el("td", { className: "c-status" }, el("span", { className: `chip ${rec.status}`, textContent: STATUS[rec.status] || rec.status }),
+              rec.error ? el("small", { className: "recording-detail", textContent: rec.error }) : null),
+            el("td", { className: "c-length", textContent: formatDuration(rec.duration_s) }),
+            el("td", { className: "c-audio" }, audioPick),
+            el("td", { className: "c-transcript" }, transcriptPick),
+            el("td", { className: "c-format" }, transcriptFormat),
+            el("td", { className: "c-distill" }, el("label", { title: "交給 NoteDistill 知識蒸餾" }, distill,
+              rec.distill_published ? el("small", { textContent: "已送" }) : null)),
+            edit);
+          list.append(row);
+        }
+        updateArchiveControls();
+      }
+
+      function renderServer(recordings) {
+        serverRecordings = recordings;
+        const availableIds = new Set(recordings.map((rec) => rec.id));
+        for (const set of [pickedAudio, pickedTranscript]) for (const id of [...set]) if (!availableIds.has(id)) set.delete(id);
+        const courseFilter = $("#historyCourseFilter");
+        const selectedCourse = courseFilter.value;
+        courseFilter.replaceChildren(new Option("全部課程", ""));
+        [...new Set(recordings.map((rec) => rec.course_name).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b, "zh-Hant"))
+          .forEach((name) => courseFilter.add(new Option(name, name)));
+        if ([...courseFilter.options].some((option) => option.value === selectedCourse)) courseFilter.value = selectedCourse;
+        const yearFilter = $("#historyYearFilter");
+        const selectedYear = yearFilter.value;
+        yearFilter.replaceChildren(new Option("全部年份", ""));
+        [...new Set(recordings.map((rec) => recordingDateKey(rec.recorded_at).slice(0, 4)))]
+          .filter((year) => /^\d{4}$/.test(year))
+          .sort((a, b) => b.localeCompare(a))
+          .forEach((year) => yearFilter.add(new Option(`${year} 年`, year)));
+        if ([...yearFilter.options].some((option) => option.value === selectedYear)) yearFilter.value = selectedYear;
+        $("#historyMeta").textContent = `最近載入 ${recordings.length} 筆紀錄（最多 500 筆）`;
+        renderFilteredServer();
+      }
+
+      for (const selector of ["#historySearch", "#historyCourseFilter", "#historyStatusFilter", "#historyYearFilter", "#historyMonthFilter"]) {
+        $(selector).addEventListener(selector === "#historySearch" ? "input" : "change", renderFilteredServer);
+      }
+
+      function updateArchiveControls() {
+        const visibleIds = visibleRecordingIds;
+        const files = pickedAudio.size + pickedTranscript.size;
+        const recs = new Set([...pickedAudio, ...pickedTranscript]).size;
+        $("#selectionCount").textContent = `已選 ${recs} 筆（錄音 ${pickedAudio.size}、逐字稿 ${pickedTranscript.size}）`;
+        const download = $("#downloadSelectionButton");
+        download.disabled = files === 0;
+        download.textContent = files <= 1 ? "下載所選" : `打包所選 ${files} 個檔案`;
+      }
+
+
+      async function saveDownload(response, filename) {
+        if (response.status === 401) {
+          $("#loginRow").hidden = false;
+          showToast("請先登入 VoxLink。");
+          return;
+        }
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          showToast(typeof error.detail === "string" ? error.detail : `下載失敗（${response.status}）`);
+          return;
+        }
+        const url = URL.createObjectURL(await response.blob());
+        const link = el("a", { href: url, download: filename });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      async function downloadArchive(payload) {
+        try {
+          const response = await fetch("api/v1/recordings/archive", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          await saveDownload(response, payload.include_all ? "VoxLink-全部逐字稿.zip" : "VoxLink-選取錄音與逐字稿.zip");
+        } catch (error) {
+          showToast(`打包失敗：${error.message}`);
+        }
+      }
+
+      async function downloadTranscript(rec, format) {
+        try {
+          const response = await fetch(`api/v1/recordings/${rec.id}/transcript?format=${format}`, { credentials: "same-origin" });
+          const stem = rec.filename.replace(/\.[^.]+$/, "");
+          await saveDownload(response, `${stem}.${format}`);
+        } catch (error) {
+          showToast(`下載逐字稿失敗：${error.message}`);
+        }
+      }
+
+      function downloadAudio(rec) {
+        // download 屬性：直接下載，不觸發離開頁面提示
+        const link = el("a", { href: `api/v1/recordings/${rec.id}/audio`, download: rec.filename });
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }
+
+      $("#downloadSelectionButton").addEventListener("click", () => {
+        const recs = serverRecordings.filter((rec) => isPicked(rec.id));
+        const files = pickedAudio.size + pickedTranscript.size;
+        if (files === 1) {
+          const rec = recs[0];
+          if (pickedAudio.has(rec.id)) downloadAudio(rec);
+          else downloadTranscript(rec, recordingFormats.get(rec.id) || "md");
+        } else if (files > 1) {
+          downloadArchive({
+            recordings: recs.map((rec) => ({
+              id: rec.id,
+              audio: pickedAudio.has(rec.id),
+              transcript: pickedTranscript.has(rec.id),
+              transcript_format: recordingFormats.get(rec.id) || "md",
+            })),
+          });
+        }
+      });
+      $("#archiveAllButton").addEventListener("click", () => downloadArchive({
+        include_all: true,
+        recordings: serverRecordings.map((rec) => ({
+          id: rec.id,
+          transcript_format: recordingFormats.get(rec.id) || "md",
+        })),
+      }));
+
+      // ── 修正錄音資料：改時段、停課、不是上課時，手動改日期時間、課程、週次、主題 ──
+      let editing = null;
+      let noticeCache = null;
+
+      function editButton(rec) {
+        const button = el("button", { type: "button", className: rec.course_confirmed ? "btn" : "btn primary", textContent: rec.course_confirmed ? "編輯" : "確認課程" });
+        button.addEventListener("click", () => openEditor(rec));
+        return button;
+      }
+
+      async function loadNotices() {
+        if (!noticeCache) {
+          try { noticeCache = (await api("courses/notices")).notices || []; } catch (error) { noticeCache = []; }
+          setTimeout(() => { noticeCache = null; }, 600000);
+        }
+        return noticeCache;
+      }
+
+      async function fillEditCourses(rec, wanted) {
+        const date = $("#editRecordedAt").value.slice(0, 10);
+        const select = $("#editCourse");
+        let events = [];
+        try { if (date) events = (await api(`courses?date=${date}`)).events; } catch (error) { /* 沒有課表也能手動填 */ }
+        select.replaceChildren(new Option("依時間自動比對", "__auto"));
+        if (events.length) {
+          const day = el("optgroup", { label: `${date} 當天的課` });
+          for (const event of events) {
+            const time = event.all_day ? "整天" : event.start.slice(11, 16);
+            const option = new Option(`${time} ${event.course_name}${event.week ? ` · 第 ${event.week} 週` : ""}${event.cancelled ? "（停課）" : ""}`, event.course_name);
+            option.dataset.week = event.week ?? "";
+            day.append(option);
+          }
+          select.append(day);
+        }
+        const listed = new Set(events.map((event) => event.course_name));
+        const others = el("optgroup", { label: "其他課程" });
+        for (const name of new Set([...serverCourses, rec.course_name].filter(Boolean))) {
+          if (!listed.has(name)) others.append(new Option(name, name));
+        }
+        if (others.children.length) select.append(others);
+        select.append(new Option("非課程（會議、停課改做別的事…）", "__none"), new Option("其他（自行輸入）", "__custom"));
+        select.value = [...select.options].some((option) => option.value === wanted) ? wanted : "__auto";
+        $("#editCustomField").hidden = select.value !== "__custom";
+      }
+
+      async function showEditNotices() {
+        const date = $("#editRecordedAt").value.slice(0, 10);
+        const list = $("#editNotices");
+        const notices = (await loadNotices()).filter((notice) => notice.dates.includes(date));
+        list.replaceChildren(...notices.map((notice) => el("li", {},
+          `EEClass 公告（${notice.course}，${notice.posted}）：`,
+          notice.url ? el("a", { href: notice.url, target: "_blank", rel: "noopener", textContent: notice.title }) : notice.title)));
+        list.hidden = notices.length === 0;
+      }
+
+      async function openEditor(rec) {
+        editing = rec;
+        $("#editFile").textContent = [rec.filename, rec.match_note].filter(Boolean).join("｜");
+        $("#editRecordedAt").value = localDateTimeValue(new Date(rec.recorded_at));
+        $("#editWeek").value = rec.week ?? "";
+        $("#editTerm").value = rec.term || "";
+        $("#editTopic").value = rec.topic || "";
+        $("#editCustom").value = "";
+        $("#editDistill").checked = rec.send_to_distill;
+        const wanted = rec.match_source === "manual" ? (rec.course_name || (rec.course_confirmed ? "__none" : "__auto")) : "__auto";
+        await Promise.all([fillEditCourses(rec, wanted), showEditNotices()]);
+        $("#editDialog").showModal();
+      }
+
+      $("#editRecordedAt").addEventListener("change", () => {
+        if (!editing) return;
+        fillEditCourses(editing, $("#editCourse").value);
+        showEditNotices();
+      });
+      $("#editCourse").addEventListener("change", () => {
+        const option = $("#editCourse").selectedOptions[0];
+        $("#editCustomField").hidden = option.value !== "__custom";
+        if (option.dataset.week) $("#editWeek").value = option.dataset.week;
+        if (option.value === "__custom") $("#editCustom").focus();
+      });
+      $("#editCancel").addEventListener("click", () => $("#editDialog").close());
+      $("#editDialog").addEventListener("close", () => { editing = null; });
+      $("#editForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const rec = editing;
+        if (!rec) return;
+        const at = parseDate($("#editRecordedAt").value);
+        if (!at) { showToast("請填錄音日期與時間。"); return; }
+        const body = {};
+        if ($("#editRecordedAt").value !== localDateTimeValue(new Date(rec.recorded_at))) body.recorded_at = at.toISOString();
+        const choice = $("#editCourse").value;
+        if (choice === "__none") {
+          body.course_name = "";
+          body.course_confirmed = true;
+        } else if (choice === "__custom") {
+          const name = $("#editCustom").value.trim();
+          if (!name) { showToast("請輸入課程名稱。"); return; }
+          body.course_name = name;
+        } else if (choice !== "__auto") {
+          body.course_name = choice;
+        } else if (rec.match_source === "manual") {
+          body.course_confirmed = false;   // 取消手動設定，回到依時間自動比對
+        }
+        const week = $("#editWeek").value;
+        if (week !== String(rec.week ?? "")) body.week = week === "" ? null : Number(week);
+        const term = $("#editTerm").value.trim();
+        if (term && term !== rec.term) body.term = term;
+        const topic = $("#editTopic").value.trim();
+        if (topic !== (rec.topic || "")) body.topic = topic;
+        if ($("#editDistill").checked !== rec.send_to_distill) body.send_to_distill = $("#editDistill").checked;
+        if (!Object.keys(body).length) { $("#editDialog").close(); return; }
+        $("#editSave").disabled = true;
+        try {
+          await api(`recordings/${rec.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          $("#editDialog").close();
+          showToast("已更新錄音資料。");
+          refreshServer();
+        } catch (error) {
+          if (error.message !== "401") showToast(`儲存失敗：${error.message}`);
+        } finally {
+          $("#editSave").disabled = false;
+        }
+      });
+
+      function patch(id, body) {
+        return api(`recordings/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+          .then(refreshServer).catch((error) => showToast(error.message));
+      }
+
+      async function refreshServer() {
+        clearTimeout(pollTimer);
+        try {
+          const { recordings } = await api("recordings?limit=500");
+          $("#loginRow").hidden = true;
+          renderServer(recordings);
+          const busy = recordings.some((rec) => rec.status === "queued" || rec.status === "transcribing");
+          if (activeView === "recordings") pollTimer = setTimeout(refreshServer, busy ? 8000 : 60000);
+        } catch (error) {
+          if (error.message !== "401" && activeView === "recordings") pollTimer = setTimeout(refreshServer, 30000);
+        }
+      }
+
+      function uploadCurrent() {
+        if (!state.file || state.uploading) return;
+        const form = new FormData();
+        form.append("file", state.file, state.file.name);
+        const at = parseDate($("#recordedAt").value);
+        if (at) form.append("recorded_at", at.toISOString());
+        const course = chosenCourse();
+        if (course) {
+          form.append("course_name", course);
+          if (state.matchedEvent && state.matchedEvent.title === course && state.matchedEvent.week) form.append("week", state.matchedEvent.week);
+        }
+        const topic = $("#topicInput").value.trim();
+        if (topic && !/^第\s*\d+\s*週$/.test(topic)) form.append("topic", topic);
+        const xhr = new XMLHttpRequest();
+        state.uploading = true;
+        refreshFilename();
+        xhr.open("POST", "api/v1/recordings");
+        xhr.upload.addEventListener("progress", (event) => {
+          if (event.lengthComputable) $("#saveHint").textContent = `上傳中 ${Math.round(event.loaded / event.total * 100)}%`;
+        });
+        xhr.addEventListener("loadend", () => {
+          state.uploading = false;
+          if (xhr.status === 201) {
+            showToast("已上傳，排入轉錄。");
+            $("#saveHint").textContent = "已上傳；轉錄完成後可在「錄音紀錄」下載逐字稿";
+            state.file = null;
+          } else if (xhr.status === 401) {
+            $("#loginRow").hidden = false;
+            showToast("請先登入。");
+          } else {
+            let detail = `HTTP ${xhr.status || "連線中斷"}`;
+            try { detail = JSON.parse(xhr.responseText).detail || detail; } catch (error) { /* 非 JSON */ }
+            showToast(`上傳失敗：${detail}`);
+            $("#saveHint").textContent = "上傳失敗，可再試一次";
+          }
+          refreshFilename();
+          refreshServer();
+        });
+        xhr.send(form);
+      }
+
+      if (SERVER) {
+        document.body.classList.add("server");
+        $("#uploadButton").addEventListener("click", uploadCurrent);
+        $("#loginButton").addEventListener("click", () => {
+          api("session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: $("#loginToken").value }) })
+            .then(() => { $("#loginToken").value = ""; loadCourses(); refreshServer(); })
+            .catch((error) => showToast(error.message === "401" ? "金鑰錯誤。" : error.message));
+        });
+        $("#loginToken").addEventListener("keydown", (event) => { if (event.key === "Enter") $("#loginButton").click(); });
+        loadCourses().then(refreshServer);
+        if (!window.VoxLinkLive || !window.VoxLinkLive.supported()) {
+          $("#liveToggle").checked = false;
+          $("#liveToggle").disabled = true;
+          $("#liveToggle").parentElement.title = "邊錄邊轉需要 HTTPS 網址與支援 AudioWorklet 的瀏覽器；目前會錄完再上傳。";
+        }
+      }
 
       try {
         const saved = JSON.parse(localStorage.getItem(eventsKey) || "[]");
@@ -612,7 +1549,6 @@
       $("#recordedAt").value = localDateTimeValue(new Date());
       renderCourseOptions();
       updateCourseMatch();
-      renderQueue();
     })();
   </script>
 </body>

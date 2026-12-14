@@ -1,40 +1,44 @@
-/* 地端 LLM 模型的應用內容（範例資料，換成真的後把 sample 刪掉） */
+/* 地端 LLM 模型的應用內容（2026-12-14 起為真實資料） */
 window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
-window.OMNIS_CONTENT["TOOL-01"] = {
-  sample: true,
-  server: { host: "VM-llm（GPU 直通）", role: "推論 API（OpenAI 相容）", url: "http://vm-llm.lab.local:8080/v1", notes: "顯存由 SYSTEM-03 排程；產學專案強制走這台" },
-  sections: [
-    { kind: "links", label: "後台與入口", items: [
-      { label: "模型管理", url: "http://vm-llm.lab.local:8080/admin", note: "載入、卸載、切換量化版本" },
-      { label: "API 文件", url: "http://vm-llm.lab.local:8080/docs", note: "chat/completions、embeddings" },
-      { label: "用量監控", url: "http://vm-llm.lab.local:3000", note: "Token、延遲、GPU 負載（SYSTEM-01）" },
-    ] },
-    { kind: "downloads", label: "下載", items: [
-      { label: "OpenCode 桌面端", version: "1.4.2", platform: "Windows", size: "96 MB", date: "2026-12-08", url: "#", notes: "已預設連到實驗室 API" },
-      { label: "OpenCode 桌面端", version: "1.4.2", platform: "macOS", size: "104 MB", date: "2026-12-08", url: "#" },
-      { label: "OpenCode 設定檔範本", version: "2026-12", platform: "通用", size: "2 KB", date: "2026-12-08", url: "#", notes: "放到 ~/.config/opencode/" },
-      { label: "OpenCode 桌面端", version: "1.3.9", platform: "Windows", size: "95 MB", date: "2026-11-20", url: "#" },
-    ] },
-    { kind: "chat", label: "對話", hint: "選一個專案，直接跟地端模型談那個專案的開發",
-      endpoint: "http://vm-llm.lab.local:8080/v1/chat/completions", model: "qwen3-32b",
-      projects: [
-        { key: "general", label: "一般", system: "你是實驗室的開發助理，用繁體中文回答。" },
-        { key: "SDGS", label: "SDGS 卡牌遊戲", system: "你是 SDGS 卡牌學習遊戲（CardLearn SDGs 5.0）的開發助理，熟悉遊戲規則與前端程式。用繁體中文回答。" },
-        { key: "STATAI", label: "STATAI 知識庫", system: "你是 STATAI 設計規範 RAG 知識庫的開發助理，熟悉向量檢索與分段策略。用繁體中文回答。" },
-        { key: "OMNIS", label: "LabPortal OMNIS", system: "你是 LabPortal OMNIS 入口網站的開發助理，資料正本在 apps.js，內容檔在 content/。用繁體中文回答。" },
-        { key: "VoxLink", label: "聲鏈 VoxLink", system: "你是聲鏈 VoxLink 語音轉逐字稿工具的開發助理。用繁體中文回答。" },
+(() => {
+  const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/";
+  window.OMNIS_CONTENT["TOOL-01"] = {
+    server: {
+      host: "主機 DESKTOP-UM87FMH：RTX 5060 Ti 16 GB、i7-14700F、32 GB RAM",
+      role: "Ollama 0.40.22（Windows 原生），OpenAI 相容 API",
+      url: "",
+      notes: "Ollama 只聽主機本機 127.0.0.1，關閉雲端模型；Portal 對話要等 VM 的 /v1 轉發接上（改正式站設定，需負責人同意）。顯卡規則見 SYSTEM-03，保留時段見 SYSTEM-05。",
+    },
+    sections: [
+      { kind: "chat", label: "對話", hint: "OpenCode 之後再接；先用這個對話視窗。選專案和模型就能談",
+        endpoint: "/v1/chat/completions", auth: true,
+        notice: "後端轉發還在等負責人同意，現在送出會顯示連不到。",
+        models: [
+          { id: "qwen3:14b", label: "Qwen3 14B（中文）" },
+          { id: "gpt-oss:20b", label: "gpt-oss 20B（推理、英文、程式）" },
+        ],
+        projects: [
+          { key: "general", label: "一般", system: "你是實驗室的開發助理，用繁體中文回答。" },
+          { key: "SDGS", label: "SDGS 卡牌遊戲", system: "你是 SDGS 卡牌學習遊戲（CardLearn SDGs 5.0）的開發助理，熟悉遊戲規則與前端程式。用繁體中文回答。" },
+          { key: "STATAI", label: "STATAI 知識庫", system: "你是 STATAI 設計規範 RAG 知識庫的開發助理，熟悉向量檢索與分段策略。用繁體中文回答。" },
+          { key: "OMNIS", label: "LabPortal OMNIS", system: "你是 LabPortal OMNIS 入口網站的開發助理，資料正本在 apps.js，內容檔在 content/。用繁體中文回答。" },
+          { key: "VoxLink", label: "聲鏈 VoxLink", system: "你是聲鏈 VoxLink 語音轉逐字稿工具的開發助理。用繁體中文回答。" },
+        ] },
+      { kind: "records", label: "模型", hint: "顯卡上同時只放一個，換模型要等幾秒；閒置 30 分鐘自動卸載", items: [
+        { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "13–14 GB", status: "已安裝", tags: ["預設"],
+          summary: "推理、英文、寫程式、agent。MoE，每個 token 只用 3.6B 參數，約 90 tok/s。中文較弱。" },
+        { title: "qwen3:14b", date: "2026-12-14", path: ["Ollama"], vram: "約 9.3 GB＋上下文", status: "已安裝", tags: ["中文"],
+          summary: "中文最好，給 NoteDistill 整理筆記與課堂摘要。常輸出簡體，接 OpenCC 轉台灣繁體。" },
+        { title: "gemma4:12b", date: "2026-12-14", path: ["Ollama"], vram: "約 7.6 GB＋上下文", status: "已安裝", tags: ["看圖"],
+          summary: "看投影片照片、板書、截圖；前兩個不能看圖。" },
+        { title: "bge-m3", date: "2026-12-14", path: ["向量"], vram: "不用 GPU", status: "規劃中",
+          summary: "知識庫（RAG）向量，由 Open WebUI 內建引擎用 CPU 跑，不佔顯卡。" },
       ] },
-    { kind: "records", label: "對話紀錄", hint: "依月份與專案分組，一張卡一段對話", items: [
-      { title: "幫 STATAI 設計 RAG 分段策略", date: "2026-12-13", path: ["2026-12", "STATAI"], model: "Qwen3-32B", turns: 24, tags: ["RAG"], url: "#", summary: "比較固定長度與語意切段，最後採標題切段加重疊 200 token。" },
-      { title: "SDGS 卡牌規則 QA", date: "2026-12-11", path: ["2026-12", "SDGS"], model: "Qwen3-32B", turns: 12, tags: ["遊戲規則"], url: "#" },
-      { title: "麥味登排班模型討論", date: "2026-12-05", path: ["2026-12", "產學"], model: "Qwen3-32B", turns: 31, tags: ["產學", "機密"], url: "#", summary: "僅產學成員可看。" },
-      { title: "LangChain Agent 工具設計", date: "2026-11-29", path: ["2026-11", "地端 LLM"], model: "Qwen3-14B", turns: 18, tags: ["LangChain"], url: "#" },
-    ] },
-    { kind: "records", label: "版本", hint: "現役與歷史模型，一張卡一個版本", items: [
-      { title: "Qwen3-32B Q4_K_M", date: "2026-12-01", path: ["Qwen3"], vram: "20 GB", status: "現役", tags: ["主力"], summary: "一般對話與 Agent 用；32K context。" },
-      { title: "Qwen3-14B Q5_K_M", date: "2026-11-10", path: ["Qwen3"], vram: "11 GB", status: "備用", summary: "顯存吃緊時切換。" },
-      { title: "bge-m3", date: "2026-11-10", path: ["Embedding"], vram: "2 GB", status: "現役", summary: "STATAI RAG 的向量模型。" },
-      { title: "Llama-3.1-8B", date: "2026-10-02", path: ["Llama"], vram: "6 GB", status: "停用", summary: "中文表現不如 Qwen3，已下架。" },
-    ] },
-  ],
-};
+      { kind: "links", label: "文件", items: [
+        { label: "部署架構（現行）", url: DOC + "LOCALLLM/docx/部署架構.md", note: "Windows 原生 Ollama，入口走 VM 的 NPM" },
+        { label: "Ollama 啟動設定", url: DOC + "LOCALLLM/host/start-ollama.ps1", note: "一次一個模型、上下文 16K、KV q8_0、保留時段自動讓路" },
+        { label: "GPU 與模型使用規則", url: DOC + "ComputeQueue/docx/GPU使用規則.md", note: "所有專案共用（SYSTEM-03）" },
+      ] },
+    ],
+  };
+})();

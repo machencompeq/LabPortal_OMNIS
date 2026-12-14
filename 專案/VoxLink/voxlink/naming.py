@@ -20,26 +20,41 @@ def term_for(local: datetime) -> str:
 
 
 def match_course(recorded_at: datetime, events: list, buffer_min: int) -> dict:
-    """錄音開始時間落在某堂課（前後各放寬 buffer）就算命中。
+    """錄音開始時間比對課表。
 
-    只有一門課命中 → 直接確認；多門重疊 → 給候選，要使用者選；沒命中 → none。
-    events 需有 course_name、start、end、week、topic 屬性（UTC naive）。
+    - 有上課時間的課（前後各放寬 buffer）優先；沒有時間、只知道日期的課（all_day）其次。
+    - 停課的那堂不算；若只對到停課的課，回 none 並附註，讓使用者自己指定（例如臨時補課）。
+    - 只有一門課命中 → 直接確認；多門 → ambiguous 給候選；沒命中 → none，候選放同一天的所有課，方便改時段時手動選。
+    events 需有 course_name、start、end、week、topic、all_day、cancelled 屬性（UTC naive）。
     """
     buf = timedelta(minutes=buffer_min)
-    hits = [e for e in events if e.start - buf <= recorded_at <= e.end + buf]
-    inside = [e for e in hits if e.start <= recorded_at <= e.end] or hits
+    flag = lambda e, name: bool(getattr(e, name, False))  # noqa: E731
+    near = lambda e: e.start - buf <= recorded_at <= e.end + buf  # noqa: E731
+    active = [e for e in events if not flag(e, "cancelled")]
+    timed = [e for e in active if not flag(e, "all_day") and near(e)]
+    hits = [e for e in timed if e.start <= recorded_at <= e.end] or timed
+    if not hits:
+        hits = [e for e in active if flag(e, "all_day") and e.start <= recorded_at < e.end]
+
+    def cand(e) -> dict:
+        return {"course_name": e.course_name, "week": e.week, "topic": e.topic or "",
+                "cancelled": flag(e, "cancelled"), "note": getattr(e, "note", "") or ""}
+
     names = []
-    for e in inside:
+    for e in hits:
         if e.course_name not in names:
             names.append(e.course_name)
-    candidates = [{"course_name": e.course_name, "week": e.week, "topic": e.topic or ""} for e in inside]
     if len(names) == 1:
-        best = inside[0]
+        best = hits[0]
         return {"status": "matched", "course_name": best.course_name, "week": best.week,
-                "topic": best.topic or "", "candidates": candidates}
+                "topic": best.topic or "", "candidates": [cand(e) for e in hits], "note": ""}
     if names:
-        return {"status": "ambiguous", "candidates": candidates}
-    return {"status": "none", "candidates": []}
+        return {"status": "ambiguous", "candidates": [cand(e) for e in hits], "note": ""}
+    day = recorded_at.date()
+    same_day = [e for e in events if e.start.date() <= day <= e.end.date()]
+    stopped = [e for e in events if flag(e, "cancelled") and (near(e) or (flag(e, "all_day") and e.start <= recorded_at < e.end))]
+    note = "；".join(f"{e.course_name} 這堂停課（{e.note}）" if e.note else f"{e.course_name} 這堂停課" for e in stopped)
+    return {"status": "none", "candidates": [cand(e) for e in same_day], "note": note}
 
 
 def _clean(part: str) -> str:
@@ -58,7 +73,7 @@ def formatted_name(local: datetime, term: str, course: str, week: int | None, to
     """2026-12-14_115-1_機器學習_第14週_注意力機制.wav；沒有課程時 2026-12-14_未匹配課程_錄音.wav。"""
     date = local.strftime("%Y-%m-%d")
     if not course:
-        parts = [date, "未匹配課程", topic or "錄音"]
+        parts = [date, topic] if topic else [date, "未匹配課程", "錄音"]
     else:
         parts = [date, term, course, f"第{week}週" if week else "", topic]
     return "_".join(p for p in (_clean(x) for x in parts) if p) + f".{ext}"

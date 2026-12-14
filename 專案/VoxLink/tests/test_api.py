@@ -1,3 +1,5 @@
+import io
+import zipfile
 from datetime import datetime
 
 import pytest
@@ -167,6 +169,60 @@ def test_transcript_formats(client):
     assert srt.startswith("1\n00:00:00,000 --> 00:00:03,200\n各位同學早安")
     vtt = client.get(f"/api/v1/recordings/{rec['id']}/transcript", headers=A, params={"format": "vtt"}).text
     assert vtt.startswith("WEBVTT\n\n00:00:00.000 --> 00:00:03.200")
+
+
+def test_recordings_archive_includes_all_audio_and_transcripts(client):
+    first = upload(client, course_name="機器學習", week=14)
+    run_worker(client)
+    second = upload(client, when="2026-12-20T20:00:00+08:00")
+    run_worker(client)
+    third = upload(client, when="2026-12-21T20:00:00+08:00")
+    run_worker(client)
+
+    assert client.post("/api/v1/recordings/archive", json={"include_all": True}).status_code == 401
+    response = client.post("/api/v1/recordings/archive", headers=A,
+                           json={"recordings": [{"id": first["id"], "transcript_format": "vtt"},
+                                                {"id": second["id"], "transcript_format": "txt"}]})
+    assert response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        names = set(archive.namelist())
+        first_folder = first["filename"].rsplit(".", 1)[0]
+        second_folder = second["filename"].rsplit(".", 1)[0]
+        assert f"{first_folder}/{first['filename'].rsplit('.', 1)[0]}.vtt" in names
+        assert f"{second_folder}/{second['filename'].rsplit('.', 1)[0]}.txt" in names
+        assert not any(name.startswith(f"{third['filename'].rsplit('.', 1)[0]}/") for name in names)
+        assert all(name.endswith((".vtt", ".txt")) for name in names)
+        vtt = archive.read(f"{first_folder}/{first['filename'].rsplit('.', 1)[0]}.vtt").decode("utf-8")
+        assert "各位同學早安" in vtt
+
+    all_response = client.post("/api/v1/recordings/archive", headers=A,
+                               json={"include_all": True,
+                                     "recordings": [{"id": first["id"], "transcript_format": "srt"}],
+                                     "default_transcript_format": "md"})
+    assert all_response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(all_response.content)) as archive:
+        names = archive.namelist()
+        assert any(name.startswith(f"{third['filename'].rsplit('.', 1)[0]}/") for name in names)
+        assert any(name.endswith(".md") for name in names)
+        assert any(name.endswith(".srt") for name in names)
+        assert all(name.endswith((".md", ".srt")) for name in names)
+
+
+def test_archive_packs_only_what_each_row_selected(client):
+    done = upload(client, course_name="機器學習", week=14)
+    run_worker(client)
+    queued = upload(client, when="2026-12-20T20:00:00+08:00")      # 還沒轉錄：只能打包錄音
+    r = client.post("/api/v1/recordings/archive", headers=A, json={"recordings": [
+        {"id": done["id"], "audio": False, "transcript": True, "transcript_format": "srt"},
+        {"id": queued["id"], "audio": True, "transcript": False}]})
+    assert r.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(r.content)) as archive:
+        names = set(archive.namelist())
+    done_stem, queued_stem = done["filename"].rsplit(".", 1)[0], queued["filename"].rsplit(".", 1)[0]
+    assert names == {f"{done_stem}/{done_stem}.srt", f"{queued_stem}/{queued['filename']}"}
+    r = client.post("/api/v1/recordings/archive", headers=A,
+                    json={"recordings": [{"id": queued["id"], "audio": False, "transcript": True}]})
+    assert r.status_code == 404
 
 
 def test_rejects_non_audio_and_oversize(client, tmp_path):

@@ -45,14 +45,14 @@ window.OMNIS_STATUSES = ["運作中", "開發中", "規劃中", "停用"];
 window.OMNIS_APPS = [
   /* ── TOOL ──────────────────────────────────────────────────────── */
   { id: "TOOL-01", cat: "TOOL", name: "地端 LLM 模型",
-    brief: "自架大型語言模型，帶 API 與 Agent 功能（LangChain），介面用 OpenCode",
-    status: "規劃中", owner: "", url: "",
+    brief: "自架大型語言模型，OpenAI 相容 API；先做 Portal 對話，之後接 OpenCode",
+    status: "開發中", owner: "", url: "",
     tags: ["LLM", "LangChain", "OpenCode", "API", "Agent"], deps: [],
     confidential: false, updated: "2026-12-14", note: "", content: "content/TOOL-01.js" },
 
   { id: "TOOL-02", cat: "TOOL", name: "VoxLink（聲鏈）",
     brief: "Voice eXtraction & Linkage：錄音轉成逐字稿",
-    status: "規劃中", owner: "", url: "",
+    status: "開發中", owner: "", url: "",
     tags: ["語音", "逐字稿", "ASR"], deps: ["TOOL-01"],
     confidential: false, updated: "2026-12-14", note: "", content: "content/TOOL-02.js" },
 
@@ -158,9 +158,9 @@ window.OMNIS_APPS = [
 
   { id: "SYSTEM-03", cat: "SYSTEM", name: "算力排程與任務佇列",
     brief: "統一調度語音轉錄、筆記蒸餾、財經分析與地端 LLM 的顯存資源",
-    status: "規劃中", owner: "", url: "",
+    status: "開發中", owner: "", url: "",
     tags: ["排程", "佇列", "GPU", "顯存"], deps: ["TOOL-01", "TOOL-02", "LEARNING-01", "WEBAPP-03"],
-    confidential: false, updated: "2026-12-14", note: "" },
+    confidential: false, updated: "2026-12-14", note: "", content: "content/SYSTEM-03.js" },
 
   { id: "SYSTEM-04", cat: "SYSTEM", name: "SKILLS / MCP 註冊市集",
     brief: "一鍵掛載、更新與管理課程知識包及內部工具插件",
@@ -170,9 +170,9 @@ window.OMNIS_APPS = [
 
   { id: "SYSTEM-05", cat: "SYSTEM", name: "自動化排程與通知中樞",
     brief: "定時觸發每日市場研究報告、EEClass 同步與完稿推播",
-    status: "規劃中", owner: "", url: "",
-    tags: ["排程", "通知", "推播", "cron"], deps: ["WEBAPP-03", "LEARNING-04"],
-    confidential: false, updated: "2026-12-14", note: "" },
+    status: "開發中", owner: "", url: "",
+    tags: ["排程", "通知", "推播", "cron", "保留時段"], deps: ["WEBAPP-03", "LEARNING-04"],
+    confidential: false, updated: "2026-12-14", note: "", content: "content/SYSTEM-05.js" },
 
   { id: "SYSTEM-06", cat: "SYSTEM", name: "產學工作區隔離與稽核",
     brief: "COMPEQ、麥味登等機密資料獨立儲存、強制走地端模型並留存操作日誌",
