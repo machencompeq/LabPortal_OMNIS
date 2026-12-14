@@ -8,7 +8,7 @@ $env:OLLAMA_NUM_PARALLEL = "2"            # 同一模型同時 2 個請求
 $env:OLLAMA_CONTEXT_LENGTH = "16384"
 $env:OLLAMA_FLASH_ATTENTION = "1"
 $env:OLLAMA_KV_CACHE_TYPE = "q8_0"        # 上下文記憶體減半
-$env:OLLAMA_KEEP_ALIVE = "30m"            # 閒置 30 分鐘卸載，VoxLink 才能用 GPU 轉錄
+$env:OLLAMA_KEEP_ALIVE = "5m"             # 閒置 5 分鐘就從顯卡卸載，讓出 GPU（VoxLink 轉錄等）
 $env:OLLAMA_GPU_OVERHEAD = "1073741824"   # 預留 1 GiB 給 Windows 桌面（這張卡也接螢幕）
 $env:OLLAMA_NO_CLOUD = "1"               # 關掉雲端模型：提示詞不得送到 ollama.com
 

@@ -325,6 +325,11 @@ a.rec:hover{border-color:var(--ink-3)}
 .msg.err{align-self:flex-start; background:var(--danger-soft); color:var(--danger)}
 .msg.sys{align-self:center; color:var(--ink-3); font-size:13px; text-align:center; background:none; max-width:100%}
 .msg.wait{align-self:flex-start; color:var(--ink-3); background:none}
+.typing{display:inline-flex; align-items:center; gap:4px; margin-right:6px; vertical-align:middle}
+.typing i{width:6px; height:6px; border-radius:50%; background:currentColor; animation:typing 1s infinite ease-in-out}
+.typing i:nth-child(2){animation-delay:.15s} .typing i:nth-child(3){animation-delay:.3s}
+@keyframes typing{0%,60%,100%{transform:translateY(0); opacity:.35} 30%{transform:translateY(-4px); opacity:1}}
+@media (prefers-reduced-motion:reduce){ .typing i{animation:none; opacity:.6} }
 .chat-form{display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:flex-end}
 .chat-form textarea{flex:1; min-width:0; font:inherit; font-size:14px; line-height:1.4; resize:none; border:1px solid var(--line); border-radius:var(--r-s); padding:9px 12px; min-height:var(--ctl); max-height:140px; background:var(--surface); color:var(--ink)}
 .chat-form textarea:focus{outline:2px solid var(--accent); outline-offset:0; border-color:transparent}
@@ -946,6 +951,8 @@ a.rec:hover{border-color:var(--ink-3)}
     </div>`;
     const msgs = $(".msgs", el), form = $(".chat-form", el), ta = $("textarea", el), sel = $("[data-proj]", el);
     const bubble = (role, text) => `<div class="msg ${role}">${esc(text)}</div>`;
+    // 等待中：跳動的點點，後面接狀態文字（載入中／思考中＋思考內容）
+    const waiting = (label, detail = "") => `<div class="msg wait"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>${esc(label)}${detail ? "\n" + esc(detail) : ""}</div>`;
     const draw = (extra = "") => {
       const m = load();
       msgs.innerHTML = (m.length ? m.map(x => bubble(x.role, x.content)).join("") : bubble("sys", `跟「${proj().label}」的模型對話。紀錄只存在這台瀏覽器。${s.notice ? "\n" + s.notice : ""}`)) + extra;
@@ -953,7 +960,7 @@ a.rec:hover{border-color:var(--ink-3)}
     };
     draw();
     sel.onchange = () => { cur = sel.value; draw(); };
-    if ($("[data-model]", el)) $("[data-model]", el).onchange = e => { model = e.target.value; setPref("model", model); };
+    if ($("[data-model]", el)) $("[data-model]", el).onchange = e => { model = e.target.value; setPref("model", model); if (s.warm !== false) warm(); };
     const askKey = () => { const v = prompt("輸入 API 金鑰（向負責人索取；只存在這台瀏覽器，留空 = 清除）", ""); if (v !== null) { setPref("key", v.trim()); toast(v.trim() ? "已存金鑰" : "已清除金鑰"); } };
     if ($("[data-key]", el)) $("[data-key]", el).onclick = askKey;
     if ($("[data-think]", el)) $("[data-think]", el).onchange = e => setPref("think", e.target.checked ? "1" : "");
@@ -964,8 +971,12 @@ a.rec:hover{border-color:var(--ink-3)}
       e.preventDefault();
       const text = ta.value.trim(); if (!text || busy) return;
       const m = load(); m.push({ role: "user", content: text }); save(m);
-      ta.value = ""; ta.style.height = "auto"; busy = true; draw(bubble("wait", "…"));
+      ta.value = ""; ta.style.height = "auto"; busy = true; draw(waiting("回應中"));
       if (!endpoint) { busy = false; draw(bubble("err", "內容檔沒有設定 endpoint，也沒有 server.url。")); return; }
+      // 還沒出字前每秒更新等待文字：超過 4 秒多半是模型在載入
+      const t0 = Date.now(); let reply = "", thought = "";
+      const waitLabel = () => waiting(Date.now() - t0 > 4000 ? "模型載入中，第一次約需 10–50 秒" : "回應中");
+      const tick = setInterval(() => { if (!reply && !thought) draw(waitLabel()); }, 1000);
       try {
         if (s.auth && !pref("key")) askKey();
         const body = { model, stream: true, messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map(x => ({ role: x.role, content: x.content }))] };
@@ -976,8 +987,7 @@ a.rec:hover{border-color:var(--ink-3)}
         if (r.status === 401 || r.status === 403) { busy = false; draw(bubble("err", "金鑰不對或沒有權限（校外連線也會被擋）。按「API 金鑰」重新輸入。")); return; }
         if (r.status === 502 || r.status === 503 || r.status === 504) { busy = false; draw(bubble("err", `模型主機沒有回應（HTTP ${r.status}）。可能在保留時段、重開機中，或還沒接上。`)); return; }
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        let reply = "", thought = "";
-        const paint = () => draw(reply ? bubble("assistant", reply) : bubble("wait", thought ? "思考中…\n" + thought.slice(-600) : "…"));
+        const paint = () => draw(reply ? bubble("assistant", reply) : (thought ? waiting("思考中", thought.slice(-600)) : waitLabel()));
         if ((r.headers.get("content-type") || "").includes("text/event-stream") && r.body) {
           // 串流：一邊收一邊畫，最多每 80ms 重畫一次
           const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", last = 0;
@@ -1000,8 +1010,15 @@ a.rec:hover{border-color:var(--ink-3)}
         const m2 = load(); m2.push({ role: "assistant", content: reply }); save(m2); busy = false; draw();
       } catch (err) {
         busy = false; draw(bubble("err", `連不到模型（${err.message}）。確認 VM 有開、${endpoint} 可以從這個網址存取，而且 API 允許跨來源請求（CORS）。`));
-      }
+      } finally { clearInterval(tick); }
     };
+    // 預熱：開頁或換模型時先送 1 token 請求，讓模型先載進顯卡，真正發問時不用等載入
+    const warm = () => {
+      if (!endpoint || (s.auth && !pref("key"))) return;
+      const headers = { "Content-Type": "application/json", Authorization: `Bearer ${pref("key")}` };
+      fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ model, max_tokens: 1, reasoning_effort: "none", messages: [{ role: "user", content: "hi" }] }) }).catch(() => {});
+    };
+    if (s.warm !== false) warm();
   }
 
   /* ── 工具 ── */

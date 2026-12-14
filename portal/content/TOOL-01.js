@@ -24,7 +24,7 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
           { key: "OMNIS", label: "LabPortal OMNIS", system: "你是 LabPortal OMNIS 入口網站的開發助理，資料正本在 apps.js，內容檔在 content/。用繁體中文回答。" },
           { key: "VoxLink", label: "聲鏈 VoxLink", system: "你是聲鏈 VoxLink 語音轉逐字稿工具的開發助理。用繁體中文回答。" },
         ] },
-      { kind: "records", label: "模型", hint: "顯卡上同時只放一個，換模型要等幾秒；閒置 30 分鐘自動卸載", items: [
+      { kind: "records", label: "模型", hint: "顯卡上同時只放一個，換模型要等幾秒；閒置 5 分鐘自動卸載", items: [
         { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "13–14 GB", status: "故障：CUDA 啟動失敗，已從對話選單移除", tags: ["待修"],
           summary: "推理、英文、寫程式、agent。MoE，每個 token 只用 3.6B 參數，約 90 tok/s。中文較弱。" },
         { title: "qwen3:14b", date: "2026-12-14", path: ["Ollama"], vram: "約 9.3 GB＋上下文", status: "已安裝", tags: ["中文"],
