@@ -141,7 +141,7 @@
     </header>
 
     <nav aria-label="文件章節">
-      <a href="#summary">決策摘要</a><a href="#asr">ASR 選型</a><a href="#architecture">系統架構</a><a href="#deployment">部署位置</a><a href="#eeclass">EEClass 匯入</a><a href="#matching">課程判定</a><a href="#delivery">安全與落地</a>
+      <a href="#summary">決策摘要</a><a href="#asr">ASR 選型</a><a href="#architecture">系統架構</a><a href="#deployment">部署位置</a><a href="#mobile">手機錄音</a><a href="#eeclass">EEClass 匯入</a><a href="#users">個人／訪客</a><a href="#matching">課程判定</a><a href="#handoff">交給蒸餾</a><a href="#delivery">安全與落地</a>
     </nav>
 
     <main>
@@ -160,6 +160,14 @@
             <h3>Whisper large-v3-turbo</h3>
             <p>以 faster-whisper/CTranslate2 跑離線轉錄，和 Qwen 使用相同測試音檔，比較辨識錯誤、耗時、VRAM 和中英混說表現；不把它當串流引擎。</p>
           </article>
+        </div>
+        <div class="callout" style="margin-top:14px"><strong>ASR 和地端 LLM 是兩種工作。</strong>Ollama 的文字型 <code>qwen3:14b</code>／<code>gpt-oss:20b</code> 可以處理逐字稿、主題候選與命名建議，但不會自動把錄音轉成文字。VoxLink 一定要有 ASR；Qwen3-ASR 不是必選，Whisper 等 ASR 也可替代。正式環境先選一個 ASR，Whisper 僅作 POC 對照，不必同時部署兩套。
+          <div style="margin-top:7px">逐字稿定稿以 ASR 為準；LLM 只提出可檢查的分類／摘要候選，不靜默改寫原文。</div>
+        </div>
+        <div class="choice" style="margin-top:12px">
+          <span class="pill blue">GPU 共用策略</span>
+          <h3>即時轉錄優先，LLM 工作錯開</h3>
+          <p>ASR 與 Ollama 共用 <code>DESKTOP-UM87FMH</code> 的 RTX 5060 Ti 16 GB。錄音期間預留顯存給 ASR；LLM 分析排在錄音後，或由 SYSTEM-03 控制併發、優先序與顯存預算。先實測模型常駐／卸載、VRAM 和延遲；若資源不足，不要同時載入兩個大型模型。</p>
         </div>
       </section>
 
@@ -214,6 +222,16 @@
         <div class="callout warning" style="margin-top:14px"><strong>尚未建立：</strong>以上為根據現有部署文件標示的目標位置；網址、NPM 路由、磁碟掛載、NAS、port 與防火牆規則都尚未配置。正式上線前需確認備份包含資料庫和必要資料路徑，並完成還原測試。</div>
       </section>
 
+      <section id="mobile" class="section">
+        <div class="section-head"><div><h2>iPhone／iPad 上課錄音</h2><p>手機和平板是錄音端；ASR 模型仍在實驗室 GPU 主機執行。</p></div><span class="number">MOBILE</span></div>
+        <div class="steps">
+          <div class="step"><b>即時模式</b><p>用 Safari 開啟 HTTPS VoxLink，允許麥克風並保持頁面在前景；音訊經 VM API 傳到 GPU Worker。</p></div>
+          <div class="step"><b>長課堂備援</b><p>iOS 切 App、鎖屏、來電或網路切換可能中斷網頁錄音。可靠備案是用「語音備忘錄」錄完整堂，課後從「檔案」上傳 VoxLink。</p></div>
+          <div class="step"><b>上線前驗收</b><p>測校園 Wi-Fi、長錄音、鎖屏／切 App、來電和斷線續傳；可加「加入主畫面」PWA，但 PWA 不會解除背景錄音限制。</p></div>
+        </div>
+        <div class="callout warning" style="margin-top:14px"><strong>重要：</strong>瀏覽器背景錄音不作為可靠保證。VoxLink 需支援大檔分段／可續傳，並清楚顯示錄音、連線與上傳狀態。</div>
+      </section>
+
       <section id="eeclass" class="section">
         <div class="section-head"><div><h2>EEClass：每學期匯入一次</h2><p>課表作為可重複查詢的本地快照，不在每次錄音時重新登入或抓取。</p></div><span class="number">05 / EECLASS</span></div>
         <div class="steps">
@@ -225,8 +243,28 @@
         <p style="font-size:11px;color:#65736f;margin:13px 0 0">若只靠上課時間判斷課程，課表匯入一次即可。若要判斷當週主題，EEClass 內容可能變動，需在需要時手動更新主題快照。</p>
       </section>
 
+      <section id="users" class="section">
+        <div class="section-head"><div><h2>現在本人使用，未來各自課表／訪客模式</h2><p>MVP 不先做完整帳號系統，但資料模型從一開始就標記擁有者。</p></div><span class="number">06 / ACCESS</span></div>
+        <div class="callout"><strong>現階段只有本人：</strong>只建立一個管理者，課表快照和每筆錄音都帶 <code>owner_id</code>。服務先放在本人可到達的受保護入口，不公開開放匿名存取。</div>
+        <div class="table-wrap" style="margin-top:14px">
+          <table class="matrix">
+            <thead><tr><th>使用模式</th><th>課表來源</th><th>可見資料與保存原則</th></tr></thead>
+            <tbody>
+              <tr><td>個人帳號（未來）</td><td>每位使用者授權匯入自己的 EEClass 課表</td><td>只看自己的課表、錄音與逐字稿；預設不跨使用者共享。</td></tr>
+              <tr><td>訪客模式（未來）</td><td>不連結 EEClass；手動選課或自行匯入 ICS</td><td>短效且隔離的工作階段，只能存取自己的錄音；到期清理，不併入個人課表或歷史紀錄。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="list" style="margin-top:13px">
+          <li>API 和檔案下載都依登入者 <code>owner_id</code> 或訪客 <code>guest_session_id</code> 做伺服器端檢查，不信任瀏覽器傳入的擁有者 ID。</li>
+          <li>EEClass 認證各自隔離並加密；不共用管理者 Cookie，也不把管理者課表當所有人的預設課表。</li>
+          <li>訪客使用短效隨機 session，不保存 EEClass 認證或跨工作階段歷史；訪客資料保留期限由正式保留政策設定。</li>
+          <li>之後需要教師／學生／管理者角色時，再接 SYSTEM-02 RBAC；分享錄音需明確授權，不因同一門課自動共享。</li>
+        </ul>
+      </section>
+
       <section id="matching" class="section">
-        <div class="section-head"><div><h2>課程／主題判定與檔名</h2><p>先用可解釋的課表規則判斷，再以逐字稿內容輔助；模型只給候選，不默默替使用者做不可逆決策。</p></div><span class="number">06 / MATCHING</span></div>
+        <div class="section-head"><div><h2>課程／主題判定與檔名</h2><p>先用可解釋的課表規則判斷，再以逐字稿內容輔助；模型只給候選，不默默替使用者做不可逆決策。</p></div><span class="number">07 / MATCHING</span></div>
         <div class="steps">
           <div class="step"><b>時間比對</b><p>用錄音開始時間與課表區間配對；處理時區、緩衝時間與重疊課程。</p></div>
           <div class="step"><b>主題候選</b><p>比對課程詞庫、教師／專有名詞、週次及可取得的當週主題。</p></div>
@@ -235,8 +273,26 @@
         <div class="callout" style="margin-top:14px"><strong>命名範例：</strong><code>2026-12-14_114-1_機器學習_第14週_注意力機制.wav</code><br><span style="font-size:11px">沒有匹配時：<code>2026-12-14_未匹配課程_錄音.wav</code>。不把學生姓名、學號等個資放進檔名。</span></div>
       </section>
 
+      <section id="handoff" class="section">
+        <div class="section-head"><div><h2>交給 NoteDistill 知識蒸餾</h2><p>VoxLink 是 NoteDistill 的來源之一（另有 OCR 講義、手動上傳）。只交一部分：已定稿、已確認課程的逐字稿與課程資訊。音檔、partial 文字、訪客資料不交。</p></div><span class="number">HANDOFF</span></div>
+        <div class="table-wrap">
+          <table class="matrix">
+            <thead><tr><th>項目</th><th>規則</th></tr></thead>
+            <tbody>
+              <tr><td>交出條件</td><td>狀態 <code>completed</code>、課程與週次已確認、屬於登入帳號（訪客不交）、該筆「送去蒸餾」開關沒關。未匹配課程的錄音補上課程後才交。</td></tr>
+              <tr><td>交出內容</td><td>人工修訂後最新版的定稿 Markdown、段落時間戳；學期、課程、週次、主題、錄音日期、ASR 模型版本、逐字稿版本號。</td></tr>
+              <tr><td>不交</td><td>原始音檔、切片、partial 文字、EEClass 認證、課程候選與信心分數。</td></tr>
+              <tr><td>串接方式</td><td>NoteDistill 定期拉取：<code>GET /api/v1/handoff/notedistill?since=</code> 列出有更新的逐字稿，再逐筆取回全文。只在內網開放，專用唯讀憑證。</td></tr>
+              <tr><td>更新與撤回</td><td>逐字稿修訂後版本加一，NoteDistill 重新蒸餾；刪除錄音或關掉開關時帶出撤回紀錄，對應筆記刪除或隱藏。</td></tr>
+              <tr><td>算力</td><td>蒸餾用 TOOL-01 地端 LLM，由 SYSTEM-03 排在 ASR 空檔，不搶即時錄音的顯存。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout" style="margin-top:14px"><strong>筆記路徑：</strong>NoteDistill 依 <code>學期 / 課程 / 第 N 週</code> 存放，與 Portal LEARNING-01 的紀錄分組一致；筆記的來源欄位記 <code>recording_id</code> 與逐字稿版本。</div>
+      </section>
+
       <section id="delivery" class="section">
-        <div class="section-head"><div><h2>安全與驗收</h2><p>所有音訊留在地端；先用真實授權課堂音檔完成模型 POC，再決定正式部署規模。</p></div><span class="number">07 / DELIVERY</span></div>
+        <div class="section-head"><div><h2>安全與驗收</h2><p>所有音訊留在地端；先用真實授權課堂音檔完成模型 POC，再決定正式部署規模。</p></div><span class="number">08 / DELIVERY</span></div>
         <div class="table-wrap">
           <table class="matrix">
             <thead><tr><th>面向</th><th>規劃</th></tr></thead>
@@ -255,7 +311,7 @@
           <div class="stage"><em>PHASE 2</em><b>離線轉錄 MVP</b><small>上傳、排程、逐字稿、字幕和人工修訂。</small></div>
           <div class="stage"><em>PHASE 3</em><b>課表快照匯入</b><small>每學期匯入一次；需要時手動更新。</small></div>
           <div class="stage"><em>PHASE 4</em><b>即時串流錄音</b><small>WebSocket、partial/final、斷線續傳。</small></div>
-          <div class="stage"><em>PHASE 5</em><b>主題與正式化</b><small>信心門檻、RBAC、保留與負載測試。</small></div>
+          <div class="stage"><em>PHASE 5</em><b>個人／訪客正式化</b><small>owner 隔離、訪客短效工作階段、RBAC、保留與負載測試。</small></div>
         </div>
       </section>
 
