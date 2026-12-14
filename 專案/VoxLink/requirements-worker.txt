@@ -1,0 +1,9 @@
+# ASR Worker（GPU 主機 DESKTOP-UM87FMH，Windows 原生）
+faster-whisper==1.2.1
+ctranslate2==4.9.3
+av==17.1.0          # av 19 拿掉了 faster-whisper 1.2.1 用的 metadata_errors 參數
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
+nvidia-ml-py==13.620.70
+opencc-python-reimplemented
+tzdata==2026.6

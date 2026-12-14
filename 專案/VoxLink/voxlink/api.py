@@ -1,0 +1,510 @@
+"""VoxLink API（跑在 VM）：上傳、轉錄佇列、課表、逐字稿、交給 NoteDistill。
+
+三種金鑰，各管各的：
+- 管理者（本人）：網頁與全部錄音操作。瀏覽器登入後改用 HttpOnly cookie。
+- Worker：只能領工作、取音檔、回傳結果。
+- NoteDistill：只能讀 handoff。
+"""
+
+import hashlib
+import hmac
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Annotated
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import FileResponse, PlainTextResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from . import render
+from .ics import parse_ics
+from .models import (CourseEvent, CourseSnapshot, HandoffEvent, Recording, TranscriptVersion, User,
+                     WorkerHeartbeat, make_sessionmaker, utcnow)
+from .naming import extension_of, formatted_name, match_course, term_for, to_local
+from .settings import Settings
+
+AUDIO_EXTS = {"mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "webm", "mp4", "flac"}
+COOKIE = "voxlink_session"
+INDEX_HTML = Path(__file__).resolve().parent.parent / "index.html"
+
+
+class SegmentIn(BaseModel):
+    start: float = Field(ge=0)
+    end: float = Field(ge=0)
+    text: str = Field(max_length=5000)
+
+
+class ResultIn(BaseModel):
+    worker_id: str = Field(max_length=80)
+    segments: list[SegmentIn]
+    language: str = Field(default="zh", max_length=10)
+    model: str = Field(default="", max_length=120)
+    device: str = Field(default="", max_length=20)
+    duration_s: float | None = None
+
+
+class FailIn(BaseModel):
+    worker_id: str = Field(max_length=80)
+    error: str = Field(max_length=2000)
+    retryable: bool = True
+
+
+class ClaimIn(BaseModel):
+    worker_id: str = Field(max_length=80)
+    info: dict = Field(default_factory=dict)
+
+
+class PatchIn(BaseModel):
+    course_name: str | None = Field(default=None, max_length=200)
+    week: int | None = Field(default=None, ge=0, le=60)
+    term: str | None = Field(default=None, max_length=10)
+    topic: str | None = Field(default=None, max_length=200)
+    course_confirmed: bool | None = None
+    send_to_distill: bool | None = None
+    recorded_at: datetime | None = None
+
+
+class TranscriptIn(BaseModel):
+    segments: list[SegmentIn]
+
+
+class LoginIn(BaseModel):
+    token: str = Field(max_length=500)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    cfg = settings or Settings()
+    cfg.audio_dir.mkdir(parents=True, exist_ok=True)
+    Sessions = make_sessionmaker(cfg.db_url)
+    with Sessions() as s:
+        if s.get(User, 1) is None:
+            s.add(User(id=1, name="管理者"))
+            s.commit()
+
+    app = FastAPI(title="VoxLink API", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+    app.state.settings = cfg
+    app.state.sessions = Sessions
+
+    # ── 共用 ─────────────────────────────────────────────────────────
+    def db():
+        with Sessions() as s:
+            yield s
+
+    def _same(given: str, expected: str) -> bool:
+        return bool(expected) and bool(given) and hmac.compare_digest(given.encode(), expected.encode())
+
+    def _bearer(request: Request) -> str:
+        auth = request.headers.get("authorization", "")
+        return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+
+    def owner(request: Request) -> int:
+        if _same(_bearer(request), cfg.admin_token) or _same(request.cookies.get(COOKIE, ""), cfg.admin_token):
+            return 1
+        raise HTTPException(401, "需要登入")
+
+    def worker(request: Request) -> None:
+        if not _same(_bearer(request), cfg.worker_token):
+            raise HTTPException(401, "worker 金鑰錯誤")
+
+    def notedistill(request: Request) -> None:
+        if not _same(_bearer(request), cfg.notedistill_token):
+            raise HTTPException(401, "NoteDistill 金鑰錯誤")
+
+    Owner = Annotated[int, Depends(owner)]
+    DB = Annotated[Session, Depends(db)]
+
+    def local(dt: datetime) -> datetime:
+        return to_local(dt, cfg.timezone)
+
+    def iso_local(dt: datetime | None) -> str | None:
+        return local(dt).isoformat(timespec="seconds") if dt else None
+
+    def as_utc(dt: datetime) -> datetime:
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=ZoneInfo(cfg.timezone))
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+
+    def latest_events(s: Session, owner_id: int) -> list[CourseEvent]:
+        snap = s.scalars(select(CourseSnapshot).where(CourseSnapshot.owner_id == owner_id)
+                         .order_by(CourseSnapshot.imported_at.desc(), CourseSnapshot.id.desc())).first()
+        if not snap:
+            return []
+        return list(s.scalars(select(CourseEvent).where(CourseEvent.snapshot_id == snap.id)))
+
+    def get_rec(s: Session, rec_id: int, owner_id: int) -> Recording:
+        rec = s.get(Recording, rec_id)
+        if not rec or rec.deleted_at or rec.owner_id != owner_id:
+            raise HTTPException(404, "找不到錄音")
+        return rec
+
+    def apply_match(s: Session, rec: Recording) -> None:
+        result = match_course(rec.recorded_at, latest_events(s, rec.owner_id), cfg.match_buffer_min)
+        rec.match_candidates = result["candidates"]
+        if result["status"] == "matched":
+            rec.course_name, rec.week = result["course_name"], result["week"]
+            if result["topic"] and not rec.topic:
+                rec.topic = result["topic"]
+            rec.course_confirmed, rec.match_source = True, "schedule"
+        else:
+            rec.course_name, rec.week = "", None
+            rec.course_confirmed, rec.match_source = False, "none"
+
+    def review_status(rec: Recording) -> None:
+        if rec.transcript_version and rec.status in ("completed", "needs_review"):
+            rec.status = "completed" if rec.course_confirmed and rec.course_name else "needs_review"
+
+    def handoff_path(rec: Recording) -> list:
+        return [rec.term, rec.course_name, f"第 {rec.week} 週"]
+
+    def sync_handoff(s: Session, rec: Recording) -> None:
+        """送去 NoteDistill 的規則：見 docx/架構規劃.md「交給 NoteDistill」。"""
+        eligible = bool(rec.owner_id and not rec.deleted_at and rec.status == "completed"
+                        and rec.course_confirmed and rec.course_name and rec.week
+                        and rec.send_to_distill and rec.transcript_version > 0)
+        path = handoff_path(rec) if eligible else []
+        old_path = list(rec.handoff_path or [])
+
+        def emit(kind: str, version: int, p: list) -> None:
+            s.add(HandoffEvent(recording_id=rec.id, owner_id=rec.owner_id or 0, kind=kind, version=version, path=p))
+
+        if eligible:
+            moved = rec.handoff_published and old_path != path
+            if moved:
+                emit("retract", rec.handoff_version, old_path)
+            if moved or not rec.handoff_published or rec.handoff_version != rec.transcript_version:
+                emit("upsert", rec.transcript_version, path)
+            rec.handoff_published, rec.handoff_version, rec.handoff_path = True, rec.transcript_version, path
+        elif rec.handoff_published:
+            emit("retract", rec.handoff_version, old_path)
+            rec.handoff_published, rec.handoff_path = False, []
+
+    def latest_transcript(s: Session, rec: Recording, version: int | None = None) -> TranscriptVersion | None:
+        v = version or rec.transcript_version
+        if not v:
+            return None
+        return s.scalars(select(TranscriptVersion).where(TranscriptVersion.recording_id == rec.id,
+                                                         TranscriptVersion.version == v)).first()
+
+    def display_name(rec: Recording) -> str:
+        return formatted_name(local(rec.recorded_at), rec.term, rec.course_name, rec.week, rec.topic,
+                              extension_of(rec.original_filename))
+
+    def meta(rec: Recording) -> dict:
+        return {"title": " ".join(x for x in [rec.course_name or "未匹配課程",
+                                               f"第 {rec.week} 週" if rec.week else "", rec.topic] if x),
+                "date": local(rec.recorded_at).strftime("%Y-%m-%d %H:%M"), "term": rec.term,
+                "course_name": rec.course_name, "week": rec.week, "topic": rec.topic,
+                "asr_model": rec.asr_model, "version": rec.transcript_version}
+
+    def out(rec: Recording) -> dict:
+        return {
+            "id": rec.id, "status": rec.status, "error": rec.error, "attempts": rec.attempts,
+            "original_filename": rec.original_filename, "filename": display_name(rec),
+            "size_bytes": rec.size_bytes, "duration_s": rec.duration_s,
+            "recorded_at": iso_local(rec.recorded_at), "term": rec.term, "course_name": rec.course_name,
+            "week": rec.week, "topic": rec.topic, "course_confirmed": rec.course_confirmed,
+            "match_source": rec.match_source, "match_candidates": rec.match_candidates or [],
+            "send_to_distill": rec.send_to_distill, "transcript_version": rec.transcript_version,
+            "distill_published": rec.handoff_published, "asr_model": rec.asr_model,
+            "asr_device": rec.asr_device, "created_at": iso_local(rec.created_at),
+            "updated_at": iso_local(rec.updated_at),
+        }
+
+    # ── 網頁與登入 ───────────────────────────────────────────────────
+    @app.get("/", include_in_schema=False)
+    def index():
+        return FileResponse(INDEX_HTML, media_type="text/html; charset=utf-8")
+
+    @app.post("/api/v1/session")
+    def login(body: LoginIn, response: Response):
+        if not _same(body.token, cfg.admin_token):
+            raise HTTPException(401, "金鑰錯誤")
+        response.set_cookie(COOKIE, body.token, httponly=True, secure=cfg.secure_cookie, samesite="strict",
+                            max_age=30 * 86400)
+        return {"ok": True}
+
+    @app.delete("/api/v1/session")
+    def logout(response: Response):
+        response.delete_cookie(COOKIE)
+        return {"ok": True}
+
+    @app.get("/api/v1/health")
+    def health(s: DB):
+        s.execute(select(1))
+        return {"ok": True}
+
+    @app.get("/api/v1/status")
+    def status(owner_id: Owner, s: DB):
+        counts = dict(s.execute(select(Recording.status, func.count()).where(Recording.deleted_at.is_(None))
+                                .group_by(Recording.status)).all())
+        workers = [{"worker_id": w.worker_id, "seen_at": iso_local(w.seen_at), "info": w.info}
+                   for w in s.scalars(select(WorkerHeartbeat).order_by(WorkerHeartbeat.seen_at.desc()))]
+        snap = s.scalars(select(CourseSnapshot).where(CourseSnapshot.owner_id == owner_id)
+                         .order_by(CourseSnapshot.imported_at.desc())).first()
+        return {"queue": counts, "workers": workers,
+                "schedule": {"imported_at": iso_local(snap.imported_at), "source_name": snap.source_name,
+                             "event_count": snap.event_count} if snap else None}
+
+    # ── 課表 ─────────────────────────────────────────────────────────
+    @app.post("/api/v1/courses/import")
+    async def import_courses(owner_id: Owner, s: DB, file: UploadFile = File(...)):
+        raw = await file.read(5 * 1024 * 1024 + 1)
+        if len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(413, "課表檔太大")
+        events = parse_ics(raw.decode("utf-8", errors="replace"), cfg.timezone)
+        if not events:
+            raise HTTPException(422, "課表檔中沒有可辨識的課程時段")
+        snap = CourseSnapshot(owner_id=owner_id, source="ics", source_name=(file.filename or "")[:200],
+                              event_count=len(events))
+        s.add(snap)
+        s.flush()
+        s.add_all(CourseEvent(snapshot_id=snap.id, course_name=e.course_name[:200], start=e.start, end=e.end,
+                              week=e.week) for e in events)
+        s.commit()
+        return {"snapshot_id": snap.id, "event_count": len(events),
+                "courses": sorted({e.course_name for e in events})}
+
+    @app.get("/api/v1/courses")
+    def courses(owner_id: Owner, s: DB, date: str | None = None):
+        events = latest_events(s, owner_id)
+        if date:
+            events = [e for e in events if local(e.start).strftime("%Y-%m-%d") == date]
+        events.sort(key=lambda e: e.start)
+        return {"courses": sorted({e.course_name for e in latest_events(s, owner_id)}),
+                "events": [{"course_name": e.course_name, "start": iso_local(e.start), "end": iso_local(e.end),
+                            "week": e.week, "topic": e.topic} for e in events][:500]}
+
+    # ── 錄音 ─────────────────────────────────────────────────────────
+    @app.post("/api/v1/recordings", status_code=201)
+    async def upload(owner_id: Owner, s: DB, file: UploadFile = File(...),
+                     recorded_at: datetime | None = Form(None), course_name: str = Form(""),
+                     week: int | None = Form(None), topic: str = Form(""), term: str = Form(""),
+                     send_to_distill: bool = Form(True)):
+        ext = extension_of(file.filename or "")
+        if ext not in AUDIO_EXTS:
+            raise HTTPException(415, f"不支援的音檔格式：.{ext}")
+        now = utcnow()
+        rel = Path(now.strftime("%Y/%m")) / f"{secrets.token_hex(12)}.{ext}"
+        dest = cfg.audio_dir / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        limit = cfg.max_upload_mb * 1024 * 1024
+        digest, size = hashlib.sha256(), 0
+        try:
+            with dest.open("wb") as fh:
+                while chunk := await file.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > limit:
+                        raise HTTPException(413, f"音檔超過 {cfg.max_upload_mb} MB")
+                    digest.update(chunk)
+                    fh.write(chunk)
+        except BaseException:
+            dest.unlink(missing_ok=True)
+            raise
+        if size == 0:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(422, "音檔是空的")
+
+        rec = Recording(owner_id=owner_id, original_filename=(file.filename or f"recording.{ext}")[:255],
+                        audio_path=rel.as_posix(), audio_sha256=digest.hexdigest(), size_bytes=size,
+                        recorded_at=as_utc(recorded_at) if recorded_at else now, status="queued",
+                        topic=topic.strip()[:200], send_to_distill=send_to_distill)
+        rec.term = term.strip()[:10] or term_for(local(rec.recorded_at))
+        s.add(rec)
+        s.flush()
+        if course_name.strip():
+            rec.course_name, rec.week = course_name.strip()[:200], week
+            rec.course_confirmed, rec.match_source = True, "manual"
+        else:
+            apply_match(s, rec)
+        s.commit()
+        return out(rec)
+
+    @app.get("/api/v1/recordings")
+    def list_recordings(owner_id: Owner, s: DB, limit: int = Query(100, ge=1, le=500)):
+        recs = s.scalars(select(Recording).where(Recording.owner_id == owner_id, Recording.deleted_at.is_(None))
+                         .order_by(Recording.recorded_at.desc()).limit(limit))
+        return {"recordings": [out(r) for r in recs]}
+
+    @app.get("/api/v1/recordings/{rec_id}")
+    def get_recording(rec_id: int, owner_id: Owner, s: DB):
+        return out(get_rec(s, rec_id, owner_id))
+
+    @app.patch("/api/v1/recordings/{rec_id}")
+    def patch_recording(rec_id: int, body: PatchIn, owner_id: Owner, s: DB):
+        rec = get_rec(s, rec_id, owner_id)
+        fields = body.model_fields_set
+        if "recorded_at" in fields and body.recorded_at:
+            rec.recorded_at = as_utc(body.recorded_at)
+            if "term" not in fields:
+                rec.term = term_for(local(rec.recorded_at))
+            if rec.match_source != "manual" and "course_name" not in fields:
+                apply_match(s, rec)
+        if "course_name" in fields:
+            name = (body.course_name or "").strip()
+            rec.course_name = name
+            rec.course_confirmed = bool(name) if body.course_confirmed is None else (body.course_confirmed and bool(name))
+            rec.match_source = "manual" if name else "none"
+        elif body.course_confirmed is not None:
+            rec.course_confirmed = body.course_confirmed and bool(rec.course_name)
+        if "week" in fields:
+            rec.week = body.week
+        if "term" in fields and body.term:
+            rec.term = body.term.strip()
+        if "topic" in fields:
+            rec.topic = (body.topic or "").strip()
+        if body.send_to_distill is not None:
+            rec.send_to_distill = body.send_to_distill
+        review_status(rec)
+        sync_handoff(s, rec)
+        s.commit()
+        return out(rec)
+
+    @app.delete("/api/v1/recordings/{rec_id}", status_code=204)
+    def delete_recording(rec_id: int, owner_id: Owner, s: DB):
+        rec = get_rec(s, rec_id, owner_id)
+        if rec.audio_path:
+            (cfg.audio_dir / rec.audio_path).unlink(missing_ok=True)
+        for tv in s.scalars(select(TranscriptVersion).where(TranscriptVersion.recording_id == rec.id)):
+            s.delete(tv)
+        rec.deleted_at, rec.audio_path = utcnow(), ""
+        sync_handoff(s, rec)
+        s.commit()
+        return Response(status_code=204)
+
+    @app.post("/api/v1/recordings/{rec_id}/retry")
+    def retry(rec_id: int, owner_id: Owner, s: DB):
+        rec = get_rec(s, rec_id, owner_id)
+        if rec.status == "transcribing":
+            raise HTTPException(409, "轉錄中")
+        rec.status, rec.error, rec.attempts, rec.worker_id, rec.claimed_at = "queued", "", 0, "", None
+        sync_handoff(s, rec)
+        s.commit()
+        return out(rec)
+
+    @app.get("/api/v1/recordings/{rec_id}/audio")
+    def download_audio(rec_id: int, owner_id: Owner, s: DB):
+        rec = get_rec(s, rec_id, owner_id)
+        return FileResponse(cfg.audio_dir / rec.audio_path, filename=display_name(rec))
+
+    @app.get("/api/v1/recordings/{rec_id}/transcript")
+    def transcript(rec_id: int, owner_id: Owner, s: DB, format: str = "md", version: int | None = None):
+        rec = get_rec(s, rec_id, owner_id)
+        tv = latest_transcript(s, rec, version)
+        if not tv:
+            raise HTTPException(404, "還沒有逐字稿")
+        if format == "json":
+            return {"version": tv.version, "source": tv.source, "segments": tv.segments}
+        renderers = {"md": lambda seg: render.to_markdown(seg, meta(rec)), "txt": render.to_txt,
+                     "srt": render.to_srt, "vtt": render.to_vtt}
+        if format not in renderers:
+            raise HTTPException(422, "format 只能是 md、txt、srt、vtt、json")
+        stem = display_name(rec).rsplit(".", 1)[0]
+        media = "text/vtt" if format == "vtt" else "text/plain"
+        return PlainTextResponse(renderers[format](tv.segments), media_type=f"{media}; charset=utf-8",
+                                 headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_quote(stem)}.{format}"})
+
+    @app.put("/api/v1/recordings/{rec_id}/transcript")
+    def edit_transcript(rec_id: int, body: TranscriptIn, owner_id: Owner, s: DB):
+        rec = get_rec(s, rec_id, owner_id)
+        if not rec.transcript_version:
+            raise HTTPException(409, "還沒有逐字稿可修訂")
+        rec.transcript_version += 1
+        s.add(TranscriptVersion(recording_id=rec.id, version=rec.transcript_version, source="edit",
+                                segments=[seg.model_dump() for seg in body.segments]))
+        sync_handoff(s, rec)
+        s.commit()
+        return out(rec)
+
+    # ── Worker（GPU 主機）────────────────────────────────────────────
+    @app.post("/api/v1/worker/claim", dependencies=[Depends(worker)])
+    def claim(body: ClaimIn, s: DB):
+        now = utcnow()
+        hb = s.get(WorkerHeartbeat, body.worker_id) or WorkerHeartbeat(worker_id=body.worker_id)
+        hb.seen_at, hb.info = now, body.info
+        s.add(hb)
+        stale = now - timedelta(minutes=cfg.lease_min)
+        q = (select(Recording).where(Recording.deleted_at.is_(None),
+                                     or_(Recording.status == "queued",
+                                         (Recording.status == "transcribing") & (Recording.claimed_at < stale)))
+             .order_by(Recording.created_at).with_for_update(skip_locked=True))
+        for rec in s.scalars(q):
+            if rec.attempts >= cfg.max_attempts:
+                rec.status, rec.error = "failed", rec.error or "超過重試次數"
+                continue
+            rec.status, rec.worker_id, rec.claimed_at = "transcribing", body.worker_id, now
+            rec.attempts += 1
+            s.commit()
+            return {"job": {"id": rec.id, "language": rec.language, "audio_ext": extension_of(rec.audio_path),
+                            "size_bytes": rec.size_bytes, "audio_sha256": rec.audio_sha256}}
+        s.commit()
+        return {"job": None}
+
+    def worker_job(s: Session, rec_id: int, worker_id: str) -> Recording:
+        rec = s.get(Recording, rec_id)
+        if not rec or rec.deleted_at or rec.status != "transcribing" or rec.worker_id != worker_id:
+            raise HTTPException(409, "這個工作已不屬於此 worker")
+        return rec
+
+    @app.get("/api/v1/worker/jobs/{rec_id}/audio", dependencies=[Depends(worker)])
+    def worker_audio(rec_id: int, worker_id: str, s: DB):
+        rec = worker_job(s, rec_id, worker_id)
+        return FileResponse(cfg.audio_dir / rec.audio_path, media_type="application/octet-stream")
+
+    @app.post("/api/v1/worker/jobs/{rec_id}/result", dependencies=[Depends(worker)])
+    def worker_result(rec_id: int, body: ResultIn, s: DB):
+        rec = worker_job(s, rec_id, body.worker_id)
+        rec.transcript_version += 1
+        s.add(TranscriptVersion(recording_id=rec.id, version=rec.transcript_version, source="asr",
+                                segments=[seg.model_dump() for seg in body.segments]))
+        rec.language, rec.asr_model, rec.asr_device = body.language, body.model, body.device
+        rec.duration_s, rec.error, rec.claimed_at = body.duration_s, "", None
+        rec.status = "completed"
+        review_status(rec)
+        sync_handoff(s, rec)
+        s.commit()
+        return {"ok": True, "status": rec.status}
+
+    @app.post("/api/v1/worker/jobs/{rec_id}/fail", dependencies=[Depends(worker)])
+    def worker_fail(rec_id: int, body: FailIn, s: DB):
+        rec = worker_job(s, rec_id, body.worker_id)
+        rec.error, rec.claimed_at, rec.worker_id = body.error, None, ""
+        rec.status = "queued" if body.retryable and rec.attempts < cfg.max_attempts else "failed"
+        s.commit()
+        return {"ok": True, "status": rec.status}
+
+    # ── NoteDistill handoff（只讀）────────────────────────────────────
+    @app.get("/api/v1/handoff/notedistill", dependencies=[Depends(notedistill)])
+    def handoff_list(s: DB, since: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500)):
+        events = list(s.scalars(select(HandoffEvent).where(HandoffEvent.id > since)
+                                .order_by(HandoffEvent.id).limit(limit)))
+        return {"events": [{"cursor": e.id, "kind": e.kind, "recording_id": e.recording_id, "version": e.version,
+                            "owner_id": e.owner_id, "path": e.path, "created_at": iso_local(e.created_at)}
+                           for e in events],
+                "next_cursor": events[-1].id if events else since}
+
+    @app.get("/api/v1/handoff/notedistill/{rec_id}", dependencies=[Depends(notedistill)])
+    def handoff_get(rec_id: int, s: DB, version: int | None = None):
+        rec = s.get(Recording, rec_id)
+        if not rec or not rec.handoff_published:
+            raise HTTPException(410, "已撤回或未交付")
+        if version is not None and version != rec.handoff_version:
+            raise HTTPException(409, f"目前交付的是第 {rec.handoff_version} 版")
+        tv = latest_transcript(s, rec, rec.handoff_version)
+        return {"source_type": "voxlink", "source_id": rec.id, "version": rec.handoff_version,
+                "owner_id": rec.owner_id, "path": rec.handoff_path, "term": rec.term,
+                "course_name": rec.course_name, "week": rec.week, "topic": rec.topic,
+                "recorded_at": iso_local(rec.recorded_at), "asr_model": rec.asr_model,
+                "markdown": render.to_markdown(tv.segments, meta(rec)),
+                "segments": [{"start": p["start"], "end": p["end"], "text": p["text"]}
+                             for p in render.paragraphs(tv.segments)]}
+
+    return app
+
+
+def _quote(name: str) -> str:
+    from urllib.parse import quote
+    return quote(name)

@@ -1,0 +1,6 @@
+# VoxLink API（VM 上的容器）
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+SQLAlchemy==2.1.10
+python-multipart==0.0.34
+tzdata==2026.6

@@ -1,0 +1,127 @@
+"""資料表。時間一律存 UTC（naive datetime），顯示與命名時才換成課表時區。"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from sqlalchemy import (JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text,
+                        UniqueConstraint, create_engine)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class CourseSnapshot(Base):
+    """一次課表匯入（每學期一次，需要時手動重新匯入）。查詢只看每人最新一份。"""
+    __tablename__ = "course_snapshots"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    source: Mapped[str] = mapped_column(String(20))          # ics / eeclass
+    source_name: Mapped[str] = mapped_column(String(200), default="")
+    imported_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    event_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class CourseEvent(Base):
+    __tablename__ = "course_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("course_snapshots.id"), index=True)
+    course_name: Mapped[str] = mapped_column(String(200))
+    start: Mapped[datetime] = mapped_column(DateTime, index=True)
+    end: Mapped[datetime] = mapped_column(DateTime)
+    week: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    topic: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Recording(Base):
+    __tablename__ = "recordings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # 二選一：登入帳號 owner_id，或訪客 guest_session_id（訪客模式尚未開放）
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True, nullable=True)
+    guest_session_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    original_filename: Mapped[str] = mapped_column(String(255))
+    audio_path: Mapped[str] = mapped_column(String(500), default="")
+    audio_sha256: Mapped[str] = mapped_column(String(64), default="")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime)
+    duration_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    # created → queued → transcribing → needs_review / completed；失敗為 failed
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    error: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    worker_id: Mapped[str] = mapped_column(String(80), default="")
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    asr_model: Mapped[str] = mapped_column(String(120), default="")
+    asr_device: Mapped[str] = mapped_column(String(20), default="")
+    language: Mapped[str] = mapped_column(String(10), default="zh")
+
+    term: Mapped[str] = mapped_column(String(10), default="")          # 例：115-1
+    course_name: Mapped[str] = mapped_column(String(200), default="")
+    week: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    topic: Mapped[str] = mapped_column(String(200), default="")
+    course_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    match_source: Mapped[str] = mapped_column(String(20), default="none")  # schedule / manual / none
+    match_candidates: Mapped[list] = mapped_column(JSON, default=list)
+
+    send_to_distill: Mapped[bool] = mapped_column(Boolean, default=True)
+    transcript_version: Mapped[int] = mapped_column(Integer, default=0)
+
+    # 上一次交給 NoteDistill 的狀態，用來決定要送 upsert 還是 retract
+    handoff_published: Mapped[bool] = mapped_column(Boolean, default=False)
+    handoff_version: Mapped[int] = mapped_column(Integer, default=0)
+    handoff_path: Mapped[list] = mapped_column(JSON, default=list)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class TranscriptVersion(Base):
+    __tablename__ = "transcript_versions"
+    __table_args__ = (UniqueConstraint("recording_id", "version"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(10))        # asr / edit
+    segments: Mapped[list] = mapped_column(JSON)            # [{start, end, text}]
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class HandoffEvent(Base):
+    """交給 NoteDistill 的事件紀錄。id 就是拉取游標，只增不改。"""
+    __tablename__ = "handoff_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recording_id: Mapped[int] = mapped_column(ForeignKey("recordings.id"), index=True)
+    owner_id: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(10))           # upsert / retract
+    version: Mapped[int] = mapped_column(Integer)
+    path: Mapped[list] = mapped_column(JSON)                # [學期, 課程, 第 N 週]
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class WorkerHeartbeat(Base):
+    __tablename__ = "worker_heartbeats"
+    worker_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    info: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+def make_sessionmaker(db_url: str):
+    kwargs = {"connect_args": {"check_same_thread": False}} if db_url.startswith("sqlite") else {}
+    engine = create_engine(db_url, **kwargs)
+    Base.metadata.create_all(engine)
+    return sessionmaker(engine, expire_on_commit=False)
