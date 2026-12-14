@@ -1,5 +1,6 @@
 /* =====================================================================
    LabPortal OMNIS ── 應用對帳表（唯一正本）
+   © 2026 Ming-An Chen. All rights reserved.
    ---------------------------------------------------------------------
    這是整個 Portal 的資料來源。要新增、修改、下架應用，只改這個檔案，
    index.html 開啟時會自動重算分類比例、計數、缺漏欄位與關聯。
@@ -21,7 +22,8 @@
      deps       依賴的其他應用 id 陣列（會在明細抽屜顯示並可點擊）
      confidential  true 代表機密／地端限定，卡片會多一個紅色標記
      updated    這一列最後修改日 YYYY-MM-DD
-     note       備註（只在明細抽屜顯示）
+     note       備註（只在應用頁顯示）
+     content    應用內容檔路徑，例如 "content/TOOL-02.js"；放下載、後台、紀錄（結構見 docs/應用內容規劃.md）
    ===================================================================== */
 
 window.OMNIS_META = {
@@ -46,18 +48,24 @@ window.OMNIS_APPS = [
     brief: "自架大型語言模型，帶 API 與 Agent 功能（LangChain），介面用 OpenCode",
     status: "規劃中", owner: "", url: "",
     tags: ["LLM", "LangChain", "OpenCode", "API", "Agent"], deps: [],
-    confidential: false, updated: "2026-12-14", note: "" },
+    confidential: false, updated: "2026-12-14", note: "", content: "content/TOOL-01.js" },
 
   { id: "TOOL-02", cat: "TOOL", name: "VoxLink（聲鏈）",
     brief: "Voice eXtraction & Linkage：錄音轉成逐字稿",
     status: "規劃中", owner: "", url: "",
     tags: ["語音", "逐字稿", "ASR"], deps: ["TOOL-01"],
+    confidential: false, updated: "2026-12-14", note: "", content: "content/TOOL-02.js" },
+
+  { id: "TOOL-04", cat: "TOOL", name: "地端 OCR 與掃描件結構化提取器",
+    brief: "掃描件、照片先 OCR，再抽成結構化欄位（表格、表單、發票），全程地端",
+    status: "規劃中", owner: "", url: "",
+    tags: ["OCR", "掃描", "結構化", "表單"], deps: ["TOOL-01"],
     confidential: false, updated: "2026-12-14", note: "" },
 
   { id: "TOOL-03", cat: "TOOL", name: "課程知識鏈轉 SKILLS",
     brief: "把一門課的逐字稿與講義，轉成 AI 可以直接掛載的 SKILL 包",
     status: "規劃中", owner: "", url: "",
-    tags: ["SKILL", "課程", "知識鏈"], deps: ["TOOL-02", "LEARNING-01"],
+    tags: ["SKILL", "課程", "知識鏈"], deps: ["TOOL-02", "TOOL-04", "LEARNING-01"],
     confidential: false, updated: "2026-12-14", note: "" },
 
   /* ── LEARNING ──────────────────────────────────────────────────── */
@@ -65,7 +73,7 @@ window.OMNIS_APPS = [
     brief: "把兩小時密密麻麻的逐字稿，提煉成高純度的核心知識",
     status: "規劃中", owner: "", url: "",
     tags: ["筆記", "摘要", "蒸餾", "逐字稿"], deps: ["TOOL-01", "TOOL-02"],
-    confidential: false, updated: "2026-12-14", note: "" },
+    confidential: false, updated: "2026-12-14", note: "", content: "content/LEARNING-01.js" },
 
   { id: "LEARNING-02", cat: "LEARNING", name: "SKILLS / PLUGIN 包",
     brief: "實驗室自製的 Skill 與 Plugin 套件庫",
@@ -80,9 +88,9 @@ window.OMNIS_APPS = [
     confidential: false, updated: "2026-12-14", note: "" },
 
   { id: "LEARNING-04", cat: "LEARNING", name: "EEClass 課程包與行事曆",
-    brief: "同步 EEClass 的課程資料與行事曆",
+    brief: "自動同步 EEClass 的課程公告、作業、教材與行事曆，不用手動匯入",
     status: "規劃中", owner: "", url: "",
-    tags: ["EEClass", "行事曆", "課程"], deps: [],
+    tags: ["EEClass", "行事曆", "課程", "自動同步"], deps: ["SYSTEM-05"],
     confidential: false, updated: "2026-12-14", note: "" },
 
   { id: "LEARNING-05", cat: "LEARNING", name: "計劃案",
@@ -114,6 +122,12 @@ window.OMNIS_APPS = [
     brief: "3D 互動旅遊手冊：行程、路線規劃與景點地圖（第一版：小琉球）",
     status: "開發中", owner: "", url: "",
     tags: ["旅遊", "3D", "Three.js", "地圖", "行程"], deps: [],
+    confidential: false, updated: "2026-12-14", note: "", content: "content/WEBAPP-04.js" },
+
+  { id: "WEBAPP-05", cat: "WEBAPP", name: "試衣間",
+    brief: "線上試衣間",
+    status: "開發中", owner: "", url: "",
+    tags: ["試衣", "影像"], deps: [],
     confidential: false, updated: "2026-12-14", note: "" },
 
   /* ── INDUSTRY ──────────────────────────────────────────────────── */
@@ -169,6 +183,6 @@ window.OMNIS_APPS = [
   { id: "SYSTEM-07", cat: "SYSTEM", name: "微服務狀態與容器控制台",
     brief: "監控 SDGS、STATAI 等 WebApp 的運行健康度、錯誤日誌與重啟管理",
     status: "規劃中", owner: "", url: "",
-    tags: ["容器", "健康度", "日誌", "重啟"], deps: ["WEBAPP-01", "WEBAPP-02", "WEBAPP-03", "WEBAPP-04"],
+    tags: ["容器", "健康度", "日誌", "重啟"], deps: ["WEBAPP-01", "WEBAPP-02", "WEBAPP-03", "WEBAPP-04", "WEBAPP-05"],
     confidential: false, updated: "2026-12-14", note: "" },
 ];

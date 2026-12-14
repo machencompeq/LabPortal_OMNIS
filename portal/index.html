@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- LabPortal OMNIS — © 2026 Ming-An Chen. All rights reserved. -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -27,17 +28,20 @@
   --t:180ms;
   --topbar:60px;
   --nav-w:272px;
+  --ctl:34px;          /* 控制元件高度；觸控裝置會加高 */
 }
 @media (prefers-reduced-motion:reduce){ :root{ --t:0ms; } }
+@media (pointer:coarse){ :root{ --ctl:42px; } }
 
 *{box-sizing:border-box}
-html{font-size:16px}
+html{font-size:16px; -webkit-text-size-adjust:100%}
 body{margin:0; background:var(--bg); color:var(--ink); font-family:var(--font); font-feature-settings:"tnum" 1; line-height:1.55}
 a{color:var(--accent)}
 button{font:inherit; color:inherit; cursor:pointer; background:none; border:0; padding:0}
 :focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 svg{display:block}
+img{max-width:100%}
 
 /* ───────── 頂欄 ───────── */
 .topbar{
@@ -45,19 +49,19 @@ svg{display:block}
   display:flex; align-items:center; gap:16px; padding:0 20px;
   background:var(--surface); border-bottom:1px solid var(--line);
 }
-.icon-btn{width:40px; height:40px; border-radius:var(--r-s); display:grid; place-items:center; color:var(--ink-2); transition:background var(--t), color var(--t)}
+.icon-btn{width:40px; height:40px; border-radius:var(--r-s); display:grid; place-items:center; color:var(--ink-2); transition:background var(--t), color var(--t); flex:none}
 .icon-btn:hover{background:var(--bg); color:var(--ink)}
-.logo{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink)}
-.logo .mark{width:30px; height:30px}
+.logo{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink); min-width:0}
+.logo .mark{width:30px; height:30px; flex:none}
 .logo .word{font-weight:600; font-size:17px; letter-spacing:.18em; line-height:1}
-.logo .sub{display:none; color:var(--ink-3); font-size:12px; letter-spacing:0; margin-left:12px; font-weight:400}
+.logo .sub{display:none; color:var(--ink-3); font-size:12px; letter-spacing:0; margin-left:12px; font-weight:400; white-space:nowrap}
 @media (min-width:1100px){ .logo .sub{display:inline} }
 .search{
   margin-left:auto; width:min(380px,100%); height:40px; display:flex; align-items:center; gap:8px;
   background:var(--bg); border:1px solid transparent; border-radius:var(--r-s); padding:0 12px; transition:border-color var(--t), background var(--t);
 }
 .search:focus-within{background:var(--surface); border-color:var(--accent)}
-.search svg{color:var(--ink-3); flex:none}
+.search svg{color:var(--ink-3); flex:none; width:16px; height:16px}
 .search input{flex:1; min-width:0; border:0; background:transparent; font:inherit; color:var(--ink); height:100%}
 .search input:focus{outline:0}
 .search kbd{font:inherit; font-size:11px; color:var(--ink-3); border:1px solid var(--line); border-radius:4px; padding:0 5px; background:var(--surface)}
@@ -65,7 +69,7 @@ svg{display:block}
 /* ───────── 側欄（預設收合，抽屜式） ───────── */
 .scrim{position:fixed; inset:0; z-index:30; background:rgba(26,34,44,.32); opacity:0; pointer-events:none; transition:opacity var(--t)}
 .nav{
-  position:fixed; top:0; left:0; bottom:0; z-index:31; width:var(--nav-w); background:var(--surface);
+  position:fixed; top:0; left:0; bottom:0; z-index:31; width:min(var(--nav-w),88vw); background:var(--surface);
   border-right:1px solid var(--line); transform:translateX(-100%); transition:transform var(--t) ease;
   display:flex; flex-direction:column; overflow:auto;
 }
@@ -78,7 +82,7 @@ body.nav-open .nav{transform:none; box-shadow:12px 0 40px -24px rgba(26,34,44,.3
 .nav h3{margin:16px 10px 6px; font-size:12px; font-weight:500; color:var(--ink-3)}
 .nav h3:first-child{margin-top:4px}
 .nav-item{
-  width:100%; display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:var(--r-s);
+  width:100%; display:flex; align-items:center; gap:10px; padding:10px 10px; border-radius:var(--r-s);
   color:var(--ink-2); font-size:14px; text-align:left; transition:background var(--t), color var(--t); text-decoration:none;
 }
 .nav-item:hover{background:var(--bg); color:var(--ink)}
@@ -96,21 +100,23 @@ body.nav-open .nav{transform:none; box-shadow:12px 0 40px -24px rgba(26,34,44,.3
 .crumbs svg{width:14px; height:14px}
 .crumbs .here{color:var(--ink)}
 
-.hero{display:flex; align-items:flex-start; gap:18px; margin-bottom:28px}
+.hero{display:flex; align-items:flex-start; gap:18px; margin-bottom:28px; min-width:0}
+.hero > div:last-child{min-width:0}
 .hero .ico{width:52px; height:52px; border-radius:14px; display:grid; place-items:center; background:var(--c-soft); color:var(--c); flex:none}
 .hero .ico svg{width:26px; height:26px}
-.hero h1{margin:0; font-size:24px; font-weight:600; line-height:1.25}
+.hero h1{margin:0; font-size:24px; font-weight:600; line-height:1.25; overflow-wrap:anywhere}
 .hero h1 span{color:var(--ink-3); font-weight:400; margin-left:10px; font-size:16px}
 .hero p{margin:4px 0 0; color:var(--ink-2); font-size:14.5px; max-width:60ch}
-.hero .meta{margin-top:8px; display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--ink-3)}
+.hero .meta{margin-top:8px; display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--ink-3); align-items:center}
 .hero .meta button{color:var(--warn); text-decoration:underline; text-underline-offset:3px}
+.hero .actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px}
 
 /* 第一層：分類磚 */
 .tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px}
 .tile{
   display:flex; flex-direction:column; gap:14px; padding:22px 22px 18px; min-height:168px;
   background:var(--surface); border:1px solid var(--line); border-radius:var(--r); text-align:left; text-decoration:none; color:inherit;
-  transition:border-color var(--t), transform var(--t), box-shadow var(--t);
+  transition:border-color var(--t), box-shadow var(--t);
 }
 .tile:hover{border-color:var(--c); box-shadow:0 10px 30px -22px rgba(26,34,44,.45)}
 .tile .ico{width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--c-soft); color:var(--c)}
@@ -128,27 +134,32 @@ body.nav-open .nav{transform:none; box-shadow:12px 0 40px -24px rgba(26,34,44,.3
 .tile.sub h2{font-size:15px}
 .tile.sub .foot{margin:0 0 0 auto}
 
-/* 區塊標題列（第二層） */
+/* 區塊 */
 .section{margin-top:34px}
-.section-head{display:flex; align-items:center; gap:12px; margin-bottom:14px}
+.section-head{display:flex; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap}
 .section-head h2{margin:0; font-size:15px; font-weight:600}
 .section-head .n{color:var(--ink-3); font-size:13px}
-.section-head .tools{margin-left:auto; display:flex; gap:8px; align-items:center}
-.seg{display:inline-flex; border:1px solid var(--line); border-radius:var(--r-s); overflow:hidden; height:34px; background:var(--surface)}
+.section-head .hint{color:var(--ink-3); font-size:13px}
+.section-head .tools{margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:var(--r-s); overflow:hidden; height:var(--ctl); background:var(--surface)}
 .seg button{padding:0 12px; color:var(--ink-2); display:flex; align-items:center; gap:6px; font-size:13.5px}
 .seg button svg{width:15px; height:15px}
 .seg button + button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--ink); color:#fff}
-.btn{height:34px; padding:0 12px; border:1px solid var(--line); background:var(--surface); border-radius:var(--r-s); display:inline-flex; align-items:center; gap:7px; font-size:13.5px; color:var(--ink-2); transition:background var(--t), color var(--t)}
+.btn{height:var(--ctl); padding:0 12px; border:1px solid var(--line); background:var(--surface); border-radius:var(--r-s); display:inline-flex; align-items:center; gap:7px; font-size:13.5px; color:var(--ink-2); transition:background var(--t), color var(--t); text-decoration:none; white-space:nowrap; max-width:100%}
 .btn:hover{background:var(--bg); color:var(--ink)}
-.btn svg{width:15px; height:15px}
+.btn svg{width:15px; height:15px; flex:none}
+.btn span{overflow:hidden; text-overflow:ellipsis}
 .btn[aria-pressed="true"]{background:var(--warn-soft); border-color:var(--warn); color:var(--warn)}
+.btn.primary{background:var(--ink); border-color:var(--ink); color:#fff}
+.btn.primary:hover{background:#2A3542}
+.btn[aria-disabled="true"]{opacity:.45; pointer-events:none}
 
 /* 應用卡 */
 .cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px}
 .card{
   position:relative; display:flex; flex-direction:column; gap:6px; padding:18px 18px 14px; min-height:136px;
-  background:var(--surface); border:1px solid var(--line); border-radius:var(--r); text-align:left;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r); text-align:left; text-decoration:none; color:inherit;
   transition:border-color var(--t), box-shadow var(--t);
 }
 .card::before{content:""; position:absolute; left:18px; top:0; width:28px; height:3px; border-radius:0 0 3px 3px; background:var(--c)}
@@ -164,12 +175,13 @@ body.nav-open .nav{transform:none; box-shadow:12px 0 40px -24px rgba(26,34,44,.3
 .status.開發中::before{background:var(--warn); border-color:var(--warn)}
 .status.停用::before{background:var(--line); border-color:var(--line)}
 .status.停用{color:var(--ink-3); text-decoration:line-through}
-.pill{font-size:11.5px; padding:1px 8px; border-radius:999px}
+.pill{font-size:11.5px; padding:1px 8px; border-radius:999px; white-space:nowrap}
 .pill.gap{color:var(--warn); background:var(--warn-soft); margin-left:auto}
 .pill.conf{color:var(--danger); background:var(--danger-soft)}
+.pill.new{color:var(--ok); background:var(--ok-soft)}
 
 /* 對帳表 */
-.table-wrap{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:auto}
+.table-wrap{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:auto; -webkit-overflow-scrolling:touch}
 table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:900px}
 thead th{position:sticky; top:0; background:var(--surface); text-align:left; font-weight:500; color:var(--ink-3); padding:11px 14px; border-bottom:1px solid var(--line); white-space:nowrap; font-size:12.5px}
 tbody td{padding:11px 14px; border-bottom:1px solid var(--line-2); vertical-align:top}
@@ -185,69 +197,188 @@ td .miss{color:var(--warn); font-size:12.5px}
 td.deps span{display:inline-block; background:var(--bg); border-radius:4px; padding:0 6px; margin:0 4px 4px 0; font-size:12px; color:var(--ink-2)}
 td.st{white-space:nowrap}
 td.num{text-align:right; color:var(--ink-3); white-space:nowrap}
-.filters{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px}
-.chip{white-space:nowrap; height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:var(--surface); font-size:13px; color:var(--ink-2); display:inline-flex; align-items:center; gap:6px}
+.table-hint{display:none; font-size:12.5px; color:var(--ink-3); margin:8px 0 0}
+.filters{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center}
+.chip{white-space:nowrap; height:var(--ctl); padding:0 12px; border-radius:999px; border:1px solid var(--line); background:var(--surface); font-size:13px; color:var(--ink-2); display:inline-flex; align-items:center; gap:6px}
 .chip[aria-pressed="true"]{background:var(--ink); color:#fff; border-color:var(--ink)}
 .chip .n{opacity:.7}
 .chip svg{width:14px; height:14px}
 
 /* 搜尋結果 */
 .results{display:flex; flex-direction:column; gap:8px}
-.result{display:flex; align-items:center; gap:14px; padding:12px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); text-align:left; transition:border-color var(--t)}
+.result{display:flex; align-items:center; gap:14px; padding:12px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); text-align:left; text-decoration:none; color:inherit; transition:border-color var(--t); min-width:0}
 .result:hover{border-color:var(--ink-3)}
 .result i{width:8px; height:8px; border-radius:50%; background:var(--c); flex:none}
+.result > div{min-width:0}
 .result .t{font-weight:500}
 .result .b{color:var(--ink-2); font-size:13px}
 .result .path{margin-left:auto; color:var(--ink-3); font-size:12.5px; white-space:nowrap}
 
-.empty{padding:64px 20px; text-align:center; color:var(--ink-2)}
-.empty b{display:block; color:var(--ink); font-size:16px; margin-bottom:6px}
+.empty{padding:48px 20px; text-align:center; color:var(--ink-2); background:var(--surface); border:1px dashed var(--line); border-radius:var(--r)}
+.empty b{display:block; color:var(--ink); font-size:15px; margin-bottom:6px}
 .empty button{color:var(--accent); text-decoration:underline}
 
-/* ───────── 明細抽屜（右側） ───────── */
-.drawer{
-  position:fixed; top:0; right:0; height:100%; width:min(440px,100%); z-index:41; background:var(--surface);
-  border-left:1px solid var(--line); transform:translateX(100%); transition:transform var(--t) ease; overflow:auto; padding:22px 26px 40px;
-}
-.dscrim{position:fixed; inset:0; z-index:40; background:rgba(26,34,44,.32); opacity:0; pointer-events:none; transition:opacity var(--t)}
-body.drawer-open .dscrim{opacity:1; pointer-events:auto}
-body.drawer-open .drawer{transform:none}
-.drawer header{display:flex; align-items:flex-start; gap:12px; padding-bottom:16px; margin-bottom:18px; border-bottom:1px solid var(--line)}
-.drawer .ico{width:40px; height:40px; border-radius:11px; display:grid; place-items:center; background:var(--c-soft); color:var(--c); flex:none}
-.drawer .ico svg{width:20px; height:20px}
-.drawer .path{font-size:12.5px; color:var(--ink-3)}
-.drawer h2{margin:2px 0 4px; font-size:19px; font-weight:600; line-height:1.3}
-.drawer .close{margin-left:auto; flex:none}
-.drawer .close svg{width:18px; height:18px}
-.drawer dl{display:grid; grid-template-columns:76px 1fr; gap:12px 14px; margin:0; font-size:14px}
-.drawer dt{color:var(--ink-3)}
-.drawer dd{margin:0; min-width:0}
-.drawer dd.miss{color:var(--warn)}
-.drawer .tags span, .drawer .deps button{display:inline-block; margin:0 6px 6px 0; font-size:13px; padding:3px 10px; border-radius:999px; background:var(--bg)}
-.drawer .deps button{color:var(--ink); transition:background var(--t)}
-.drawer .deps button:hover{background:var(--line)}
-.drawer .note{margin-top:20px; padding:12px 14px; border-radius:var(--r-s); font-size:13.5px}
-.drawer .note.gap{background:var(--warn-soft); color:var(--warn)}
-.drawer .note.ok{background:var(--ok-soft); color:var(--ok)}
-.drawer .note b{display:block; margin-bottom:2px}
-.drawer .note code{background:#fff; padding:0 5px; border-radius:3px}
-.drawer .actions{display:flex; gap:8px; margin-top:20px; flex-wrap:wrap}
-.drawer .hint{margin-top:12px; font-size:12.5px; color:var(--ink-3)}
-.drawer a.entry{word-break:break-all}
+/* ───────── 第三層：應用頁 ───────── */
+.facts{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:18px 22px; display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px 28px}
+.facts dl{display:grid; grid-template-columns:72px 1fr; gap:10px 12px; margin:0; font-size:14px}
+.facts dt{color:var(--ink-3)}
+.facts dd{margin:0; min-width:0; overflow-wrap:anywhere}
+.facts dd.miss{color:var(--warn)}
+.facts .tags span, .facts .deps a{display:inline-block; margin:0 6px 6px 0; font-size:13px; padding:2px 10px; border-radius:999px; background:var(--bg); color:var(--ink); text-decoration:none}
+.facts .deps a:hover{background:var(--line)}
+.note{margin-top:14px; padding:12px 14px; border-radius:var(--r-s); font-size:13.5px}
+.note.gap{background:var(--warn-soft); color:var(--warn)}
+.note.ok{background:var(--ok-soft); color:var(--ok)}
+.note.sample{background:var(--line-2); color:var(--ink-2)}
+.note b{display:block; margin-bottom:2px}
+.note code{background:#fff; padding:0 5px; border-radius:3px}
+.hint{font-size:12.5px; color:var(--ink-3); margin-top:12px; overflow-wrap:anywhere}
 
+.server{display:flex; align-items:center; gap:14px; padding:14px 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); margin-top:14px; font-size:14px; flex-wrap:wrap}
+.server .ico{width:36px; height:36px; border-radius:10px; display:grid; place-items:center; background:var(--bg); color:var(--ink-2); flex:none}
+.server .ico svg{width:18px; height:18px}
+.server > div{min-width:0}
+.server .k{color:var(--ink-3); font-size:12.5px; display:block}
+.server .btn{margin-left:auto}
+
+.linklist{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:10px}
+.linklist a{display:flex; align-items:center; gap:12px; padding:12px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); text-decoration:none; color:inherit; transition:border-color var(--t); min-width:0}
+.linklist a:hover{border-color:var(--ink-3)}
+.linklist a svg{width:16px; height:16px; color:var(--ink-3); flex:none}
+.linklist a > div{min-width:0}
+.linklist .t{font-weight:500; font-size:14px}
+.linklist .b{font-size:12.5px; color:var(--ink-2)}
+.linklist .u{margin-left:auto; font-size:12px; color:var(--ink-3); max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+.dl{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:hidden}
+.dl .row{display:flex; align-items:center; gap:14px; padding:12px 18px; border-bottom:1px solid var(--line-2); font-size:14px; flex-wrap:wrap}
+.dl .row:last-child{border-bottom:0}
+.dl .row .t{font-weight:500; min-width:180px}
+.dl .row .m{color:var(--ink-2); font-size:13px; display:flex; gap:12px; flex-wrap:wrap}
+.dl .row .m span{white-space:nowrap}
+.dl .row .notes{flex-basis:100%; color:var(--ink-3); font-size:12.5px; margin-top:-4px}
+.dl .row .btn{margin-left:auto}
+.dl details{border-top:1px solid var(--line-2)}
+.dl summary{padding:10px 18px; font-size:13px; color:var(--ink-2); cursor:pointer; list-style:none; display:flex; align-items:center; gap:6px; min-height:var(--ctl)}
+.dl summary::-webkit-details-marker{display:none}
+.dl summary svg{width:14px; height:14px; transition:transform var(--t)}
+.dl details[open] summary svg{transform:rotate(90deg)}
+
+.rec-tools{display:flex; gap:8px; align-items:center; margin-bottom:12px}
+.rec-tools .search{margin:0; width:min(320px,100%); height:var(--ctl); background:var(--surface); border-color:var(--line)}
+.grp{margin:0 0 8px}
+.grp > summary{display:flex; align-items:center; gap:8px; padding:10px 14px; min-height:var(--ctl); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); cursor:pointer; list-style:none; font-weight:500; font-size:14px}
+.grp > summary::-webkit-details-marker{display:none}
+.grp > summary svg{width:15px; height:15px; color:var(--ink-3); transition:transform var(--t)}
+.grp[open] > summary svg{transform:rotate(90deg)}
+.grp > summary .n{color:var(--ink-3); font-weight:400; font-size:13px}
+.grp > .body{padding:10px 0 4px 18px; border-left:1px solid var(--line); margin:4px 0 4px 16px}
+.recs{display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; margin-bottom:8px}
+.rec{display:flex; flex-direction:column; gap:6px; padding:14px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); text-decoration:none; color:inherit; transition:border-color var(--t); min-width:0}
+a.rec:hover{border-color:var(--ink-3)}
+.rec .t{font-weight:500; font-size:14.5px; line-height:1.35}
+.rec .d{font-size:12.5px; color:var(--ink-3)}
+.rec .s{font-size:13px; color:var(--ink-2)}
+.rec .m{display:flex; gap:6px; flex-wrap:wrap; margin-top:2px}
+.rec .m span{font-size:12px; padding:1px 8px; border-radius:999px; background:var(--bg); color:var(--ink-2)}
+.rec .m span.tag{background:var(--accent-soft); color:var(--accent)}
+.rec .m span.on{background:var(--ok-soft); color:var(--ok)}
+.rec .m span.off{background:var(--line-2); color:var(--ink-3)}
+.rec .cost{display:flex; gap:12px; flex-wrap:wrap; font-size:13px; padding:8px 10px; background:var(--bg); border-radius:var(--r-s); margin-top:2px}
+.rec .cost i{font-style:normal; color:var(--ink-3); margin-right:5px; font-size:12px}
+.rec .cost .todo{color:var(--ink-3)}
+.rec .cost .over{color:var(--warn); font-weight:500}
+.rec .cost .under{color:var(--ok); font-weight:500}
+.rec .imgs{display:flex; gap:6px; flex-wrap:wrap; margin-top:2px}
+.rec .imgs a{display:block; width:72px; height:54px; border-radius:4px; overflow:hidden; border:1px solid var(--line); background:var(--bg)}
+.rec .imgs img{width:100%; height:100%; object-fit:cover; display:block}
+.rec .open{align-self:flex-start; display:inline-flex; align-items:center; gap:5px; font-size:13px; color:var(--accent); text-decoration:none; margin-top:2px}
+.rec .open svg{width:14px; height:14px}
+/* 打包模式：卡片可勾選 */
+.rec{position:relative}
+.rec .pick{display:none; position:absolute; top:10px; right:10px; width:22px; height:22px; border-radius:50%; border:2px solid var(--line); background:var(--surface); color:#fff; place-items:center}
+.rec .pick svg{width:13px; height:13px}
+.tree.picking .rec{cursor:pointer; padding-right:40px}
+.tree.picking .rec .pick{display:grid}
+.tree.picking .rec.selected{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+.tree.picking .rec.selected .pick{background:var(--accent); border-color:var(--accent)}
+.tree.picking .rec .open, .tree.picking .rec .imgs a{pointer-events:none}
+.packbar{position:sticky; bottom:12px; z-index:5; margin-top:12px; display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; padding:10px 14px; background:var(--surface); border:1px solid var(--accent); border-radius:var(--r); box-shadow:0 12px 30px -16px rgba(26,34,44,.4); font-size:13.5px}
+.packbar[hidden]{display:none}
+.packbar label{display:inline-flex; align-items:center; gap:6px; color:var(--ink-2); min-height:var(--ctl)}
+.packbar input{width:16px; height:16px; accent-color:var(--accent)}
+.packbar .msg{color:var(--ink-3); font-size:12.5px; flex-basis:100%}
+.packbar .btn:disabled{opacity:.45; cursor:default}
+@media (max-width:720px){ .packbar .cnt{flex-basis:100%} .packbar .btn{flex:1 1 auto; justify-content:center} }
+
+/* 對話視窗 */
+.chat{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; display:flex; flex-direction:column}
+.chat-top{display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; font-size:13.5px}
+.chat-top label{display:flex; align-items:center; gap:8px; color:var(--ink-2)}
+.chat-top select{font:inherit; height:var(--ctl); border:1px solid var(--line); border-radius:var(--r-s); background:var(--bg); color:var(--ink); padding:0 8px; max-width:60vw}
+.chat-top .ep{color:var(--ink-3); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1}
+.chat-top .btn{margin-left:auto}
+.msgs{padding:16px; max-height:min(520px,60vh); min-height:200px; overflow:auto; display:flex; flex-direction:column; gap:10px; background:var(--bg)}
+.msg{max-width:min(78%,640px); padding:10px 14px; border-radius:14px; font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5}
+.msg.user{align-self:flex-end; background:var(--ink); color:#fff; border-bottom-right-radius:4px}
+.msg.assistant{align-self:flex-start; background:var(--surface); border:1px solid var(--line); border-bottom-left-radius:4px}
+.msg.err{align-self:flex-start; background:var(--danger-soft); color:var(--danger)}
+.msg.sys{align-self:center; color:var(--ink-3); font-size:13px; text-align:center; background:none; max-width:100%}
+.msg.wait{align-self:flex-start; color:var(--ink-3); background:none}
+.chat-form{display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:flex-end}
+.chat-form textarea{flex:1; min-width:0; font:inherit; font-size:14px; line-height:1.4; resize:none; border:1px solid var(--line); border-radius:var(--r-s); padding:9px 12px; min-height:var(--ctl); max-height:140px; background:var(--surface); color:var(--ink)}
+.chat-form textarea:focus{outline:2px solid var(--accent); outline-offset:0; border-color:transparent}
+
+.site-foot{max-width:1120px; margin:0 auto; padding:0 24px 28px; font-size:12px; color:var(--ink-3)}
+@media (max-width:720px){ .site-foot{padding:0 14px 24px} }
 .toast{position:fixed; left:50%; bottom:28px; z-index:50; transform:translate(-50%,16px); background:var(--ink); color:#fff; padding:10px 16px; border-radius:var(--r-s); font-size:14px; opacity:0; transition:all var(--t); pointer-events:none; max-width:90vw}
 .toast.show{opacity:1; transform:translate(-50%,0)}
 
+/* ───────── 響應式 ───────── */
+@media (max-width:1000px){
+  .page{padding:26px 20px 64px}
+}
 @media (max-width:720px){
-  .topbar{padding:0 12px; gap:8px}
+  .topbar{padding:0 10px; gap:6px}
   .topbar .logo .word{display:none}
-  .search{width:auto; flex:1}
-  .page{padding:22px 16px 60px}
-  .hero{gap:14px}
+  .search{width:auto; flex:1; margin-left:4px}
+  .search kbd{display:none}
+  .page{padding:20px 14px 56px}
+  .crumbs{margin-bottom:16px}
+  .hero{gap:12px; margin-bottom:20px}
+  .hero .ico{width:44px; height:44px; border-radius:12px}
+  .hero .ico svg{width:22px; height:22px}
   .hero h1{font-size:21px}
-  .hero h1 span{display:block; margin:2px 0 0; font-size:14px}
-  .section-head{flex-wrap:wrap}
+  .hero h1 span{display:block; margin:2px 0 0; font-size:13.5px}
+  .hero .actions .btn{flex:1 1 auto; justify-content:center}
+  .section{margin-top:26px}
   .section-head .tools{margin-left:0; flex-basis:100%}
+  .section-head .tools .seg{flex:1}
+  .section-head .tools .seg button{flex:1; justify-content:center}
+  .facts{padding:16px; gap:12px}
+  .facts dl{grid-template-columns:64px 1fr}
+  .server .btn{margin-left:0; flex-basis:100%; justify-content:flex-start}
+  .server .btn span{overflow:hidden; text-overflow:ellipsis}
+  .linklist .u{display:none}
+  .dl .row{padding:12px 14px; gap:8px 14px}
+  .dl .row .t{min-width:0; flex-basis:100%}
+  .dl .row .btn{margin-left:auto}
+  .grp > .body{padding-left:10px; margin-left:8px}
+  .recs{grid-template-columns:1fr}
+  .chat-top .ep{display:none}
+  .chat-top select{max-width:100%}
+  .msg{max-width:92%}
+  .table-hint{display:block}
+  .filters .chip{flex:1 1 auto; justify-content:center}
+  .filters #f-gap{margin-left:0 !important}
+  .filters .btn{flex-basis:100%; justify-content:center}
+}
+@media (max-width:420px){
+  .tiles{grid-template-columns:1fr}
+  .tile{min-height:0; padding:18px}
+  .cards{grid-template-columns:1fr}
+  .card{min-height:0}
+  .result .path{display:none}
 }
 </style>
 </head>
@@ -263,7 +394,7 @@ body.drawer-open .drawer{transform:none}
     <span class="sub" id="brand-full"></span>
   </a>
   <label class="search">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <span class="sr-only">搜尋應用</span>
     <input id="q" type="search" placeholder="搜尋應用、標籤或代號" autocomplete="off">
     <kbd>/</kbd>
@@ -281,12 +412,10 @@ body.drawer-open .drawer{transform:none}
 </nav>
 
 <main class="page" id="page"></main>
-
-<div class="dscrim" id="dscrim"></div>
-<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" hidden></aside>
+<footer class="site-foot">© 2026 Ming-An Chen. All rights reserved.　LabPortal OMNIS</footer>
 <div class="toast" id="toast" role="status"></div>
 
-<!-- 商標與圖示庫 -->
+<!-- 商標 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <g id="omnis-mark">
@@ -301,7 +430,7 @@ body.drawer-open .drawer{transform:none}
 <script src="apps.js"></script>
 <script>
 (function(){
-  /* ── 圖示庫（Lucide 風格線條圖示，stroke 2） ── */
+  /* ── 圖示庫（Lucide 風格線條圖示） ── */
   const ICONS = {
     wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
     book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
@@ -325,6 +454,14 @@ body.drawer-open .drawer{transform:none}
     alert: '<path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
     chevron: '<path d="m9 18 6-6-6-6"/>',
     arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>',
+    external: '<path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    package: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
   const icon = (name, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.folder}</svg>`;
@@ -335,46 +472,48 @@ body.drawer-open .drawer{transform:none}
   const byId = Object.fromEntries(APPS.map(a => [a.id, a]));
   const $ = (s, el = document) => el.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const soft = hex => hex + "1A"; /* 10% 透明度的分類底色 */
+  const soft = hex => hex + "1A";
   const catVars = key => `--c:${CATS[key].color};--c-soft:${soft(CATS[key].color)}`;
 
-  /* 分層：子分類、祖先鏈、遞迴計數 */
+  /* 分層 */
   const childrenOf = key => Object.keys(CATS).filter(k => (CATS[k].parent || null) === key);
   const chainOf = key => { const out = []; let k = key; while (k && CATS[k]) { out.unshift(k); k = CATS[k].parent || null; } return out; };
   const descendants = key => [key, ...childrenOf(key).flatMap(descendants)];
   const appsUnder = key => { const set = new Set(descendants(key)); return APPS.filter(a => set.has(a.cat)); };
   const rootOf = key => chainOf(key)[0];
+  const appHref = a => `#/${chainOf(a.cat).join("/")}/${a.id}`;
 
-  /* 對帳：一列缺了哪些欄位 */
+  /* 對帳 */
   const REQUIRED = [["brief", "說明"], ["owner", "負責人"], ["url", "入口"]];
   const gapsOf = a => REQUIRED.filter(([k]) => !String(a[k] || "").trim()).map(([, l]) => l);
 
   /* ── 狀態與路由 ── */
-  const state = { path: [], mode: "home", q: "", view: "cards", onlyGap: false, status: null };
+  const state = { path: [], mode: "home", app: null, q: "", view: "cards", onlyGap: false, status: null };
   try { if (localStorage.getItem("omnis.view") === "table") state.view = "table"; } catch {}
 
   function parseHash() {
-    const h = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+    const h = decodeURIComponent(location.hash.replace(/^#\/?/, "")).split("?")[0];
+    state.app = null;
     if (h === "table") { state.mode = "table"; state.path = []; return; }
     const parts = h.split("/").filter(Boolean);
+    if (parts.length && byId[parts[parts.length - 1]]) { const a = byId[parts[parts.length - 1]]; state.mode = "app"; state.app = a.id; state.path = chainOf(a.cat); return; }
     if (parts.length && parts.every(p => CATS[p])) { state.mode = "cat"; state.path = chainOf(parts[parts.length - 1]); return; }
     state.mode = "home"; state.path = [];
   }
   const go = h => { location.hash = h; };
 
-  /* ── 頂欄品牌 ── */
   $("#brand-full").textContent = META.fullName;
 
   /* ── 側欄 ── */
   function renderNav() {
     const body = $("#nav-body");
-    const cur = state.path[state.path.length - 1] || null;
+    const cur = state.mode === "cat" ? state.path[state.path.length - 1] : null;
     const item = (href, label, ico, n, current, extra = "") =>
       `<a class="nav-item ${extra}" href="${href}" ${current ? 'aria-current="page"' : ""} style="${ico.vars || ""}">${icon(ico.name)}<span>${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
     const tree = (key, depth) => {
       const c = CATS[key];
-      const self = item(`#/${chainOf(key).join("/")}`, `${key} ${c.label}`, { name: c.icon, vars: catVars(key) }, appsUnder(key).length, cur === key, depth ? "child" : "");
-      return self + childrenOf(key).map(k => tree(k, depth + 1)).join("");
+      return item(`#/${chainOf(key).join("/")}`, `${key} ${c.label}`, { name: c.icon, vars: catVars(key) }, appsUnder(key).length, cur === key, depth ? "child" : "")
+        + childrenOf(key).map(k => tree(k, depth + 1)).join("");
     };
     const gapRows = APPS.filter(a => gapsOf(a).length).length;
     body.innerHTML = `
@@ -385,9 +524,9 @@ body.drawer-open .drawer{transform:none}
       ${childrenOf(null).map(k => tree(k, 0)).join("")}
       <h3>對帳</h3>
       ${item("#/table?gap=1", "待補欄位的應用", { name: "alert" }, gapRows, false)}`;
-    body.querySelectorAll("a").forEach(a => a.addEventListener("click", () => { closeNav(); if (a.getAttribute("href") === "#/table?gap=1") { state.onlyGap = true; } }));
+    body.querySelectorAll("a").forEach(a => a.addEventListener("click", closeNav));
     const last = APPS.map(a => a.updated || "").sort().pop() || "—";
-    $("#nav-foot").textContent = `資料正本 portal/apps.js，${APPS.length} 項，最後更新 ${last}`;
+    $("#nav-foot").innerHTML = `資料正本 portal/apps.js，${APPS.length} 項，最後更新 ${esc(last)}<br>© 2026 Ming-An Chen`;
   }
   function openNav() { document.body.classList.add("nav-open"); $("#nav-toggle").setAttribute("aria-expanded", "true"); $("#nav-close").focus(); }
   function closeNav() { document.body.classList.remove("nav-open"); $("#nav-toggle").setAttribute("aria-expanded", "false"); }
@@ -399,6 +538,7 @@ body.drawer-open .drawer{transform:none}
     const page = $("#page");
     if (state.q.trim()) return renderSearch(page);
     if (state.mode === "table") return renderTablePage(page);
+    if (state.mode === "app") return renderApp(page);
     if (state.mode === "cat") return renderCat(page);
     renderHome(page);
   }
@@ -412,8 +552,7 @@ body.drawer-open .drawer{transform:none}
   }
 
   function tile(key, sub = false) {
-    const c = CATS[key], apps = appsUnder(key), gaps = apps.filter(a => gapsOf(a).length).length;
-    const kids = childrenOf(key).length;
+    const c = CATS[key], apps = appsUnder(key), gaps = apps.filter(a => gapsOf(a).length).length, kids = childrenOf(key).length;
     return `<a class="tile ${sub ? "sub" : ""}" href="#/${chainOf(key).join("/")}" style="${catVars(key)}">
       <div class="ico">${icon(c.icon)}</div>
       <div><div class="code">${esc(key)}</div><h2>${esc(c.label)}</h2>${sub ? "" : `<p>${esc(c.desc || "")}</p>`}</div>
@@ -422,16 +561,12 @@ body.drawer-open .drawer{transform:none}
   }
 
   function renderHome(page) {
-    const gapRows = APPS.filter(a => gapsOf(a).length).length;
-    const roots = childrenOf(null);
+    const gapRows = APPS.filter(a => gapsOf(a).length).length, roots = childrenOf(null);
     page.innerHTML = `
-      <div class="hero">
-        <div>
-          <h1>實驗室應用入口<span>${esc(META.tableName)}</span></h1>
-          <p>先選分類，再進到各個應用。所有內容都來自同一張對帳表。</p>
-          <div class="meta"><span>${APPS.length} 項應用</span><span>${roots.length} 個分類</span>${gapRows ? `<button id="go-gap">${gapRows} 項還有欄位待補</button>` : `<span>資料齊全</span>`}</div>
-        </div>
-      </div>
+      <div class="hero"><div>
+        <h1>實驗室應用入口</h1>
+        <div class="meta"><span>${APPS.length} 項應用</span><span>${roots.length} 個分類</span>${gapRows ? `<button id="go-gap">${gapRows} 項還有欄位待補</button>` : `<span>資料齊全</span>`}</div>
+      </div></div>
       <div class="tiles">${roots.map(k => tile(k)).join("")}</div>`;
     const g = $("#go-gap"); if (g) g.onclick = () => { state.onlyGap = true; go("#/table"); };
   }
@@ -475,18 +610,17 @@ body.drawer-open .drawer{transform:none}
     if (!rows.length) { el.innerHTML = `<div class="empty"><b>這一類還沒有應用</b>到 apps.js 新增一列，cat 填這個分類的 key。</div>`; return; }
     if (state.view === "table") { el.innerHTML = tableHtml(rows); bindRows(el); return; }
     el.innerHTML = `<div class="cards">${rows.map(card).join("")}</div>`;
-    el.querySelectorAll(".card").forEach(b => b.onclick = () => openDrawer(b.dataset.id));
   }
 
   function card(a) {
     const gaps = gapsOf(a);
-    return `<button class="card" data-id="${esc(a.id)}" style="${catVars(a.cat)}" aria-label="${esc(a.name)}，${esc(a.status)}，開啟明細">
+    return `<a class="card" href="${appHref(a)}" style="${catVars(a.cat)}">
       <span class="id">${esc(a.id)}</span>
       <h3>${esc(a.name)}</h3>
       <p>${a.brief ? esc(a.brief) : `<span style="color:var(--warn)">尚未填說明</span>`}</p>
       <div class="foot"><span class="status ${esc(a.status)}">${esc(a.status)}</span>${a.confidential ? `<span class="pill conf">機密</span>` : ""}${gaps.length ? `<span class="pill gap">待補 ${gaps.length}</span>` : ""}</div>
       ${a.confidential ? icon("lock", "lock") : ""}
-    </button>`;
+    </a>`;
   }
 
   function tableHtml(rows) {
@@ -502,12 +636,12 @@ body.drawer-open .drawer{transform:none}
         <td class="deps">${a.deps.map(d => `<span title="${esc(byId[d]?.name || "")}">${esc(d)}</span>`).join("") || `<span style="color:var(--ink-3)">—</span>`}</td>
         <td>${a.confidential ? `<span class="pill conf">機密</span>` : ""}</td>
         <td class="num">${esc(a.updated || "")}</td>
-      </tr>`).join("")}</tbody></table></div>`;
+      </tr>`).join("")}</tbody></table></div><p class="table-hint">表格可以左右滑動。</p>`;
   }
   function bindRows(el) {
     el.querySelectorAll("tbody tr").forEach(r => {
-      r.onclick = e => { if (e.target.closest("a")) return; openDrawer(r.dataset.id); };
-      r.onkeydown = e => { if (e.key === "Enter") openDrawer(r.dataset.id); };
+      r.onclick = e => { if (e.target.closest("a")) return; go(appHref(byId[r.dataset.id])); };
+      r.onkeydown = e => { if (e.key === "Enter") go(appHref(byId[r.dataset.id])); };
     });
   }
 
@@ -516,11 +650,8 @@ body.drawer-open .drawer{transform:none}
     const gapRows = APPS.filter(a => gapsOf(a).length).length;
     page.innerHTML = `
       ${crumbs([], "應用對帳表")}
-      <div class="hero"><div>
-        <h1>應用對帳表<span>${APPS.length} 項</span></h1>
-        <p>每一列對應 apps.js 的一筆。橘色標記的列還有欄位沒填。</p>
-      </div></div>
-      <div class="filters" id="filters">
+      <div class="hero"><div><h1>應用對帳表<span>${APPS.length} 項</span></h1></div></div>
+      <div class="filters">
         <button class="chip" data-s="" aria-pressed="${!state.status}">全部<span class="n">${APPS.length}</span></button>
         ${STATUSES.map(s => `<button class="chip" data-s="${s}" aria-pressed="${state.status === s}">${s}<span class="n">${APPS.filter(a => a.status === s).length}</span></button>`).join("")}
         <button class="chip" id="f-gap" aria-pressed="${state.onlyGap}" style="margin-left:auto">${icon("alert")}只看待補<span class="n">${gapRows}</span></button>
@@ -539,56 +670,302 @@ body.drawer-open .drawer{transform:none}
     const rows = APPS.filter(a => [a.id, a.name, a.brief, a.owner, a.note, CATS[a.cat]?.label, ...a.tags].join(" ").toLowerCase().includes(q));
     page.innerHTML = `
       <div class="hero"><div><h1>搜尋<span>「${esc(state.q.trim())}」</span></h1><p>${rows.length ? `找到 ${rows.length} 項` : "沒有符合的應用，換個關鍵字試試。"}</p></div></div>
-      <div class="results">${rows.map(a => `<button class="result" data-id="${esc(a.id)}" style="${catVars(a.cat)}"><i></i><div><div class="t">${esc(a.name)}</div><div class="b">${esc(a.brief || "尚未填說明")}</div></div><span class="path">${chainOf(a.cat).map(k => CATS[k].label).join(" › ")}</span></button>`).join("")}</div>`;
-    page.querySelectorAll(".result").forEach(b => b.onclick = () => openDrawer(b.dataset.id));
+      <div class="results">${rows.map(a => `<a class="result" href="${appHref(a)}" style="${catVars(a.cat)}"><i></i><div><div class="t">${esc(a.name)}</div><div class="b">${esc(a.brief || "尚未填說明")}</div></div><span class="path">${chainOf(a.cat).map(k => CATS[k].label).join(" › ")}</span></a>`).join("")}</div>`;
+    page.querySelectorAll(".result").forEach(r => r.addEventListener("click", () => { state.q = ""; $("#q").value = ""; }));
   }
 
-  /* ── 明細抽屜 ── */
-  function openDrawer(id) {
-    const a = byId[id]; if (!a) return;
-    const d = $("#drawer"), gaps = gapsOf(a), root = rootOf(a.cat);
+  /* ── 第三層：應用頁 ── */
+  const contentLoaded = {};
+  function loadContent(a, cb) {
+    if (!a.content) return cb(null);
+    const have = window.OMNIS_CONTENT && window.OMNIS_CONTENT[a.id];
+    if (have) return cb(have);
+    if (contentLoaded[a.content] === "error") return cb({ error: true });
+    const s = document.createElement("script"); s.src = a.content;
+    s.onload = () => { contentLoaded[a.content] = "ok"; cb((window.OMNIS_CONTENT && window.OMNIS_CONTENT[a.id]) || { error: true }); };
+    s.onerror = () => { contentLoaded[a.content] = "error"; cb({ error: true }); };
+    document.head.appendChild(s);
+  }
+
+  const META_LABELS = { duration: "時長", model: "模型", turns: "回合", vram: "顯存", status: "狀態", source: "來源", course: "課程", size: "大小", platform: "平台", version: "版本", days: "天數", place: "地點" };
+  const SKIP = new Set(["title", "date", "path", "tags", "summary", "url", "label", "note", "notes", "images", "budget", "spent", "__i"]);
+  const money = n => "NT$ " + Number(n).toLocaleString("zh-Hant-TW");
+
+  function renderApp(page) {
+    const a = byId[state.app], root = rootOf(a.cat), gaps = gapsOf(a);
     const usedBy = APPS.filter(x => x.deps.includes(a.id));
-    d.hidden = false; d.style.cssText = catVars(root);
-    d.innerHTML = `
-      <header>
+    page.innerHTML = `
+      ${crumbs(state.path, a.name)}
+      <div class="hero" style="${catVars(root)}">
         <div class="ico">${icon(CATS[root].icon)}</div>
         <div>
-          <div class="path">${chainOf(a.cat).map(k => esc(CATS[k].label)).join(" › ")}　${esc(a.id)}</div>
-          <h2 id="d-title">${esc(a.name)}</h2>
-          <div class="foot"><span class="status ${esc(a.status)}">${esc(a.status)}</span>${a.confidential ? `　<span class="pill conf">機密．地端限定</span>` : ""}</div>
+          <h1>${esc(a.name)}<span>${esc(a.id)}</span></h1>
+          <p>${a.brief ? esc(a.brief) : `<span style="color:var(--warn)">尚未填說明</span>`}</p>
+          <div class="meta"><span class="status ${esc(a.status)}">${esc(a.status)}</span>${a.confidential ? `<span class="pill conf">機密．地端限定</span>` : ""}${a.owner ? `<span>負責人 ${esc(a.owner)}</span>` : ""}<span>更新 ${esc(a.updated || "—")}</span></div>
+          <div class="actions" id="actions"></div>
         </div>
-        <button class="icon-btn close" id="d-close" aria-label="關閉">${icon("x")}</button>
-      </header>
-      <dl>
-        <dt>說明</dt><dd class="${a.brief ? "" : "miss"}">${a.brief ? esc(a.brief) : "待補"}</dd>
-        <dt>負責人</dt><dd class="${a.owner ? "" : "miss"}">${a.owner ? esc(a.owner) : "待補"}</dd>
-        <dt>入口</dt><dd class="${a.url ? "" : "miss"}">${a.url ? `<a class="entry" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url)}</a>` : "待補"}</dd>
-        <dt>標籤</dt><dd class="tags">${a.tags.length ? a.tags.map(t => `<span>${esc(t)}</span>`).join("") : `<span style="color:var(--ink-3)">—</span>`}</dd>
-        <dt>依賴</dt><dd class="deps">${a.deps.length ? a.deps.map(depBtn).join("") : `<span style="color:var(--ink-3)">不依賴其他應用</span>`}</dd>
-        <dt>被誰用</dt><dd class="deps">${usedBy.length ? usedBy.map(x => depBtn(x.id)).join("") : `<span style="color:var(--ink-3)">目前沒有應用依賴它</span>`}</dd>
-        <dt>更新日</dt><dd>${esc(a.updated || "—")}</dd>
-        ${a.note ? `<dt>備註</dt><dd>${esc(a.note)}</dd>` : ""}
-      </dl>
-      ${gaps.length ? `<div class="note gap"><b>還有 ${gaps.length} 個欄位待補</b>${gaps.join("、")}。到 apps.js 找 <code>${esc(a.id)}</code> 填上即可。</div>` : `<div class="note ok">這一列資料齊全。</div>`}
-      <div class="actions">
-        <button class="btn" id="d-copy">${icon("copy")}複製這筆的 JS</button>
-        <a class="btn" href="#/${chainOf(a.cat).join("/")}" id="d-go">${icon("arrow")}到 ${esc(CATS[a.cat].label)}</a>
       </div>
-      <p class="hint">修改方式：開啟 portal/apps.js，找到 ${esc(a.id)} 那一段，改完存檔、重新整理頁面即生效。</p>`;
-    $("#d-close").onclick = closeDrawer;
-    $("#d-go").onclick = closeDrawer;
-    $("#d-copy").onclick = () => copy(JSON.stringify(a, null, 2).replace(/"(\w+)":/g, "$1:"), "已複製這筆的 JS 物件");
-    d.querySelectorAll(".deps button").forEach(b => b.onclick = () => openDrawer(b.dataset.id));
-    document.body.classList.add("drawer-open");
-    $("#d-close").focus();
+      <div class="facts">
+        <dl>
+          <dt>負責人</dt><dd class="${a.owner ? "" : "miss"}">${a.owner ? esc(a.owner) : "待補"}</dd>
+          <dt>入口</dt><dd class="${a.url ? "" : "miss"}">${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url)}</a>` : "待補"}</dd>
+          <dt>標籤</dt><dd class="tags">${a.tags.length ? a.tags.map(t => `<span>${esc(t)}</span>`).join("") : `<span style="color:var(--ink-3)">—</span>`}</dd>
+          ${a.note ? `<dt>備註</dt><dd>${esc(a.note)}</dd>` : ""}
+        </dl>
+        <dl>
+          <dt>依賴</dt><dd class="deps">${a.deps.length ? a.deps.map(depLink).join("") : `<span style="color:var(--ink-3)">不依賴其他應用</span>`}</dd>
+          <dt>被誰用</dt><dd class="deps">${usedBy.length ? usedBy.map(x => depLink(x.id)).join("") : `<span style="color:var(--ink-3)">目前沒有應用依賴它</span>`}</dd>
+        </dl>
+      </div>
+      ${gaps.length ? `<div class="note gap"><b>對帳表還有 ${gaps.length} 個欄位待補</b>${gaps.join("、")}。到 apps.js 找 <code>${esc(a.id)}</code> 填上即可。</div>` : ""}
+      <div id="content"><p class="hint">${a.content ? "載入應用內容…" : ""}</p></div>
+      <p class="hint">基本資料在 portal/apps.js 的 ${esc(a.id)}；下載、後台、紀錄在 ${a.content ? esc(a.content) : `portal/content/${esc(a.id)}.js（尚未建立，格式見 docs/應用內容規劃.md）`}。</p>`;
+    const actions = $("#actions");
+    actions.innerHTML = a.url ? `<a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener">${icon("external")}<span>開啟應用</span></a>` : "";
+    loadContent(a, c => { if (state.app !== a.id) return; renderContent($("#content"), a, c, actions); });
   }
-  function depBtn(id) {
+  function depLink(id) {
     const x = byId[id];
     if (!x) return `<span title="apps.js 裡找不到這個 id">${esc(id)}（不存在）</span>`;
-    return `<button data-id="${esc(id)}">${esc(x.name)}</button>`;
+    return `<a href="${appHref(x)}">${esc(x.name)}</a>`;
   }
-  function closeDrawer() { document.body.classList.remove("drawer-open"); setTimeout(() => { $("#drawer").hidden = true; }, 220); }
-  $("#dscrim").onclick = closeDrawer;
+
+  function renderContent(el, a, c, actions) {
+    if (!c) { el.innerHTML = ""; return; }
+    if (c.error) { el.innerHTML = `<div class="note gap"><b>讀不到 ${esc(a.content)}</b>檔案不存在或有語法錯誤，請看瀏覽器主控台。</div>`; return; }
+    let html = c.sample ? `<div class="note sample">這一頁的下載、後台與紀錄是<b style="display:inline">範例資料</b>，用來看版面。換成真資料後，把內容檔裡的 sample 刪掉就不會再出現這行。</div>` : "";
+    if (c.server) {
+      html += `<div class="server"><div class="ico">${icon("server")}</div>
+        <div><span class="k">後端所在</span>${esc(c.server.host || "—")}${c.server.role ? `　<span style="color:var(--ink-2)">${esc(c.server.role)}</span>` : ""}</div>
+        ${c.server.notes ? `<div><span class="k">備註</span>${esc(c.server.notes)}</div>` : ""}
+        ${c.server.url ? `<a class="btn" href="${esc(c.server.url)}" target="_blank" rel="noopener">${icon("link")}<span>${esc(c.server.url)}</span></a>` : ""}</div>`;
+      if (c.server.url) actions.insertAdjacentHTML("beforeend", `<a class="btn" href="${esc(c.server.url)}" target="_blank" rel="noopener">${icon("server")}<span>後台</span></a>`);
+    }
+    (c.sections || []).forEach((s, i) => {
+      const n = s.kind === "chat" ? null : (s.items || []).length;
+      html += `<section class="section" data-sec="${i}"><div class="section-head"><h2>${esc(s.label || s.kind)}</h2>${n != null ? `<span class="n">${n}</span>` : ""}${s.hint ? `<span class="hint">${esc(s.hint)}</span>` : ""}</div><div class="body"></div></section>`;
+    });
+    el.innerHTML = html;
+    (c.sections || []).forEach((s, i) => {
+      const body = $(`[data-sec="${i}"] .body`);
+      if (s.kind === "links") renderLinks(body, s.items || []);
+      else if (s.kind === "downloads") renderDownloads(body, s.items || [], actions);
+      else if (s.kind === "chat") renderChat(body, s, c, a);
+      else renderRecords(body, s.items || [], s);
+    });
+  }
+
+  function renderLinks(el, items) {
+    el.innerHTML = `<div class="linklist">${items.map(it => `<a href="${esc(it.url)}" target="_blank" rel="noopener">${icon("link")}<div><div class="t">${esc(it.label)}</div>${it.note ? `<div class="b">${esc(it.note)}</div>` : ""}</div><span class="u">${esc(it.url)}</span></a>`).join("")}</div>`;
+  }
+
+  function renderDownloads(el, items, actions) {
+    const sorted = [...items].sort((x, y) => String(y.date || "").localeCompare(String(x.date || "")));
+    const seen = new Set(), latest = [], older = [];
+    for (const it of sorted) { const k = `${it.label}|${it.platform}`; (seen.has(k) ? older : latest).push(it); seen.add(k); }
+    const row = (it, isNew) => `<div class="row"><span class="t">${esc(it.label)}${isNew ? ` <span class="pill new">最新</span>` : ""}</span>
+      <span class="m">${it.version ? `<span>v${esc(it.version)}</span>` : ""}${it.platform ? `<span>${esc(it.platform)}</span>` : ""}${it.size ? `<span>${esc(it.size)}</span>` : ""}${it.date ? `<span>${esc(it.date)}</span>` : ""}</span>
+      <a class="btn" href="${esc(it.url || "#")}" ${it.url && it.url !== "#" ? "" : 'aria-disabled="true"'} download>${icon("download")}<span>下載</span></a>
+      ${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ""}</div>`;
+    el.innerHTML = `<div class="dl">${latest.map(it => row(it, true)).join("")}${older.length ? `<details><summary>${icon("chevron")}較舊版本 ${older.length}</summary>${older.map(it => row(it, false)).join("")}</details>` : ""}</div>`;
+    if (latest[0] && latest[0].url && latest[0].url !== "#") actions.insertAdjacentHTML("beforeend", `<a class="btn" href="${esc(latest[0].url)}" download>${icon("download")}<span>下載 v${esc(latest[0].version || "")}</span></a>`);
+  }
+
+  function renderRecords(el, items, s = {}) {
+    items.forEach((it, i) => { it.__i = i; });
+    const canPack = !!s.pack;
+    el.innerHTML = `<div class="rec-tools"><label class="search">${icon("search")}<span class="sr-only">篩選紀錄</span><input type="search" placeholder="篩選這些紀錄"></label>
+      ${canPack ? `<button class="btn" type="button" data-pack aria-pressed="false">${icon("package")}<span>打包下載</span></button>` : ""}</div>
+      <div class="tree"></div>
+      ${canPack ? `<div class="packbar" hidden>
+        <span class="cnt">已選 <b>0</b> 筆</span>
+        <label><input type="checkbox" data-opt="files" checked>原檔</label>
+        <label><input type="checkbox" data-opt="md" checked>合併 Markdown（標題、日期、摘要）</label>
+        <label><input type="checkbox" data-opt="images" checked>圖片</label>
+        <button class="btn" type="button" data-all>全選目前顯示的</button>
+        <button class="btn primary" type="button" data-go disabled>${icon("download")}<span>下載 zip</span></button>
+        <button class="btn" type="button" data-cancel>取消</button>
+        <span class="msg"></span>
+      </div>` : ""}`;
+    const tree = $(".tree", el), input = $("input[type=search]", el);
+    const selected = new Set(); let packing = false, shown = items;
+    const draw = q => {
+      shown = q ? items.filter(it => JSON.stringify(it).toLowerCase().includes(q)) : items;
+      tree.innerHTML = shown.length ? recTree(shown, 0) : `<div class="empty"><b>沒有符合的紀錄</b></div>`;
+      tree.classList.toggle("picking", packing);
+      tree.querySelectorAll(".rec").forEach(r => r.classList.toggle("selected", selected.has(+r.dataset.i)));
+    };
+    draw("");
+    input.oninput = e => draw(e.target.value.trim().toLowerCase());
+    if (!canPack) return;
+
+    const bar = $(".packbar", el), cnt = $(".cnt b", el), goBtn = $("[data-go]", el), msg = $(".packbar .msg", el);
+    const update = () => { cnt.textContent = selected.size; goBtn.disabled = !selected.size; tree.querySelectorAll(".rec").forEach(r => r.classList.toggle("selected", selected.has(+r.dataset.i))); };
+    const setPacking = v => { packing = v; bar.hidden = !v; $("[data-pack]", el).setAttribute("aria-pressed", String(v)); if (!v) selected.clear(); draw(input.value.trim().toLowerCase()); update(); };
+    $("[data-pack]", el).onclick = () => setPacking(!packing);
+    $("[data-cancel]", el).onclick = () => setPacking(false);
+    $("[data-all]", el).onclick = () => { shown.forEach(it => selected.add(it.__i)); update(); };
+    tree.addEventListener("click", e => {
+      if (!packing) return;
+      const r = e.target.closest(".rec"); if (!r) return;
+      e.preventDefault();
+      const i = +r.dataset.i; selected.has(i) ? selected.delete(i) : selected.add(i); update();
+    });
+    goBtn.onclick = async () => {
+      const opts = Object.fromEntries([...el.querySelectorAll("[data-opt]")].map(c => [c.dataset.opt, c.checked]));
+      const picked = items.filter(it => selected.has(it.__i)).sort((x, y) => String(x.date || "").localeCompare(String(y.date || "")));
+      goBtn.disabled = true; msg.textContent = "打包中…";
+      try {
+        const { blob, skipped } = await buildPack(picked, opts, s.label || "紀錄");
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+        a.download = `${s.label || "紀錄"}_${picked.length}筆_${new Date().toISOString().slice(0, 10)}.zip`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        msg.textContent = skipped.length ? `已下載；${skipped.length} 個檔案抓不到，清單在 zip 裡的 README.txt` : "已下載";
+      } catch (err) { msg.textContent = `打包失敗：${err.message}`; }
+      goBtn.disabled = !selected.size;
+    };
+  }
+
+  /* 把選到的紀錄打成 zip：每筆一個資料夾（原檔＋圖片），外加一份合併的 Markdown */
+  async function buildPack(picked, opts, label) {
+    const enc = new TextEncoder(), files = [], skipped = [];
+    const safe = s => String(s).replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60);
+    const fetchBytes = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
+    const fileName = (url, fallback) => { try { const n = decodeURIComponent(new URL(url, location.href).pathname.split("/").pop()); return n && n.includes(".") ? n : fallback; } catch { return fallback; } };
+    let md = `# ${label} 打包\n\n產生時間 ${new Date().toLocaleString("zh-Hant-TW")}，共 ${picked.length} 筆。\n\n`;
+    for (const it of picked) {
+      const dir = safe(`${it.date || ""} ${it.title || ""}`);
+      md += `## ${it.title || "（無標題）"}\n\n`;
+      if (it.date) md += `- 日期：${it.date}\n`;
+      if (it.path && it.path.length) md += `- 分類：${it.path.join(" / ")}\n`;
+      for (const k of Object.keys(it)) if (!SKIP.has(k) && k !== "__i" && it[k] != null && typeof it[k] !== "object") md += `- ${META_LABELS[k] || k}：${it[k]}\n`;
+      if (it.tags && it.tags.length) md += `- 標籤：${it.tags.join("、")}\n`;
+      if (it.url && it.url !== "#") md += `- 來源：${it.url}\n`;
+      if (it.summary) md += `\n${it.summary}\n`;
+      if (opts.files && it.url && it.url !== "#") {
+        try { const name = fileName(it.url, "原檔.txt"); files.push({ name: `${dir}/${name}`, data: await fetchBytes(it.url) }); md += `\n原檔：${dir}/${name}\n`; }
+        catch (e) { skipped.push(`${it.title}：${it.url}（${e.message}）`); }
+      }
+      if (opts.images && Array.isArray(it.images)) {
+        let n = 0;
+        for (const im of it.images) {
+          const src = typeof im === "string" ? im : im.src, alt = typeof im === "string" ? "" : (im.alt || "");
+          try { n++; const name = `${String(n).padStart(2, "0")}_${fileName(src, "圖片.bin")}`; files.push({ name: `${dir}/圖片/${name}`, data: await fetchBytes(src) }); md += `\n![${alt}](${dir}/圖片/${name})\n`; }
+          catch (e) { skipped.push(`${it.title} 圖片：${src}（${e.message}）`); }
+        }
+      }
+      md += "\n";
+    }
+    if (opts.md) files.push({ name: "合併.md", data: enc.encode(md) });
+    if (skipped.length) files.push({ name: "README.txt", data: enc.encode(`以下檔案抓不到，沒有放進來：\n\n${skipped.join("\n")}\n\n常見原因：網址是佔位的 #、檔案在另一台主機且不允許跨來源讀取、或用 file:// 開啟 Portal。`) });
+    if (!files.length) throw new Error("沒有可以打包的內容，請至少勾一種內容");
+    return { blob: makeZip(files), skipped };
+  }
+
+  /* 最簡單的 zip 寫法（只儲存不壓縮），不用外部套件 */
+  const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function makeZip(files) {
+    const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
+    const d = new Date(), dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    for (const f of files) {
+      const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true); lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), name, f.data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true); ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, name.length, true);
+      ch.setUint16(30, 0, true); ch.setUint16(32, 0, true); ch.setUint16(34, 0, true); ch.setUint16(36, 0, true); ch.setUint32(38, 0, true); ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      offset += 30 + name.length + size;
+    }
+    const cdSize = central.reduce((n, p) => n + p.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(4, 0, true); end.setUint16(6, 0, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, offset, true); end.setUint16(20, 0, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+  }
+  function recTree(items, depth) {
+    const groups = new Map(), leaves = [];
+    for (const it of items) { const p = it.path || []; if (p.length > depth) { const k = p[depth]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); } else leaves.push(it); }
+    const byDate = (x, y) => String(y.date || "").localeCompare(String(x.date || ""));
+    let keys = [...groups.keys()];
+    if (keys.length && keys.every(k => /^\d/.test(k))) keys.sort((x, y) => y.localeCompare(x, "zh-Hant", { numeric: true }));
+    let html = leaves.length ? `<div class="recs">${leaves.sort(byDate).map(rec).join("")}</div>` : "";
+    /* 第一層固定展開；更深的層，筆數少（≤ 4）就直接展開，省得一直點 */
+    for (const k of keys) html += `<details class="grp" ${depth === 0 || groups.get(k).length <= 4 ? "open" : ""}><summary>${icon("chevron")}${esc(k)}<span class="n">${groups.get(k).length}</span></summary><div class="body">${recTree(groups.get(k), depth + 1)}</div></details>`;
+    return html;
+  }
+  function rec(it) {
+    const extras = Object.keys(it).filter(k => !SKIP.has(k) && it[k] != null && typeof it[k] !== "object");
+    const chip = k => { const v = String(it[k]); const cls = k === "status" ? (v === "現役" ? "on" : v === "停用" ? "off" : "") : ""; return `<span class="${cls}">${META_LABELS[k] ? esc(META_LABELS[k]) + " " : ""}${esc(v)}</span>`; };
+    /* 花費：有 budget 或 spent 就顯示，兩個都有時算差額（超支橘色、省下綠色） */
+    let cost = "";
+    if (it.budget != null || it.spent != null) {
+      const diff = (it.budget != null && it.spent != null) ? it.spent - it.budget : null;
+      cost = `<div class="cost">${it.budget != null ? `<span><i>預估</i>${money(it.budget)}</span>` : ""}${it.spent != null ? `<span><i>實際</i>${money(it.spent)}</span>` : `<span class="todo"><i>實際</i>尚未記錄</span>`}${diff != null ? `<span class="${diff > 0 ? "over" : "under"}">${diff > 0 ? "超支 " : "省下 "}${money(Math.abs(diff))}</span>` : ""}</div>`;
+    }
+    /* 圖片：images 可以是字串或 { src, alt } 的陣列，點縮圖開原圖 */
+    const imgs = Array.isArray(it.images) && it.images.length
+      ? `<div class="imgs">${it.images.map(im => { const src = typeof im === "string" ? im : im.src, alt = typeof im === "string" ? "" : (im.alt || ""); return `<a href="${esc(src)}" target="_blank" rel="noopener" title="${esc(alt)}"><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy"></a>`; }).join("")}</div>`
+      : "";
+    const inner = `<div class="t">${esc(it.title)}</div>${it.date ? `<div class="d">${esc(it.date)}</div>` : ""}${it.summary ? `<div class="s">${esc(it.summary)}</div>` : ""}${cost}${imgs}
+      <div class="m">${(it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("")}${extras.map(chip).join("")}</div>`;
+    /* 有圖片時卡片本身不是連結（不然點縮圖會跟卡片連結打架），改在底部放「開啟」 */
+    const di = `data-i="${it.__i ?? ""}"`, pick = `<span class="pick" aria-hidden="true">${icon("check")}</span>`;
+    if (imgs) return `<div class="rec" ${di}>${pick}${inner}${it.url ? `<a class="open" href="${esc(it.url)}" target="_blank" rel="noopener">${icon("external")}開啟</a>` : ""}</div>`;
+    return it.url ? `<a class="rec" ${di} href="${esc(it.url)}" target="_blank" rel="noopener">${pick}${inner}</a>` : `<div class="rec" ${di}>${pick}${inner}</div>`;
+  }
+
+  /* 對話視窗：打 OpenAI 相容的 chat/completions，每個專案一份本機紀錄 */
+  function renderChat(el, s, c, a) {
+    const endpoint = s.endpoint || (c.server && c.server.url ? c.server.url.replace(/\/$/, "") + "/chat/completions" : "");
+    const projects = (s.projects && s.projects.length) ? s.projects : [{ key: "general", label: "一般", system: "" }];
+    let cur = projects[0].key, busy = false;
+    const proj = () => projects.find(p => p.key === cur) || projects[0];
+    const key = () => `omnis.chat.${a.id}.${cur}`;
+    const load = () => { try { return JSON.parse(localStorage.getItem(key()) || "[]"); } catch { return []; } };
+    const save = m => { try { localStorage.setItem(key(), JSON.stringify(m.slice(-40))); } catch {} };
+    el.innerHTML = `<div class="chat">
+      <div class="chat-top">
+        <label>專案<select>${projects.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join("")}</select></label>
+        <span class="ep" title="${esc(endpoint)}">${esc(s.model || "")}${endpoint ? " · " + esc(endpoint) : " · 未設定 endpoint"}</span>
+        <button class="btn" type="button" data-clear>${icon("x")}<span>清空這個專案的對話</span></button>
+      </div>
+      <div class="msgs" aria-live="polite"></div>
+      <form class="chat-form"><textarea rows="1" placeholder="輸入訊息，Enter 送出，Shift+Enter 換行" aria-label="訊息"></textarea><button class="btn primary" type="submit">${icon("send")}<span>送出</span></button></form>
+    </div>`;
+    const msgs = $(".msgs", el), form = $(".chat-form", el), ta = $("textarea", el), sel = $("select", el);
+    const bubble = (role, text) => `<div class="msg ${role}">${esc(text)}</div>`;
+    const draw = (extra = "") => {
+      const m = load();
+      msgs.innerHTML = (m.length ? m.map(x => bubble(x.role, x.content)).join("") : bubble("sys", `跟「${proj().label}」的模型對話。紀錄只存在這台瀏覽器。`)) + extra;
+      msgs.scrollTop = msgs.scrollHeight;
+    };
+    draw();
+    sel.onchange = () => { cur = sel.value; draw(); };
+    $("[data-clear]", el).onclick = () => { try { localStorage.removeItem(key()); } catch {} draw(); };
+    ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px"; };
+    ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const text = ta.value.trim(); if (!text || busy) return;
+      const m = load(); m.push({ role: "user", content: text }); save(m);
+      ta.value = ""; ta.style.height = "auto"; busy = true; draw(bubble("wait", "…"));
+      if (!endpoint) { busy = false; draw(bubble("err", "內容檔沒有設定 endpoint，也沒有 server.url。")); return; }
+      try {
+        const body = { model: s.model || "default", messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map(x => ({ role: x.role, content: x.content }))] };
+        const r = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const data = await r.json();
+        const reply = data.choices?.[0]?.message?.content ?? JSON.stringify(data).slice(0, 400);
+        const m2 = load(); m2.push({ role: "assistant", content: reply }); save(m2); busy = false; draw();
+      } catch (err) {
+        busy = false; draw(bubble("err", `連不到模型（${err.message}）。確認 VM 有開、${endpoint} 可以從這個網址存取，而且 API 允許跨來源請求（CORS）。`));
+      }
+    };
+  }
 
   /* ── 工具 ── */
   function toMarkdown(rows) {
@@ -608,8 +985,9 @@ body.drawer-open .drawer{transform:none}
   $("#q").oninput = e => { state.q = e.target.value; render(); };
   window.addEventListener("hashchange", () => { parseHash(); if (location.hash.includes("gap=1")) { state.onlyGap = true; state.mode = "table"; } state.q = ""; $("#q").value = ""; render(); window.scrollTo(0, 0); });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape") { if (document.body.classList.contains("drawer-open")) closeDrawer(); else if (document.body.classList.contains("nav-open")) closeNav(); else if (state.q) { state.q = ""; $("#q").value = ""; render(); } }
-    if (e.key === "/" && document.activeElement !== $("#q") && !document.body.classList.contains("drawer-open")) { e.preventDefault(); $("#q").focus(); }
+    const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+    if (e.key === "Escape") { if (document.body.classList.contains("nav-open")) closeNav(); else if (state.q) { state.q = ""; $("#q").value = ""; render(); } }
+    if (e.key === "/" && !typing) { e.preventDefault(); $("#q").focus(); }
   });
 
   /* 資料檢查 */
