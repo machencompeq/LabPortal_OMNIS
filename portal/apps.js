@@ -4,6 +4,11 @@
    這是整個 Portal 的資料來源。要新增、修改、下架應用，只改這個檔案，
    index.html 開啟時會自動重算分類比例、計數、缺漏欄位與關聯。
 
+   分層：OMNIS_CATEGORIES 是第一層（首頁的圖示磚）。要在某一類底下再分一層，
+   新增一個分類並填 parent（例：{ parent: "TOOL", label: "語音", icon: "mic" }），
+   應用的 cat 填最底層那個分類的 key。層數不限，麵包屑與側欄會自動長出來。
+   icon 可用的名稱：wrench, book, globe, factory, server, mic, map, chart, shield, layers, folder, cpu, bell, users
+
    欄位說明（★ 必填）
      id       ★ 唯一代號，格式「分類-兩位數」，例如 TOOL-04。新增一列就往下編號，不要重用舊號。
      cat      ★ 分類，只能是下方 OMNIS_CATEGORIES 的 key：TOOL / LEARNING / WEBAPP / INDUSTRY / SYSTEM
@@ -26,11 +31,11 @@ window.OMNIS_META = {
 };
 
 window.OMNIS_CATEGORIES = {
-  TOOL:     { label: "工具",     desc: "給實驗室所有人共用的底層能力",         color: "#B4600F" },
-  LEARNING: { label: "學習",     desc: "課程知識的取得、提煉與封裝",           color: "#1F7A5C" },
-  WEBAPP:   { label: "網頁應用", desc: "對外或對內提供服務的獨立網站",         color: "#5B4BB5" },
-  INDUSTRY: { label: "產學",     desc: "合作企業的機密工作區，一律地端處理",   color: "#A83A3A" },
-  SYSTEM:   { label: "系統",     desc: "支撐以上所有應用的平台基礎設施",       color: "#2F5F9E" },
+  TOOL:     { label: "工具",     desc: "給實驗室所有人共用的底層能力",         color: "#B4600F", icon: "wrench",  parent: null },
+  LEARNING: { label: "學習",     desc: "課程知識的取得、提煉與封裝",           color: "#1F7A5C", icon: "book",    parent: null },
+  WEBAPP:   { label: "網頁應用", desc: "對外或對內提供服務的獨立網站",         color: "#5B4BB5", icon: "globe",   parent: null },
+  INDUSTRY: { label: "產學",     desc: "合作企業的機密工作區，一律地端處理",   color: "#A83A3A", icon: "factory", parent: null },
+  SYSTEM:   { label: "系統",     desc: "支撐以上所有應用的平台基礎設施",       color: "#2F5F9E", icon: "server",  parent: null },
 };
 
 window.OMNIS_STATUSES = ["運作中", "開發中", "規劃中", "停用"];

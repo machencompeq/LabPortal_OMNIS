@@ -8,7 +8,8 @@
 | 檔案 | 用途 |
 |---|---|
 | `portal/apps.js` | **對帳表正本，唯一要維護的檔案。** 21 列應用、5 個分類、4 種狀態都定義在這裡。 |
-| `portal/index.html` | Portal 介面。開啟時讀 `apps.js`，自動算分類比例、計數、待補欄位、依賴關係。不用改它。 |
+| `portal/index.html` | Portal 介面。開啟時讀 `apps.js`，自動長出分類磚、側欄樹、麵包屑、計數、待補欄位、依賴關係。不用改它。 |
+| `portal/logo.svg` | OMNIS 商標（環＋五個節點＋中心點：一個「O」，也是監控中樞連著各分類）。頁面內嵌同一份。 |
 
 直接用瀏覽器打開 `portal/index.html` 就能看（檔案協定下「複製」按鈕可能被瀏覽器擋，用 `python -m http.server` 開 localhost 就正常）。
 
@@ -21,30 +22,32 @@
 - **改狀態**：`status` 填 `運作中` / `開發中` / `規劃中` / `停用`。
 - **標依賴**：`deps` 填其他應用的 `id`；明細抽屜會顯示「依賴」與「被誰用」兩個方向。
 - **機密應用**：`confidential: true`，卡片與表格會出現紅色「機密．地端」標記（COMPEQ、麥味登已標）。
-- **新增分類**：在 `OMNIS_CATEGORIES` 加一個 key，給 `label`、`desc`、`color`，頂部比例條與側欄會自動多一段。
+- **新增分類**：在 `OMNIS_CATEGORIES` 加一個 key，給 `label`、`desc`、`color`、`icon`、`parent`。`parent: null` 是第一層（首頁的圖示磚）。
+- **再分一層**：新分類的 `parent` 填上層的 key（例：`{ parent: "TOOL", label: "語音", icon: "mic" }`），應用的 `cat` 填最底層那個 key。層數不限，麵包屑、側欄、計數會自動長出來。
+- **圖示**：`icon` 可用 wrench、book、globe、factory、server、mic、map、chart、shield、layers、folder、cpu、bell、users。要新圖示就在 index.html 的 `ICONS` 加一筆 SVG path。
 - **匯出**：頁面「複製 Markdown」會把目前篩選到的列複製成 Markdown 表格，可直接貼到筆記或訊息。
 - **資料錯誤**：id 重複、分類不存在、依賴指到不存在的 id，頁面會跳提示並把細節印在瀏覽器主控台（F12）。
 
 ## 介面怎麼用
 
-- 頂部彩色比例條：每段寬度代表該分類的應用數，點一下只看該分類，再點一次取消。
-- 「卡片」看全貌、「對帳表」看欄位齊不齊；選擇會記住。
-- 按 `/` 直接跳到搜尋；`Esc` 關閉明細。
-- 手機寬度下，左欄收成分類 chips。
+- 分層：首頁是分類圖示磚（第一層），點進去是該分類的應用（第二層），點應用開右側明細。網址會跟著變（`#/TOOL`），瀏覽器上一頁可以回去。
+- 左上角三條線打開側欄（預設收合）：首頁、應用對帳表、分類樹、待補欄位。
+- 分類頁可切「卡片／表格」；「應用對帳表」頁是全部應用的一張總表，可依狀態篩、只看待補、複製 Markdown。
+- 按 `/` 直接跳到搜尋，搜尋結果會顯示所在分類；`Esc` 關閉明細或側欄。
 
 ## 設計代幣（之後做其他頁面請沿用）
 
 | 代幣 | 值 | 用途 |
 |---|---|---|
-| 底色 | `#EEF0F2` | 冷灰紀錄紙 |
+| 底色 | `#F7F8FA` | 淺灰 |
 | 面 | `#FFFFFF` | 卡片、表格、頂欄 |
-| 主文字 | `#16202B` | 藍黑墨 |
-| 次文字 | `#5B6773` | 說明、標籤 |
+| 主文字 | `#1A222C` | 藍黑墨 |
+| 次文字 | `#6B7580` | 說明、標籤 |
 | 互動主色 | `#0E7C86` | 連結、焦點框 |
 | 警示 | `#B4600F` | 待補、開發中 |
 | 危險 | `#A83A3A` | 機密標記 |
 | 正常 | `#1F7A5C` | 運作中 |
-| 分類色 | TOOL `#B4600F`、LEARNING `#1F7A5C`、WEBAPP `#5B4BB5`、INDUSTRY `#A83A3A`、SYSTEM `#2F5F9E` | 只用在分類，不另作裝飾 |
+| 分類色 | TOOL `#B4600F`、LEARNING `#1F7A5C`、WEBAPP `#5B4BB5`、INDUSTRY `#A83A3A`、SYSTEM `#2F5F9E` | 只用在分類圖示與卡片上緣短線，10% 透明當圖示底色 |
 | 字體 | IBM Plex Sans + Noto Sans TC，fallback Microsoft JhengHei | 數字開 `tnum` 對齊 |
-| 圓角 | 4px（小元件）、8px（卡片、按鈕） | |
-| 動畫 | 160ms；`prefers-reduced-motion` 時 0ms | |
+| 圓角 | 6px（按鈕、輸入框）、12px（磚、卡片、表格） | |
+| 動畫 | 180ms；`prefers-reduced-motion` 時 0ms | |

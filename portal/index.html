@@ -3,494 +3,594 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LabPortal OMNIS ── 實驗室應用對帳表</title>
+<title>LabPortal OMNIS</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* ───────── 設計代幣 ───────── */
 :root{
-  --paper:#EEF0F2;        /* 底：冷灰紀錄紙 */
-  --surface:#FFFFFF;      /* 卡片／表格面 */
-  --ink:#16202B;          /* 主文字：藍黑墨 */
-  --ink-2:#5B6773;        /* 次文字 */
-  --ink-3:#8B96A0;        /* 弱文字 */
-  --line:#D4D9DE;         /* 分隔線 */
-  --line-2:#E6E9EC;
-  --signal:#0E7C86;       /* 互動主色：深青 */
-  --signal-soft:#DCEFF1;
-  --warn:#B4600F;
-  --warn-soft:#FBEFDF;
-  --danger:#A83A3A;
-  --danger-soft:#F7E3E3;
-  --ok:#1F7A5C;
-  --ok-soft:#DFF1E9;
-  --radius-s:4px; --radius-m:8px;
+  --bg:#F7F8FA;
+  --surface:#FFFFFF;
+  --ink:#1A222C;
+  --ink-2:#6B7580;
+  --ink-3:#9AA3AC;
+  --line:#E3E6EA;
+  --line-2:#EEF0F3;
+  --accent:#0E7C86;
+  --accent-soft:#E6F2F3;
+  --warn:#B4600F;  --warn-soft:#FBF1E6;
+  --danger:#A83A3A; --danger-soft:#F9E9E9;
+  --ok:#1F7A5C;    --ok-soft:#E6F3EE;
+  --r:12px; --r-s:6px;
   --font:"IBM Plex Sans","Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
-  --shadow:0 1px 0 rgba(22,32,43,.06), 0 6px 20px -12px rgba(22,32,43,.25);
-  --sidebar:224px;
-  --t:160ms;
+  --t:180ms;
+  --topbar:60px;
+  --nav-w:272px;
 }
 @media (prefers-reduced-motion:reduce){ :root{ --t:0ms; } }
 
 *{box-sizing:border-box}
 html{font-size:16px}
-body{
-  margin:0; background:var(--paper); color:var(--ink);
-  font-family:var(--font); font-feature-settings:"tnum" 1; line-height:1.5;
-}
-a{color:var(--signal)}
-button{font:inherit; color:inherit; cursor:pointer}
-:focus-visible{outline:2px solid var(--signal); outline-offset:2px}
+body{margin:0; background:var(--bg); color:var(--ink); font-family:var(--font); font-feature-settings:"tnum" 1; line-height:1.55}
+a{color:var(--accent)}
+button{font:inherit; color:inherit; cursor:pointer; background:none; border:0; padding:0}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg{display:block}
 
 /* ───────── 頂欄 ───────── */
-.top{
+.topbar{
+  position:sticky; top:0; z-index:20; height:var(--topbar);
+  display:flex; align-items:center; gap:16px; padding:0 20px;
   background:var(--surface); border-bottom:1px solid var(--line);
-  padding:20px 28px 0;
 }
-.brand{display:flex; align-items:baseline; gap:14px; flex-wrap:wrap}
-.brand h1{margin:0; font-size:28px; font-weight:600; letter-spacing:.02em; line-height:1.1}
-.brand h1 small{font-size:14px; font-weight:400; color:var(--ink-2); letter-spacing:0; margin-left:10px}
-.brand .table-name{color:var(--ink-2); font-size:14px}
-
-/* 分類比例條：整頁最醒目的一件事 */
-.spectrum{margin:18px 0 0; display:flex; height:28px; gap:3px}
-.spectrum button{
-  position:relative; border:0; padding:0; height:100%; min-width:28px;
-  background:var(--seg); color:#fff; font-weight:600; font-size:12px;
-  border-radius:3px; opacity:.92;
-  transition:flex-grow var(--t) ease, opacity var(--t) ease;
-  overflow:hidden; white-space:nowrap;
+.icon-btn{width:40px; height:40px; border-radius:var(--r-s); display:grid; place-items:center; color:var(--ink-2); transition:background var(--t), color var(--t)}
+.icon-btn:hover{background:var(--bg); color:var(--ink)}
+.logo{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink)}
+.logo .mark{width:30px; height:30px}
+.logo .word{font-weight:600; font-size:17px; letter-spacing:.18em; line-height:1}
+.logo .sub{display:none; color:var(--ink-3); font-size:12px; letter-spacing:0; margin-left:12px; font-weight:400}
+@media (min-width:1100px){ .logo .sub{display:inline} }
+.search{
+  margin-left:auto; width:min(380px,100%); height:40px; display:flex; align-items:center; gap:8px;
+  background:var(--bg); border:1px solid transparent; border-radius:var(--r-s); padding:0 12px; transition:border-color var(--t), background var(--t);
 }
-.spectrum button span{position:absolute; left:10px; top:50%; transform:translateY(-50%)}
-.spectrum button:hover{opacity:1}
-.spectrum button[aria-pressed="true"]{opacity:1; box-shadow:inset 0 0 0 2px var(--ink)}
-.spectrum.filtered button[aria-pressed="false"]{opacity:.35}
-.legend{display:flex; gap:18px 22px; flex-wrap:wrap; padding:10px 0 14px; font-size:13px; color:var(--ink-2)}
-.legend .dot{display:inline-block; width:9px; height:9px; border-radius:2px; background:var(--seg); margin-right:6px; vertical-align:1px}
-.legend b{color:var(--ink); font-weight:600; margin-left:4px}
-.legend .total{margin-left:auto}
-
-/* 工具列 */
-.toolbar{
-  display:flex; gap:12px; align-items:center; flex-wrap:wrap;
-  padding:12px 0 14px; border-top:1px solid var(--line-2);
-}
-.search{flex:1 1 280px; display:flex; align-items:center; gap:8px; background:var(--paper);
-  border:1px solid var(--line); border-radius:var(--radius-m); padding:0 12px; height:40px}
-.search svg{flex:none; color:var(--ink-3)}
-.search input{flex:1; border:0; background:transparent; font:inherit; color:var(--ink); min-width:0; height:100%}
+.search:focus-within{background:var(--surface); border-color:var(--accent)}
+.search svg{color:var(--ink-3); flex:none}
+.search input{flex:1; min-width:0; border:0; background:transparent; font:inherit; color:var(--ink); height:100%}
 .search input:focus{outline:0}
-.search kbd{font:inherit; font-size:11px; color:var(--ink-3); border:1px solid var(--line); border-radius:3px; padding:0 5px; background:var(--surface)}
-.seg{display:inline-flex; border:1px solid var(--line); border-radius:var(--radius-m); overflow:hidden; height:40px}
-.seg button{border:0; background:var(--surface); padding:0 14px; color:var(--ink-2); display:flex; align-items:center; gap:6px}
+.search kbd{font:inherit; font-size:11px; color:var(--ink-3); border:1px solid var(--line); border-radius:4px; padding:0 5px; background:var(--surface)}
+
+/* ───────── 側欄（預設收合，抽屜式） ───────── */
+.scrim{position:fixed; inset:0; z-index:30; background:rgba(26,34,44,.32); opacity:0; pointer-events:none; transition:opacity var(--t)}
+.nav{
+  position:fixed; top:0; left:0; bottom:0; z-index:31; width:var(--nav-w); background:var(--surface);
+  border-right:1px solid var(--line); transform:translateX(-100%); transition:transform var(--t) ease;
+  display:flex; flex-direction:column; overflow:auto;
+}
+body.nav-open .scrim{opacity:1; pointer-events:auto}
+body.nav-open .nav{transform:none; box-shadow:12px 0 40px -24px rgba(26,34,44,.35)}
+.nav-head{height:var(--topbar); display:flex; align-items:center; gap:12px; padding:0 14px 0 20px; border-bottom:1px solid var(--line); flex:none}
+.nav-head .logo .word{font-size:16px}
+.nav-head .icon-btn{margin-left:auto}
+.nav-body{padding:12px 12px 24px}
+.nav h3{margin:16px 10px 6px; font-size:12px; font-weight:500; color:var(--ink-3)}
+.nav h3:first-child{margin-top:4px}
+.nav-item{
+  width:100%; display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:var(--r-s);
+  color:var(--ink-2); font-size:14px; text-align:left; transition:background var(--t), color var(--t); text-decoration:none;
+}
+.nav-item:hover{background:var(--bg); color:var(--ink)}
+.nav-item[aria-current="page"]{background:var(--accent-soft); color:var(--accent); font-weight:500}
+.nav-item svg{width:18px; height:18px; flex:none; color:var(--c, currentColor)}
+.nav-item .n{margin-left:auto; font-size:12.5px; color:var(--ink-3)}
+.nav-item.child{padding-left:38px; font-size:13.5px}
+.nav-foot{margin-top:auto; padding:14px 20px; border-top:1px solid var(--line); font-size:12px; color:var(--ink-3)}
+
+/* ───────── 內容 ───────── */
+.page{max-width:1120px; margin:0 auto; padding:32px 24px 72px}
+.crumbs{display:flex; align-items:center; gap:6px; font-size:13.5px; color:var(--ink-3); margin-bottom:22px; flex-wrap:wrap}
+.crumbs a{color:var(--ink-2); text-decoration:none}
+.crumbs a:hover{color:var(--ink); text-decoration:underline}
+.crumbs svg{width:14px; height:14px}
+.crumbs .here{color:var(--ink)}
+
+.hero{display:flex; align-items:flex-start; gap:18px; margin-bottom:28px}
+.hero .ico{width:52px; height:52px; border-radius:14px; display:grid; place-items:center; background:var(--c-soft); color:var(--c); flex:none}
+.hero .ico svg{width:26px; height:26px}
+.hero h1{margin:0; font-size:24px; font-weight:600; line-height:1.25}
+.hero h1 span{color:var(--ink-3); font-weight:400; margin-left:10px; font-size:16px}
+.hero p{margin:4px 0 0; color:var(--ink-2); font-size:14.5px; max-width:60ch}
+.hero .meta{margin-top:8px; display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--ink-3)}
+.hero .meta button{color:var(--warn); text-decoration:underline; text-underline-offset:3px}
+
+/* 第一層：分類磚 */
+.tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px}
+.tile{
+  display:flex; flex-direction:column; gap:14px; padding:22px 22px 18px; min-height:168px;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r); text-align:left; text-decoration:none; color:inherit;
+  transition:border-color var(--t), transform var(--t), box-shadow var(--t);
+}
+.tile:hover{border-color:var(--c); box-shadow:0 10px 30px -22px rgba(26,34,44,.45)}
+.tile .ico{width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--c-soft); color:var(--c)}
+.tile .ico svg{width:22px; height:22px}
+.tile .code{font-size:12px; color:var(--ink-3); letter-spacing:.04em}
+.tile h2{margin:2px 0 0; font-size:17px; font-weight:600; line-height:1.3}
+.tile p{margin:4px 0 0; font-size:13px; color:var(--ink-2); flex:1}
+.tile .foot{display:flex; align-items:center; gap:10px; font-size:13px; color:var(--ink-2); margin-top:auto}
+.tile .foot .n{font-weight:500; color:var(--ink)}
+.tile .foot .gap{color:var(--warn)}
+.tile .foot svg{width:16px; height:16px; margin-left:auto; color:var(--ink-3)}
+.tile.sub{min-height:0; flex-direction:row; align-items:center; gap:14px; padding:16px 18px}
+.tile.sub .ico{width:36px; height:36px; border-radius:10px}
+.tile.sub .ico svg{width:18px; height:18px}
+.tile.sub h2{font-size:15px}
+.tile.sub .foot{margin:0 0 0 auto}
+
+/* 區塊標題列（第二層） */
+.section{margin-top:34px}
+.section-head{display:flex; align-items:center; gap:12px; margin-bottom:14px}
+.section-head h2{margin:0; font-size:15px; font-weight:600}
+.section-head .n{color:var(--ink-3); font-size:13px}
+.section-head .tools{margin-left:auto; display:flex; gap:8px; align-items:center}
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:var(--r-s); overflow:hidden; height:34px; background:var(--surface)}
+.seg button{padding:0 12px; color:var(--ink-2); display:flex; align-items:center; gap:6px; font-size:13.5px}
+.seg button svg{width:15px; height:15px}
 .seg button + button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--ink); color:#fff}
-.btn{height:40px; padding:0 14px; border:1px solid var(--line); background:var(--surface); border-radius:var(--radius-m);
-  display:inline-flex; align-items:center; gap:8px; color:var(--ink); transition:background var(--t)}
-.btn:hover{background:var(--paper)}
-.btn.toggle[aria-pressed="true"]{background:var(--warn-soft); border-color:var(--warn); color:var(--warn)}
-.chips{display:none; gap:8px; flex-wrap:wrap; padding-bottom:14px}
-.chip{height:32px; padding:0 12px; border-radius:16px; border:1px solid var(--line); background:var(--surface); font-size:13px; color:var(--ink-2)}
-.chip[aria-pressed="true"]{background:var(--ink); color:#fff; border-color:var(--ink)}
+.btn{height:34px; padding:0 12px; border:1px solid var(--line); background:var(--surface); border-radius:var(--r-s); display:inline-flex; align-items:center; gap:7px; font-size:13.5px; color:var(--ink-2); transition:background var(--t), color var(--t)}
+.btn:hover{background:var(--bg); color:var(--ink)}
+.btn svg{width:15px; height:15px}
+.btn[aria-pressed="true"]{background:var(--warn-soft); border-color:var(--warn); color:var(--warn)}
 
-/* ───────── 主體：側欄 + 內容 ───────── */
-.body{display:grid; grid-template-columns:var(--sidebar) 1fr; gap:0; min-height:60vh}
-.side{
-  border-right:1px solid var(--line); padding:22px 16px 40px; background:var(--surface);
-  position:sticky; top:0; align-self:start; max-height:100vh; overflow:auto;
-}
-.side h2{font-size:12px; font-weight:600; color:var(--ink-3); margin:18px 8px 6px; letter-spacing:.04em}
-.side h2:first-child{margin-top:0}
-.nav button{
-  width:100%; display:flex; align-items:center; gap:10px; border:0; background:transparent;
-  padding:8px 10px; border-radius:var(--radius-s); color:var(--ink-2); text-align:left; font-size:14px;
-  transition:background var(--t);
-}
-.nav button:hover{background:var(--paper)}
-.nav button[aria-pressed="true"]{background:var(--paper); color:var(--ink); font-weight:500}
-.nav .swatch{width:10px; height:10px; border-radius:2px; background:var(--seg, var(--ink-3)); flex:none}
-.nav .count{margin-left:auto; color:var(--ink-3); font-size:13px}
-.nav .st{width:10px; height:10px; border-radius:50%; flex:none; border:2px solid var(--ink-3)}
-.nav .st.運作中{background:var(--ok); border-color:var(--ok)}
-.nav .st.開發中{background:var(--warn); border-color:var(--warn)}
-.nav .st.規劃中{background:transparent; border-color:var(--ink-3)}
-.nav .st.停用{background:var(--line); border-color:var(--line)}
-.gap-box{margin:18px 8px 0; padding:12px; border:1px dashed var(--line); border-radius:var(--radius-m); font-size:13px; color:var(--ink-2)}
-.gap-box b{display:block; font-size:22px; font-weight:600; color:var(--warn); line-height:1.2}
-.gap-box button{margin-top:8px; border:0; background:none; color:var(--signal); padding:0; text-decoration:underline; font-size:13px}
-
-.main{padding:22px 28px 60px; min-width:0}
-.group{margin-bottom:34px}
-.group-head{display:flex; align-items:baseline; gap:12px; margin:0 0 12px; padding-bottom:8px; border-bottom:2px solid var(--seg); flex-wrap:wrap}
-.group-head h2{margin:0; font-size:17px; font-weight:600}
-.group-head .label{color:var(--ink-2); font-size:14px}
-.group-head .n{margin-left:auto; color:var(--ink-3); font-size:13px}
-.group-head p{margin:0; flex-basis:100%; color:var(--ink-2); font-size:13px}
-
-/* 卡片 */
-.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px}
+/* 應用卡 */
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px}
 .card{
-  position:relative; text-align:left; background:var(--surface); border:1px solid var(--line);
-  border-left:4px solid var(--seg); border-radius:var(--radius-m); padding:14px 16px 12px;
-  display:flex; flex-direction:column; gap:8px; min-height:132px; box-shadow:var(--shadow);
-  transition:border-color var(--t);
+  position:relative; display:flex; flex-direction:column; gap:6px; padding:18px 18px 14px; min-height:136px;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r); text-align:left;
+  transition:border-color var(--t), box-shadow var(--t);
 }
-.card:hover{border-color:var(--ink-3); border-left-color:var(--seg)}
+.card::before{content:""; position:absolute; left:18px; top:0; width:28px; height:3px; border-radius:0 0 3px 3px; background:var(--c)}
+.card:hover{border-color:var(--ink-3); box-shadow:0 10px 30px -22px rgba(26,34,44,.45)}
 .card .id{font-size:12px; color:var(--ink-3)}
-.card h3{margin:0; font-size:16px; font-weight:600; line-height:1.3; padding-right:20px}
+.card h3{margin:0; font-size:15.5px; font-weight:600; line-height:1.35; padding-right:22px}
 .card p{margin:0; font-size:13px; color:var(--ink-2); flex:1}
-.card .foot{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ink-2); flex-wrap:wrap}
-.status{display:inline-flex; align-items:center; gap:6px}
+.card .foot{display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--ink-2); margin-top:6px}
+.card .lock{position:absolute; right:14px; top:14px; width:15px; height:15px; color:var(--danger)}
+.status{display:inline-flex; align-items:center; gap:6px; white-space:nowrap}
 .status::before{content:""; width:8px; height:8px; border-radius:50%; border:2px solid var(--ink-3); box-sizing:border-box}
 .status.運作中::before{background:var(--ok); border-color:var(--ok)}
 .status.開發中::before{background:var(--warn); border-color:var(--warn)}
-.status.規劃中::before{background:transparent; border-color:var(--ink-3)}
 .status.停用::before{background:var(--line); border-color:var(--line)}
-.status.停用{text-decoration:line-through; color:var(--ink-3)}
-.badge{font-size:11px; padding:1px 7px; border-radius:3px; border:1px solid currentColor}
-.badge.conf{color:var(--danger); background:var(--danger-soft)}
-.badge.gap{color:var(--warn); background:var(--warn-soft); margin-left:auto}
-.card .lock{position:absolute; right:12px; top:12px; color:var(--danger)}
+.status.停用{color:var(--ink-3); text-decoration:line-through}
+.pill{font-size:11.5px; padding:1px 8px; border-radius:999px}
+.pill.gap{color:var(--warn); background:var(--warn-soft); margin-left:auto}
+.pill.conf{color:var(--danger); background:var(--danger-soft)}
 
 /* 對帳表 */
-.table-wrap{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-m); overflow:auto}
-table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:880px}
-thead th{position:sticky; top:0; background:var(--surface); text-align:left; font-weight:600; color:var(--ink-2);
-  padding:10px 12px; border-bottom:1px solid var(--line); white-space:nowrap; font-size:12.5px}
-tbody td{padding:9px 12px; border-bottom:1px solid var(--line-2); vertical-align:top}
+.table-wrap{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:auto}
+table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:900px}
+thead th{position:sticky; top:0; background:var(--surface); text-align:left; font-weight:500; color:var(--ink-3); padding:11px 14px; border-bottom:1px solid var(--line); white-space:nowrap; font-size:12.5px}
+tbody td{padding:11px 14px; border-bottom:1px solid var(--line-2); vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
 tbody tr{cursor:pointer; transition:background var(--t)}
-tbody tr:hover{background:var(--paper)}
+tbody tr:hover{background:var(--bg)}
 tbody tr.gap td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
-td.cat{white-space:nowrap}
-td.cat .swatch{display:inline-block; width:10px; height:10px; border-radius:2px; background:var(--seg); margin-right:8px; vertical-align:-1px}
+td.cat{white-space:nowrap; color:var(--ink-2)}
+td.cat i{display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c); margin-right:8px; vertical-align:0}
 td .id{color:var(--ink-3); font-size:12px; display:block}
 td .name{font-weight:500}
 td .miss{color:var(--warn); font-size:12.5px}
-td.deps span{display:inline-block; background:var(--paper); border-radius:3px; padding:0 6px; margin:0 4px 4px 0; font-size:12px; color:var(--ink-2)}
-td.num{text-align:right; color:var(--ink-3); white-space:nowrap}
+td.deps span{display:inline-block; background:var(--bg); border-radius:4px; padding:0 6px; margin:0 4px 4px 0; font-size:12px; color:var(--ink-2)}
 td.st{white-space:nowrap}
+td.num{text-align:right; color:var(--ink-3); white-space:nowrap}
+.filters{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px}
+.chip{white-space:nowrap; height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:var(--surface); font-size:13px; color:var(--ink-2); display:inline-flex; align-items:center; gap:6px}
+.chip[aria-pressed="true"]{background:var(--ink); color:#fff; border-color:var(--ink)}
+.chip .n{opacity:.7}
+.chip svg{width:14px; height:14px}
 
-.empty{padding:60px 20px; text-align:center; color:var(--ink-2)}
+/* 搜尋結果 */
+.results{display:flex; flex-direction:column; gap:8px}
+.result{display:flex; align-items:center; gap:14px; padding:12px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); text-align:left; transition:border-color var(--t)}
+.result:hover{border-color:var(--ink-3)}
+.result i{width:8px; height:8px; border-radius:50%; background:var(--c); flex:none}
+.result .t{font-weight:500}
+.result .b{color:var(--ink-2); font-size:13px}
+.result .path{margin-left:auto; color:var(--ink-3); font-size:12.5px; white-space:nowrap}
+
+.empty{padding:64px 20px; text-align:center; color:var(--ink-2)}
 .empty b{display:block; color:var(--ink); font-size:16px; margin-bottom:6px}
-.empty button{border:0; background:none; color:var(--signal); text-decoration:underline; padding:0}
+.empty button{color:var(--accent); text-decoration:underline}
 
-/* ───────── 明細抽屜 ───────── */
-.scrim{position:fixed; inset:0; background:rgba(22,32,43,.28); opacity:0; pointer-events:none; transition:opacity var(--t)}
+/* ───────── 明細抽屜（右側） ───────── */
 .drawer{
-  position:fixed; top:0; right:0; height:100%; width:min(460px,100%); background:var(--surface);
-  border-left:1px solid var(--line); box-shadow:-12px 0 40px -20px rgba(22,32,43,.4);
-  transform:translateX(100%); transition:transform var(--t) ease; overflow:auto; padding:24px 26px 40px;
+  position:fixed; top:0; right:0; height:100%; width:min(440px,100%); z-index:41; background:var(--surface);
+  border-left:1px solid var(--line); transform:translateX(100%); transition:transform var(--t) ease; overflow:auto; padding:22px 26px 40px;
 }
-body.open .scrim{opacity:1; pointer-events:auto}
-body.open .drawer{transform:none}
-.drawer header{display:flex; align-items:flex-start; gap:12px; border-bottom:2px solid var(--seg); padding-bottom:12px; margin-bottom:16px}
-.drawer header .cat-tag{font-size:12px; color:var(--seg); font-weight:600}
-.drawer header h2{margin:2px 0 0; font-size:20px; font-weight:600; line-height:1.3}
-.drawer header .id{color:var(--ink-3); font-size:13px; margin-top:4px}
-.drawer .close{margin-left:auto; flex:none; border:1px solid var(--line); background:var(--surface); width:36px; height:36px; border-radius:var(--radius-s); display:grid; place-items:center}
-.drawer dl{display:grid; grid-template-columns:84px 1fr; gap:10px 14px; margin:0; font-size:14px}
+.dscrim{position:fixed; inset:0; z-index:40; background:rgba(26,34,44,.32); opacity:0; pointer-events:none; transition:opacity var(--t)}
+body.drawer-open .dscrim{opacity:1; pointer-events:auto}
+body.drawer-open .drawer{transform:none}
+.drawer header{display:flex; align-items:flex-start; gap:12px; padding-bottom:16px; margin-bottom:18px; border-bottom:1px solid var(--line)}
+.drawer .ico{width:40px; height:40px; border-radius:11px; display:grid; place-items:center; background:var(--c-soft); color:var(--c); flex:none}
+.drawer .ico svg{width:20px; height:20px}
+.drawer .path{font-size:12.5px; color:var(--ink-3)}
+.drawer h2{margin:2px 0 4px; font-size:19px; font-weight:600; line-height:1.3}
+.drawer .close{margin-left:auto; flex:none}
+.drawer .close svg{width:18px; height:18px}
+.drawer dl{display:grid; grid-template-columns:76px 1fr; gap:12px 14px; margin:0; font-size:14px}
 .drawer dt{color:var(--ink-3)}
 .drawer dd{margin:0; min-width:0}
 .drawer dd.miss{color:var(--warn)}
-.drawer .tags span, .drawer .deps button{display:inline-block; margin:0 6px 6px 0; font-size:13px; padding:2px 9px; border-radius:3px; background:var(--paper); border:1px solid var(--line-2)}
-.drawer .deps button{cursor:pointer; color:var(--ink); text-align:left; border-left:3px solid var(--seg2)}
-.drawer .deps button:hover{border-color:var(--ink-3); border-left-color:var(--seg2)}
-.drawer .gaps{margin-top:20px; padding:12px 14px; background:var(--warn-soft); border-radius:var(--radius-m); font-size:13.5px; color:var(--warn)}
-.drawer .gaps b{display:block; margin-bottom:4px}
-.drawer .gaps code{background:#fff; padding:0 5px; border-radius:3px}
-.drawer .ok{margin-top:20px; padding:12px 14px; background:var(--ok-soft); border-radius:var(--radius-m); font-size:13.5px; color:var(--ok)}
-.drawer .actions{display:flex; gap:10px; margin-top:22px; flex-wrap:wrap}
-.drawer .actions .btn{height:38px}
-.drawer .hint{margin-top:10px; font-size:12.5px; color:var(--ink-3)}
+.drawer .tags span, .drawer .deps button{display:inline-block; margin:0 6px 6px 0; font-size:13px; padding:3px 10px; border-radius:999px; background:var(--bg)}
+.drawer .deps button{color:var(--ink); transition:background var(--t)}
+.drawer .deps button:hover{background:var(--line)}
+.drawer .note{margin-top:20px; padding:12px 14px; border-radius:var(--r-s); font-size:13.5px}
+.drawer .note.gap{background:var(--warn-soft); color:var(--warn)}
+.drawer .note.ok{background:var(--ok-soft); color:var(--ok)}
+.drawer .note b{display:block; margin-bottom:2px}
+.drawer .note code{background:#fff; padding:0 5px; border-radius:3px}
+.drawer .actions{display:flex; gap:8px; margin-top:20px; flex-wrap:wrap}
+.drawer .hint{margin-top:12px; font-size:12.5px; color:var(--ink-3)}
 .drawer a.entry{word-break:break-all}
 
-/* 頁尾與提示 */
-.foot-note{padding:14px 28px 32px; color:var(--ink-3); font-size:12.5px; border-top:1px solid var(--line); background:var(--surface)}
-.foot-note code{background:var(--paper); padding:0 5px; border-radius:3px}
-.toast{position:fixed; left:50%; bottom:28px; transform:translate(-50%,20px); background:var(--ink); color:#fff; padding:10px 16px; border-radius:var(--radius-m); font-size:14px; opacity:0; transition:all var(--t); pointer-events:none; max-width:90vw}
+.toast{position:fixed; left:50%; bottom:28px; z-index:50; transform:translate(-50%,16px); background:var(--ink); color:#fff; padding:10px 16px; border-radius:var(--r-s); font-size:14px; opacity:0; transition:all var(--t); pointer-events:none; max-width:90vw}
 .toast.show{opacity:1; transform:translate(-50%,0)}
 
-/* ───────── 響應式 ───────── */
-@media (max-width:900px){
-  .top{padding:16px 16px 0}
-  .body{grid-template-columns:1fr}
-  .side{display:none}
-  .chips{display:flex}
-  .main{padding:16px 16px 48px}
-  .brand h1{font-size:24px}
-  .brand h1 small{display:block; margin:4px 0 0}
-  .spectrum{height:22px}
-  .spectrum button span{display:none}
-  .legend .total{margin-left:0; flex-basis:100%}
-  .foot-note{padding:14px 16px 28px}
-}
-@media (max-width:520px){
-  .grid{grid-template-columns:1fr}
-  .seg button{padding:0 10px}
+@media (max-width:720px){
+  .topbar{padding:0 12px; gap:8px}
+  .topbar .logo .word{display:none}
+  .search{width:auto; flex:1}
+  .page{padding:22px 16px 60px}
+  .hero{gap:14px}
+  .hero h1{font-size:21px}
+  .hero h1 span{display:block; margin:2px 0 0; font-size:14px}
+  .section-head{flex-wrap:wrap}
+  .section-head .tools{margin-left:0; flex-basis:100%}
 }
 </style>
 </head>
 <body>
 
-<header class="top">
-  <div class="brand">
-    <h1 id="brand-title">OMNIS <small id="brand-full"></small></h1>
-    <span class="table-name" id="brand-table"></span>
-  </div>
-
-  <div class="spectrum" id="spectrum" role="group" aria-label="分類比例，點一下只看該分類"></div>
-  <div class="legend" id="legend"></div>
-
-  <div class="toolbar">
-    <label class="search">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <span class="sr-only">搜尋應用、分類或標籤</span>
-      <input id="q" type="search" placeholder="搜尋應用、說明、標籤或代號" autocomplete="off">
-      <kbd>/</kbd>
-    </label>
-    <div class="seg" role="group" aria-label="檢視方式">
-      <button id="v-cards" aria-pressed="true">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>卡片</button>
-      <button id="v-table" aria-pressed="false">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>對帳表</button>
-    </div>
-    <button class="btn toggle" id="only-gap" aria-pressed="false" title="只列出還有欄位沒填的應用">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>只看待補</button>
-    <button class="btn" id="export-md" title="把目前篩選到的列複製成 Markdown 表格">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>複製 Markdown</button>
-  </div>
-  <div class="chips" id="chips" role="group" aria-label="分類篩選"></div>
+<header class="topbar">
+  <button class="icon-btn" id="nav-toggle" aria-label="開啟選單" aria-expanded="false" aria-controls="nav">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="logo" href="#/" aria-label="OMNIS 首頁">
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#omnis-mark"/></svg>
+    <span class="word">OMNIS</span>
+    <span class="sub" id="brand-full"></span>
+  </a>
+  <label class="search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <span class="sr-only">搜尋應用</span>
+    <input id="q" type="search" placeholder="搜尋應用、標籤或代號" autocomplete="off">
+    <kbd>/</kbd>
+  </label>
 </header>
 
-<div class="body">
-  <aside class="side">
-    <h2>分類</h2>
-    <nav class="nav" id="nav-cat" aria-label="分類篩選"></nav>
-    <h2>狀態</h2>
-    <nav class="nav" id="nav-status" aria-label="狀態篩選"></nav>
-    <div class="gap-box" id="gap-box"></div>
-  </aside>
-  <main class="main" id="main" aria-live="polite"></main>
-</div>
-
-<footer class="foot-note" id="foot"></footer>
-
 <div class="scrim" id="scrim"></div>
+<nav class="nav" id="nav" aria-label="主選單">
+  <div class="nav-head">
+    <a class="logo" href="#/"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#omnis-mark"/></svg><span class="word">OMNIS</span></a>
+    <button class="icon-btn" id="nav-close" aria-label="關閉選單"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="nav-body" id="nav-body"></div>
+  <div class="nav-foot" id="nav-foot"></div>
+</nav>
+
+<main class="page" id="page"></main>
+
+<div class="dscrim" id="dscrim"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title" hidden></aside>
 <div class="toast" id="toast" role="status"></div>
+
+<!-- 商標與圖示庫 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="omnis-mark">
+      <circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M20 20 20 4M20 20 35.22 15.06M20 20 29.4 32.94M20 20 10.6 32.94M20 20 4.78 15.06" stroke="currentColor" stroke-width="1.4" stroke-opacity=".45" fill="none"/>
+      <g fill="currentColor"><circle cx="20" cy="4" r="2.6"/><circle cx="35.22" cy="15.06" r="2.6"/><circle cx="29.4" cy="32.94" r="2.6"/><circle cx="10.6" cy="32.94" r="2.6"/><circle cx="4.78" cy="15.06" r="2.6"/></g>
+      <circle cx="20" cy="20" r="3.6" fill="#0E7C86"/>
+    </g>
+  </defs>
+</svg>
 
 <script src="apps.js"></script>
 <script>
 (function(){
+  /* ── 圖示庫（Lucide 風格線條圖示，stroke 2） ── */
+  const ICONS = {
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    factory: '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M17 18h1M12 18h1M7 18h1"/>',
+    server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',
+    map: '<path d="M14.1 6.2 9.9 4.1a1 1 0 0 0-.8 0l-5.5 2.4A1 1 0 0 0 3 7.4v12a1 1 0 0 0 1.4.9l5.5-2.4 4.2 2.1a1 1 0 0 0 .8 0l5.5-2.4a1 1 0 0 0 .6-.9v-12a1 1 0 0 0-1.4-.9Z"/><path d="M15 5.8v14.4M9 4v14.4"/>',
+    chart: '<path d="M3 3v18h18"/><path d="m7 15 4-5 4 3 5-7"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m2.6 12.1 8.57 3.9a2 2 0 0 0 1.66 0l8.57-3.9"/><path d="m2.6 17.1 8.57 3.9a2 2 0 0 0 1.66 0l8.57-3.9"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    table: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+    grid: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    alert: '<path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+    chevron: '<path d="m9 18 6-6-6-6"/>',
+    arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  };
+  const icon = (name, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.folder}</svg>`;
+
+  /* ── 資料 ── */
   const META = window.OMNIS_META, CATS = window.OMNIS_CATEGORIES, STATUSES = window.OMNIS_STATUSES;
   const APPS = (window.OMNIS_APPS || []).map(a => ({ ...a, status: a.status || "規劃中", tags: a.tags || [], deps: a.deps || [] }));
   const byId = Object.fromEntries(APPS.map(a => [a.id, a]));
-
-  /* 狀態 */
-  const state = { cat: null, status: null, q: "", view: "cards", onlyGap: false, selected: null };
   const $ = (s, el = document) => el.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const soft = hex => hex + "1A"; /* 10% 透明度的分類底色 */
+  const catVars = key => `--c:${CATS[key].color};--c-soft:${soft(CATS[key].color)}`;
+
+  /* 分層：子分類、祖先鏈、遞迴計數 */
+  const childrenOf = key => Object.keys(CATS).filter(k => (CATS[k].parent || null) === key);
+  const chainOf = key => { const out = []; let k = key; while (k && CATS[k]) { out.unshift(k); k = CATS[k].parent || null; } return out; };
+  const descendants = key => [key, ...childrenOf(key).flatMap(descendants)];
+  const appsUnder = key => { const set = new Set(descendants(key)); return APPS.filter(a => set.has(a.cat)); };
+  const rootOf = key => chainOf(key)[0];
 
   /* 對帳：一列缺了哪些欄位 */
   const REQUIRED = [["brief", "說明"], ["owner", "負責人"], ["url", "入口"]];
-  const gapsOf = a => REQUIRED.filter(([k]) => !String(a[k] || "").trim()).map(([, label]) => label);
+  const gapsOf = a => REQUIRED.filter(([k]) => !String(a[k] || "").trim()).map(([, l]) => l);
 
-  /* 品牌 */
+  /* ── 狀態與路由 ── */
+  const state = { path: [], mode: "home", q: "", view: "cards", onlyGap: false, status: null };
+  try { if (localStorage.getItem("omnis.view") === "table") state.view = "table"; } catch {}
+
+  function parseHash() {
+    const h = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+    if (h === "table") { state.mode = "table"; state.path = []; return; }
+    const parts = h.split("/").filter(Boolean);
+    if (parts.length && parts.every(p => CATS[p])) { state.mode = "cat"; state.path = chainOf(parts[parts.length - 1]); return; }
+    state.mode = "home"; state.path = [];
+  }
+  const go = h => { location.hash = h; };
+
+  /* ── 頂欄品牌 ── */
   $("#brand-full").textContent = META.fullName;
-  $("#brand-table").textContent = META.tableName;
-  document.title = `${META.title} ── ${META.tableName}`;
 
-  /* 篩選 */
-  function filtered() {
-    const q = state.q.trim().toLowerCase();
-    return APPS.filter(a =>
-      (!state.cat || a.cat === state.cat) &&
-      (!state.status || a.status === state.status) &&
-      (!state.onlyGap || gapsOf(a).length) &&
-      (!q || [a.id, a.name, a.brief, a.owner, a.note, CATS[a.cat]?.label, ...a.tags].join(" ").toLowerCase().includes(q))
-    );
-  }
-
-  /* ── 比例條與圖例（永遠以全部資料計，不受篩選影響，當成導覽） ── */
-  function renderSpectrum() {
-    const sp = $("#spectrum"), lg = $("#legend");
-    sp.innerHTML = ""; lg.innerHTML = "";
-    sp.classList.toggle("filtered", !!state.cat);
-    for (const key of Object.keys(CATS)) {
-      const n = APPS.filter(a => a.cat === key).length;
-      if (!n) continue;
-      const b = document.createElement("button");
-      b.style.setProperty("--seg", CATS[key].color);
-      b.style.flexGrow = n;
-      b.setAttribute("aria-pressed", String(state.cat === key));
-      b.setAttribute("aria-label", `${key} ${CATS[key].label} ${n} 項`);
-      b.title = `${key} ${CATS[key].label}：${n} 項`;
-      b.innerHTML = `<span>${key}</span>`;
-      b.onclick = () => setCat(state.cat === key ? null : key);
-      sp.appendChild(b);
-      const li = document.createElement("span");
-      li.innerHTML = `<i class="dot" style="--seg:${CATS[key].color}"></i>${key} ${esc(CATS[key].label)}<b>${n}</b>`;
-      lg.appendChild(li);
-    }
-    const tot = document.createElement("span");
-    tot.className = "total";
-    tot.innerHTML = `共 <b>${APPS.length}</b> 項應用`;
-    lg.appendChild(tot);
-  }
-
-  /* ── 側欄與手機用 chips ── */
+  /* ── 側欄 ── */
   function renderNav() {
-    const nc = $("#nav-cat"), ns = $("#nav-status"), ch = $("#chips");
-    const row = (label, n, pressed, onclick, swatchHtml) => {
-      const b = document.createElement("button");
-      b.setAttribute("aria-pressed", String(pressed));
-      b.innerHTML = `${swatchHtml}<span>${esc(label)}</span><span class="count">${n}</span>`;
-      b.onclick = onclick; return b;
+    const body = $("#nav-body");
+    const cur = state.path[state.path.length - 1] || null;
+    const item = (href, label, ico, n, current, extra = "") =>
+      `<a class="nav-item ${extra}" href="${href}" ${current ? 'aria-current="page"' : ""} style="${ico.vars || ""}">${icon(ico.name)}<span>${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
+    const tree = (key, depth) => {
+      const c = CATS[key];
+      const self = item(`#/${chainOf(key).join("/")}`, `${key} ${c.label}`, { name: c.icon, vars: catVars(key) }, appsUnder(key).length, cur === key, depth ? "child" : "");
+      return self + childrenOf(key).map(k => tree(k, depth + 1)).join("");
     };
-    nc.innerHTML = "";
-    nc.appendChild(row("全部分類", APPS.length, !state.cat, () => setCat(null), `<i class="swatch" style="--seg:var(--ink-3)"></i>`));
-    for (const key of Object.keys(CATS)) {
-      const n = APPS.filter(a => a.cat === key).length;
-      nc.appendChild(row(`${key} ${CATS[key].label}`, n, state.cat === key, () => setCat(state.cat === key ? null : key), `<i class="swatch" style="--seg:${CATS[key].color}"></i>`));
-    }
-    ns.innerHTML = "";
-    ns.appendChild(row("全部狀態", APPS.length, !state.status, () => setStatus(null), `<i class="st" style="border-color:transparent"></i>`));
-    for (const s of STATUSES) {
-      const n = APPS.filter(a => a.status === s).length;
-      ns.appendChild(row(s, n, state.status === s, () => setStatus(state.status === s ? null : s), `<i class="st ${s}"></i>`));
-    }
-    /* 缺漏統計 */
-    const gapRows = APPS.filter(a => gapsOf(a).length);
-    const gapCells = APPS.reduce((n, a) => n + gapsOf(a).length, 0);
-    $("#gap-box").innerHTML = `待補對帳<b>${gapRows.length} / ${APPS.length}</b>列還有欄位空白，共 ${gapCells} 格。<br><button id="gap-jump">${state.onlyGap ? "顯示全部" : "只看待補的列"}</button>`;
-    $("#gap-jump").onclick = () => setOnlyGap(!state.onlyGap);
+    const gapRows = APPS.filter(a => gapsOf(a).length).length;
+    body.innerHTML = `
+      <h3>導覽</h3>
+      ${item("#/", "首頁", { name: "home" }, null, state.mode === "home")}
+      ${item("#/table", "應用對帳表", { name: "table" }, APPS.length, state.mode === "table")}
+      <h3>分類</h3>
+      ${childrenOf(null).map(k => tree(k, 0)).join("")}
+      <h3>對帳</h3>
+      ${item("#/table?gap=1", "待補欄位的應用", { name: "alert" }, gapRows, false)}`;
+    body.querySelectorAll("a").forEach(a => a.addEventListener("click", () => { closeNav(); if (a.getAttribute("href") === "#/table?gap=1") { state.onlyGap = true; } }));
+    const last = APPS.map(a => a.updated || "").sort().pop() || "—";
+    $("#nav-foot").textContent = `資料正本 portal/apps.js，${APPS.length} 項，最後更新 ${last}`;
+  }
+  function openNav() { document.body.classList.add("nav-open"); $("#nav-toggle").setAttribute("aria-expanded", "true"); $("#nav-close").focus(); }
+  function closeNav() { document.body.classList.remove("nav-open"); $("#nav-toggle").setAttribute("aria-expanded", "false"); }
+  $("#nav-toggle").onclick = openNav; $("#nav-close").onclick = closeNav; $("#scrim").onclick = closeNav;
 
-    ch.innerHTML = "";
-    const all = document.createElement("button"); all.className = "chip"; all.textContent = "全部";
-    all.setAttribute("aria-pressed", String(!state.cat)); all.onclick = () => setCat(null); ch.appendChild(all);
-    for (const key of Object.keys(CATS)) {
-      const c = document.createElement("button"); c.className = "chip"; c.textContent = `${key} ${CATS[key].label}`;
-      c.setAttribute("aria-pressed", String(state.cat === key)); c.onclick = () => setCat(state.cat === key ? null : key); ch.appendChild(c);
+  /* ── 頁面 ── */
+  function render() {
+    renderNav();
+    const page = $("#page");
+    if (state.q.trim()) return renderSearch(page);
+    if (state.mode === "table") return renderTablePage(page);
+    if (state.mode === "cat") return renderCat(page);
+    renderHome(page);
+  }
+
+  function crumbs(path, tail) {
+    const parts = [`<a href="#/">首頁</a>`];
+    path.forEach((k, i) => parts.push(`<a href="#/${path.slice(0, i + 1).join("/")}">${esc(k)} ${esc(CATS[k].label)}</a>`));
+    if (tail) parts.push(`<span class="here">${esc(tail)}</span>`);
+    else if (parts.length > 1) parts[parts.length - 1] = parts[parts.length - 1].replace("<a ", `<a class="here" `);
+    return `<nav class="crumbs" aria-label="路徑">${parts.join(icon("chevron"))}</nav>`;
+  }
+
+  function tile(key, sub = false) {
+    const c = CATS[key], apps = appsUnder(key), gaps = apps.filter(a => gapsOf(a).length).length;
+    const kids = childrenOf(key).length;
+    return `<a class="tile ${sub ? "sub" : ""}" href="#/${chainOf(key).join("/")}" style="${catVars(key)}">
+      <div class="ico">${icon(c.icon)}</div>
+      <div><div class="code">${esc(key)}</div><h2>${esc(c.label)}</h2>${sub ? "" : `<p>${esc(c.desc || "")}</p>`}</div>
+      <div class="foot"><span class="n">${apps.length} 項</span>${kids ? `<span>${kids} 個子分類</span>` : ""}${gaps ? `<span class="gap">待補 ${gaps}</span>` : ""}${icon("arrow")}</div>
+    </a>`;
+  }
+
+  function renderHome(page) {
+    const gapRows = APPS.filter(a => gapsOf(a).length).length;
+    const roots = childrenOf(null);
+    page.innerHTML = `
+      <div class="hero">
+        <div>
+          <h1>實驗室應用入口<span>${esc(META.tableName)}</span></h1>
+          <p>先選分類，再進到各個應用。所有內容都來自同一張對帳表。</p>
+          <div class="meta"><span>${APPS.length} 項應用</span><span>${roots.length} 個分類</span>${gapRows ? `<button id="go-gap">${gapRows} 項還有欄位待補</button>` : `<span>資料齊全</span>`}</div>
+        </div>
+      </div>
+      <div class="tiles">${roots.map(k => tile(k)).join("")}</div>`;
+    const g = $("#go-gap"); if (g) g.onclick = () => { state.onlyGap = true; go("#/table"); };
+  }
+
+  function renderCat(page) {
+    const key = state.path[state.path.length - 1], c = CATS[key];
+    const kids = childrenOf(key), own = APPS.filter(a => a.cat === key), all = appsUnder(key);
+    const gaps = all.filter(a => gapsOf(a).length).length;
+    page.innerHTML = `
+      ${crumbs(state.path)}
+      <div class="hero" style="${catVars(key)}">
+        <div class="ico">${icon(c.icon)}</div>
+        <div>
+          <h1>${esc(c.label)}<span>${esc(key)}</span></h1>
+          <p>${esc(c.desc || "")}</p>
+          <div class="meta"><span>${all.length} 項應用</span>${gaps ? `<button id="go-gap">${gaps} 項待補</button>` : ""}</div>
+        </div>
+      </div>
+      ${kids.length ? `<section class="section"><div class="section-head"><h2>子分類</h2><span class="n">${kids.length}</span></div><div class="tiles">${kids.map(k => tile(k, true)).join("")}</div></section>` : ""}
+      ${own.length || !kids.length ? `<section class="section">
+        <div class="section-head"><h2>應用</h2><span class="n">${own.length}</span>
+          <div class="tools">
+            <div class="seg" role="group" aria-label="檢視方式">
+              <button id="v-cards" aria-pressed="${state.view === "cards"}">${icon("grid")}卡片</button>
+              <button id="v-table" aria-pressed="${state.view === "table"}">${icon("table")}表格</button>
+            </div>
+            <button class="btn" id="export-md" title="複製成 Markdown 表格">${icon("copy")}複製 Markdown</button>
+          </div>
+        </div>
+        <div id="list"></div></section>` : ""}`;
+    const g = $("#go-gap"); if (g) g.onclick = () => { state.onlyGap = true; state.status = null; go("#/table"); };
+    if ($("#list")) {
+      renderList($("#list"), own);
+      $("#v-cards").onclick = () => setView("cards", () => renderList($("#list"), own));
+      $("#v-table").onclick = () => setView("table", () => renderList($("#list"), own));
+      $("#export-md").onclick = () => copy(toMarkdown(own), `已複製 ${own.length} 列 Markdown 表格`);
     }
   }
 
-  /* ── 主內容 ── */
-  function renderMain() {
-    const main = $("#main"), rows = filtered();
-    main.innerHTML = "";
-    if (!rows.length) {
-      main.innerHTML = `<div class="empty"><b>沒有符合的應用</b>換個關鍵字，或 <button id="reset">清除所有篩選</button>。</div>`;
-      $("#reset").onclick = resetAll; return;
-    }
-    if (state.view === "table") return renderTable(main, rows);
-    const groups = Object.keys(CATS).filter(k => rows.some(a => a.cat === k));
-    for (const key of groups) {
-      const list = rows.filter(a => a.cat === key);
-      const g = document.createElement("section"); g.className = "group"; g.style.setProperty("--seg", CATS[key].color);
-      g.innerHTML = `<div class="group-head"><h2>${key}</h2><span class="label">${esc(CATS[key].label)}</span><span class="n">${list.length} 項</span><p>${esc(CATS[key].desc)}</p></div><div class="grid"></div>`;
-      const grid = $(".grid", g);
-      for (const a of list) grid.appendChild(card(a));
-      main.appendChild(g);
-    }
+  function renderList(el, rows) {
+    if (!rows.length) { el.innerHTML = `<div class="empty"><b>這一類還沒有應用</b>到 apps.js 新增一列，cat 填這個分類的 key。</div>`; return; }
+    if (state.view === "table") { el.innerHTML = tableHtml(rows); bindRows(el); return; }
+    el.innerHTML = `<div class="cards">${rows.map(card).join("")}</div>`;
+    el.querySelectorAll(".card").forEach(b => b.onclick = () => openDrawer(b.dataset.id));
   }
 
   function card(a) {
     const gaps = gapsOf(a);
-    const b = document.createElement("button"); b.className = "card";
-    b.setAttribute("aria-label", `${a.name}，${a.status}，開啟明細`);
-    b.innerHTML = `
+    return `<button class="card" data-id="${esc(a.id)}" style="${catVars(a.cat)}" aria-label="${esc(a.name)}，${esc(a.status)}，開啟明細">
       <span class="id">${esc(a.id)}</span>
       <h3>${esc(a.name)}</h3>
       <p>${a.brief ? esc(a.brief) : `<span style="color:var(--warn)">尚未填說明</span>`}</p>
-      <div class="foot">
-        <span class="status ${a.status}">${esc(a.status)}</span>
-        ${a.confidential ? `<span class="badge conf">機密．地端</span>` : ""}
-        ${gaps.length ? `<span class="badge gap">待補 ${gaps.length}</span>` : ""}
-      </div>
-      ${a.confidential ? `<svg class="lock" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>` : ""}`;
-    b.onclick = () => openDrawer(a.id);
-    return b;
+      <div class="foot"><span class="status ${esc(a.status)}">${esc(a.status)}</span>${a.confidential ? `<span class="pill conf">機密</span>` : ""}${gaps.length ? `<span class="pill gap">待補 ${gaps.length}</span>` : ""}</div>
+      ${a.confidential ? icon("lock", "lock") : ""}
+    </button>`;
   }
 
-  function renderTable(main, rows) {
-    const wrap = document.createElement("div"); wrap.className = "table-wrap";
-    const tr = rows.map(a => {
-      const gaps = gapsOf(a);
-      return `<tr class="${gaps.length ? "gap" : ""}" data-id="${esc(a.id)}" tabindex="0">
-        <td class="cat" style="--seg:${CATS[a.cat].color}"><i class="swatch"></i>${esc(a.cat)}</td>
+  function tableHtml(rows) {
+    return `<div class="table-wrap"><table>
+      <thead><tr><th>分類</th><th>應用</th><th>說明</th><th>狀態</th><th>負責人</th><th>入口</th><th>依賴</th><th></th><th>更新日</th></tr></thead>
+      <tbody>${rows.map(a => `<tr class="${gapsOf(a).length ? "gap" : ""}" data-id="${esc(a.id)}" tabindex="0">
+        <td class="cat" style="${catVars(a.cat)}"><i></i>${esc(a.cat)}</td>
         <td><span class="name">${esc(a.name)}</span><span class="id">${esc(a.id)}</span></td>
         <td>${a.brief ? esc(a.brief) : `<span class="miss">待補</span>`}</td>
-        <td class="st"><span class="status ${a.status}">${esc(a.status)}</span></td>
+        <td class="st"><span class="status ${esc(a.status)}">${esc(a.status)}</span></td>
         <td>${a.owner ? esc(a.owner) : `<span class="miss">待補</span>`}</td>
         <td>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">開啟</a>` : `<span class="miss">待補</span>`}</td>
         <td class="deps">${a.deps.map(d => `<span title="${esc(byId[d]?.name || "")}">${esc(d)}</span>`).join("") || `<span style="color:var(--ink-3)">—</span>`}</td>
-        <td>${a.confidential ? `<span class="badge conf">機密</span>` : ""}</td>
+        <td>${a.confidential ? `<span class="pill conf">機密</span>` : ""}</td>
         <td class="num">${esc(a.updated || "")}</td>
-      </tr>`; }).join("");
-    wrap.innerHTML = `<table>
-      <thead><tr><th>分類</th><th>應用</th><th>說明</th><th>狀態</th><th>負責人</th><th>入口</th><th>依賴</th><th></th><th>更新日</th></tr></thead>
-      <tbody>${tr}</tbody></table>`;
-    wrap.querySelectorAll("tbody tr").forEach(r => {
+      </tr>`).join("")}</tbody></table></div>`;
+  }
+  function bindRows(el) {
+    el.querySelectorAll("tbody tr").forEach(r => {
       r.onclick = e => { if (e.target.closest("a")) return; openDrawer(r.dataset.id); };
       r.onkeydown = e => { if (e.key === "Enter") openDrawer(r.dataset.id); };
     });
-    main.appendChild(wrap);
   }
 
-  /* ── 抽屜 ── */
+  function renderTablePage(page) {
+    const rows = APPS.filter(a => (!state.status || a.status === state.status) && (!state.onlyGap || gapsOf(a).length));
+    const gapRows = APPS.filter(a => gapsOf(a).length).length;
+    page.innerHTML = `
+      ${crumbs([], "應用對帳表")}
+      <div class="hero"><div>
+        <h1>應用對帳表<span>${APPS.length} 項</span></h1>
+        <p>每一列對應 apps.js 的一筆。橘色標記的列還有欄位沒填。</p>
+      </div></div>
+      <div class="filters" id="filters">
+        <button class="chip" data-s="" aria-pressed="${!state.status}">全部<span class="n">${APPS.length}</span></button>
+        ${STATUSES.map(s => `<button class="chip" data-s="${s}" aria-pressed="${state.status === s}">${s}<span class="n">${APPS.filter(a => a.status === s).length}</span></button>`).join("")}
+        <button class="chip" id="f-gap" aria-pressed="${state.onlyGap}" style="margin-left:auto">${icon("alert")}只看待補<span class="n">${gapRows}</span></button>
+        <button class="btn" id="export-md">${icon("copy")}複製 Markdown</button>
+      </div>
+      <div id="list">${rows.length ? tableHtml(rows) : `<div class="empty"><b>沒有符合的列</b><button id="reset">清除篩選</button></div>`}</div>`;
+    bindRows($("#list"));
+    page.querySelectorAll(".chip[data-s]").forEach(b => b.onclick = () => { state.status = b.dataset.s || null; render(); });
+    $("#f-gap").onclick = () => { state.onlyGap = !state.onlyGap; render(); };
+    $("#export-md").onclick = () => copy(toMarkdown(rows), `已複製 ${rows.length} 列 Markdown 表格`);
+    const r = $("#reset"); if (r) r.onclick = () => { state.status = null; state.onlyGap = false; render(); };
+  }
+
+  function renderSearch(page) {
+    const q = state.q.trim().toLowerCase();
+    const rows = APPS.filter(a => [a.id, a.name, a.brief, a.owner, a.note, CATS[a.cat]?.label, ...a.tags].join(" ").toLowerCase().includes(q));
+    page.innerHTML = `
+      <div class="hero"><div><h1>搜尋<span>「${esc(state.q.trim())}」</span></h1><p>${rows.length ? `找到 ${rows.length} 項` : "沒有符合的應用，換個關鍵字試試。"}</p></div></div>
+      <div class="results">${rows.map(a => `<button class="result" data-id="${esc(a.id)}" style="${catVars(a.cat)}"><i></i><div><div class="t">${esc(a.name)}</div><div class="b">${esc(a.brief || "尚未填說明")}</div></div><span class="path">${chainOf(a.cat).map(k => CATS[k].label).join(" › ")}</span></button>`).join("")}</div>`;
+    page.querySelectorAll(".result").forEach(b => b.onclick = () => openDrawer(b.dataset.id));
+  }
+
+  /* ── 明細抽屜 ── */
   function openDrawer(id) {
     const a = byId[id]; if (!a) return;
-    state.selected = id;
-    const d = $("#drawer"), cat = CATS[a.cat], gaps = gapsOf(a);
+    const d = $("#drawer"), gaps = gapsOf(a), root = rootOf(a.cat);
     const usedBy = APPS.filter(x => x.deps.includes(a.id));
-    d.hidden = false; d.style.setProperty("--seg", cat.color);
+    d.hidden = false; d.style.cssText = catVars(root);
     d.innerHTML = `
       <header>
+        <div class="ico">${icon(CATS[root].icon)}</div>
         <div>
-          <div class="cat-tag">${esc(a.cat)} ${esc(cat.label)}</div>
+          <div class="path">${chainOf(a.cat).map(k => esc(CATS[k].label)).join(" › ")}　${esc(a.id)}</div>
           <h2 id="d-title">${esc(a.name)}</h2>
-          <div class="id">${esc(a.id)}　<span class="status ${a.status}">${esc(a.status)}</span>${a.confidential ? `　<span class="badge conf">機密．地端限定</span>` : ""}</div>
+          <div class="foot"><span class="status ${esc(a.status)}">${esc(a.status)}</span>${a.confidential ? `　<span class="pill conf">機密．地端限定</span>` : ""}</div>
         </div>
-        <button class="close" id="d-close" aria-label="關閉"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <button class="icon-btn close" id="d-close" aria-label="關閉">${icon("x")}</button>
       </header>
       <dl>
         <dt>說明</dt><dd class="${a.brief ? "" : "miss"}">${a.brief ? esc(a.brief) : "待補"}</dd>
         <dt>負責人</dt><dd class="${a.owner ? "" : "miss"}">${a.owner ? esc(a.owner) : "待補"}</dd>
         <dt>入口</dt><dd class="${a.url ? "" : "miss"}">${a.url ? `<a class="entry" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url)}</a>` : "待補"}</dd>
         <dt>標籤</dt><dd class="tags">${a.tags.length ? a.tags.map(t => `<span>${esc(t)}</span>`).join("") : `<span style="color:var(--ink-3)">—</span>`}</dd>
-        <dt>依賴</dt><dd class="deps">${a.deps.length ? a.deps.map(x => depBtn(x)).join("") : `<span style="color:var(--ink-3)">不依賴其他應用</span>`}</dd>
+        <dt>依賴</dt><dd class="deps">${a.deps.length ? a.deps.map(depBtn).join("") : `<span style="color:var(--ink-3)">不依賴其他應用</span>`}</dd>
         <dt>被誰用</dt><dd class="deps">${usedBy.length ? usedBy.map(x => depBtn(x.id)).join("") : `<span style="color:var(--ink-3)">目前沒有應用依賴它</span>`}</dd>
         <dt>更新日</dt><dd>${esc(a.updated || "—")}</dd>
         ${a.note ? `<dt>備註</dt><dd>${esc(a.note)}</dd>` : ""}
       </dl>
-      ${gaps.length
-        ? `<div class="gaps"><b>這一列還有 ${gaps.length} 個欄位待補</b>${gaps.join("、")}。到 apps.js 找 <code>${esc(a.id)}</code> 填上即可。</div>`
-        : `<div class="ok">這一列資料齊全。</div>`}
+      ${gaps.length ? `<div class="note gap"><b>還有 ${gaps.length} 個欄位待補</b>${gaps.join("、")}。到 apps.js 找 <code>${esc(a.id)}</code> 填上即可。</div>` : `<div class="note ok">這一列資料齊全。</div>`}
       <div class="actions">
-        <button class="btn" id="d-copy">複製這筆的 JS</button>
-        <button class="btn" id="d-cat">只看 ${esc(a.cat)}</button>
+        <button class="btn" id="d-copy">${icon("copy")}複製這筆的 JS</button>
+        <a class="btn" href="#/${chainOf(a.cat).join("/")}" id="d-go">${icon("arrow")}到 ${esc(CATS[a.cat].label)}</a>
       </div>
       <p class="hint">修改方式：開啟 portal/apps.js，找到 ${esc(a.id)} 那一段，改完存檔、重新整理頁面即生效。</p>`;
     $("#d-close").onclick = closeDrawer;
+    $("#d-go").onclick = closeDrawer;
     $("#d-copy").onclick = () => copy(JSON.stringify(a, null, 2).replace(/"(\w+)":/g, "$1:"), "已複製這筆的 JS 物件");
-    $("#d-cat").onclick = () => { closeDrawer(); setCat(a.cat); };
     d.querySelectorAll(".deps button").forEach(b => b.onclick = () => openDrawer(b.dataset.id));
-    document.body.classList.add("open");
+    document.body.classList.add("drawer-open");
     $("#d-close").focus();
   }
   function depBtn(id) {
     const x = byId[id];
     if (!x) return `<span title="apps.js 裡找不到這個 id">${esc(id)}（不存在）</span>`;
-    return `<button data-id="${esc(id)}" style="--seg2:${CATS[x.cat].color}">${esc(x.name)}</button>`;
+    return `<button data-id="${esc(id)}">${esc(x.name)}</button>`;
   }
-  function closeDrawer() {
-    document.body.classList.remove("open");
-    setTimeout(() => { $("#drawer").hidden = true; }, 200);
-  }
-  $("#scrim").onclick = closeDrawer;
+  function closeDrawer() { document.body.classList.remove("drawer-open"); setTimeout(() => { $("#drawer").hidden = true; }, 220); }
+  $("#dscrim").onclick = closeDrawer;
 
-  /* ── 匯出 ── */
+  /* ── 工具 ── */
   function toMarkdown(rows) {
     const head = "| 分類 | 代號 | 應用 | 說明 | 狀態 | 負責人 | 入口 | 依賴 | 更新日 |\n|---|---|---|---|---|---|---|---|---|";
     const cell = s => String(s ?? "").replace(/\|/g, "\\|");
@@ -498,38 +598,24 @@ body.open .drawer{transform:none}
   }
   async function copy(text, msg) {
     try { await navigator.clipboard.writeText(text); toast(msg); }
-    catch { toast("瀏覽器不允許寫入剪貼簿，請改用 https 或 localhost 開啟"); }
+    catch { toast("瀏覽器不允許寫入剪貼簿，請用 localhost 開啟"); }
   }
   let toastTimer;
   function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200); }
-  $("#export-md").onclick = () => { const r = filtered(); copy(toMarkdown(r), `已複製 ${r.length} 列 Markdown 表格`); };
+  function setView(v, after) { state.view = v; try { localStorage.setItem("omnis.view", v); } catch {} $("#v-cards").setAttribute("aria-pressed", String(v === "cards")); $("#v-table").setAttribute("aria-pressed", String(v === "table")); after(); }
 
-  /* ── 頁尾 ── */
-  function renderFoot() {
-    const last = APPS.map(a => a.updated || "").sort().pop() || "—";
-    $("#foot").innerHTML = `資料正本：<code>portal/apps.js</code>（${APPS.length} 列，最後更新 ${esc(last)}）。頁面所有數字、比例與待補標記都由這一個檔案算出來；新增或修改應用只要改它。`;
-  }
-
-  /* ── 狀態切換 ── */
-  function setCat(c) { state.cat = c; renderAll(); }
-  function setStatus(s) { state.status = s; renderAll(); }
-  function setOnlyGap(v) { state.onlyGap = v; $("#only-gap").setAttribute("aria-pressed", String(v)); renderAll(); }
-  function setView(v) { state.view = v; $("#v-cards").setAttribute("aria-pressed", String(v === "cards")); $("#v-table").setAttribute("aria-pressed", String(v === "table")); try { localStorage.setItem("omnis.view", v); } catch {} renderMain(); }
-  function resetAll() { state.cat = null; state.status = null; state.q = ""; state.onlyGap = false; $("#q").value = ""; $("#only-gap").setAttribute("aria-pressed", "false"); renderAll(); }
-  function renderAll() { renderSpectrum(); renderNav(); renderMain(); }
-
-  $("#v-cards").onclick = () => setView("cards");
-  $("#v-table").onclick = () => setView("table");
-  $("#only-gap").onclick = () => setOnlyGap(!state.onlyGap);
-  $("#q").oninput = e => { state.q = e.target.value; renderMain(); };
+  /* ── 事件 ── */
+  $("#q").oninput = e => { state.q = e.target.value; render(); };
+  window.addEventListener("hashchange", () => { parseHash(); if (location.hash.includes("gap=1")) { state.onlyGap = true; state.mode = "table"; } state.q = ""; $("#q").value = ""; render(); window.scrollTo(0, 0); });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && document.body.classList.contains("open")) closeDrawer();
-    if (e.key === "/" && document.activeElement !== $("#q") && !document.body.classList.contains("open")) { e.preventDefault(); $("#q").focus(); }
+    if (e.key === "Escape") { if (document.body.classList.contains("drawer-open")) closeDrawer(); else if (document.body.classList.contains("nav-open")) closeNav(); else if (state.q) { state.q = ""; $("#q").value = ""; render(); } }
+    if (e.key === "/" && document.activeElement !== $("#q") && !document.body.classList.contains("drawer-open")) { e.preventDefault(); $("#q").focus(); }
   });
 
-  /* 資料檢查：重複 id、未知分類、依賴指到不存在的 id，直接印在主控台方便對帳 */
+  /* 資料檢查 */
   (function lint() {
     const seen = new Set(), problems = [];
+    for (const k of Object.keys(CATS)) { const p = CATS[k].parent; if (p && !CATS[p]) problems.push(`分類 ${k} 的 parent ${p} 不存在`); if (!ICONS[CATS[k].icon]) problems.push(`分類 ${k} 的 icon「${CATS[k].icon}」不在圖示庫`); }
     for (const a of APPS) {
       if (seen.has(a.id)) problems.push(`重複的 id：${a.id}`); seen.add(a.id);
       if (!CATS[a.cat]) problems.push(`${a.id} 的分類 ${a.cat} 不在 OMNIS_CATEGORIES`);
@@ -539,9 +625,8 @@ body.open .drawer{transform:none}
     if (problems.length) { console.warn("[OMNIS 對帳表檢查]\n" + problems.join("\n")); toast(`對帳表有 ${problems.length} 個問題，請看主控台`); }
   })();
 
-  let savedView = null; try { savedView = localStorage.getItem("omnis.view"); } catch {}
-  if (savedView === "table") setView("table");
-  renderAll(); renderFoot();
+  parseHash(); if (location.hash.includes("gap=1")) { state.onlyGap = true; state.mode = "table"; }
+  render();
 })();
 </script>
 </body>
