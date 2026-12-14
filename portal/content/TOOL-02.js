@@ -13,8 +13,10 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
       { kind: "records", label: "進度", hint: "已完成與進行中的功能", items: [
         { title: "定稿轉錄改用 Qwen3-ASR-1.7B", date: "2026-12-14", path: ["已完成"], status: "可用", tags: ["GPU", "中文"],
           summary: "40 分鐘課堂約 2 分鐘轉完、峰值顯存 7.7 GB；合成語音測試錯字率 0.85%（Whisper turbo 4.18%）。GPU 空著才用，每段 60 秒；LLM 一來就停手，剩下改用 Whisper 在 CPU 補完。模型只從官方 Qwen 下載、固定版本、執行時離線。" },
-        { title: "側邊導覽四頁", date: "2026-12-14", path: ["已完成"], status: "可用",
-          summary: "錄音／即時轉錄、錄音紀錄、EEClass 同步（同步狀態、近兩週課程、公告）、逐字稿與輸出（預設格式、預設送蒸餾、轉錄主機狀態）。" },
+        { title: "照架構規劃改版：工作台、錄音紀錄、課表與設定", date: "2026-12-14", path: ["已完成"], status: "可用",
+          summary: "工作台顯示今天的課程、課表同步狀態與最近錄音；即時錄音顯示網路與課程；有逐字稿的錄音可開「逐字稿確認」直接改字、確認課程、下載 TXT／Markdown／SRT／VTT。課表與設定只看同步狀態與預設值。" },
+        { title: "OMNIS 後台", date: "2026-12-14", path: ["進行中"], status: "規劃中",
+          summary: "重新匯入課表、轉錄主機與佇列等管理功能移出 VoxLink，改放全系統後台。" },
         { title: "邊錄邊轉逐字稿", date: "2026-12-14", path: ["已完成"], status: "可用", tags: ["即時"],
           summary: "手機或電腦網頁錄音，每 2 秒上傳一段，幾秒內看到預覽文字；預覽用 CPU，不佔 LLM 的顯卡。" },
         { title: "EEClass 課表自動同步", date: "2026-12-14", path: ["已完成"], status: "可用", tags: ["EEClass"],
@@ -28,8 +30,8 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
       ] },
       { kind: "links", label: "後台與入口", items: [
         { label: "VoxLink 網頁", url: "https://omnis.140-115-82-165.sslip.io/voxlink/", note: "登入金鑰在主機 Datacenter\\_private\\VoxLink-登入金鑰.txt" },
-        { label: "EEClass 同步狀態", url: "https://omnis.140-115-82-165.sslip.io/voxlink/#eeclass", note: "近兩週課程、公告、最後同步時間" },
-        { label: "轉錄主機狀態", url: "https://omnis.140-115-82-165.sslip.io/voxlink/#output", note: "worker 是否在線、用 GPU 還是 CPU" },
+        { label: "錄音紀錄", url: "https://omnis.140-115-82-165.sslip.io/voxlink/#recordings", note: "下載、打包、逐字稿確認" },
+        { label: "課表與設定", url: "https://omnis.140-115-82-165.sslip.io/voxlink/#settings", note: "EEClass 同步狀態、近兩週課程、公告、預設值" },
       ] },
       { kind: "links", label: "文件", items: [
         { label: "README", url: DOC + "README.md", note: "元件、已做、待做、已知問題" },

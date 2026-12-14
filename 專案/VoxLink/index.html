@@ -145,7 +145,8 @@
     .srv-item { padding: 11px 7px; border-top: 1px solid #f0f2f1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px 12px; align-items: center; }
     .srv-item .file-info small { white-space: normal; }
     .login-row input { min-height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 8px; font-size: 12px; }
-    .login-row { display: flex; gap: 8px; padding: 6px 21px 16px; }
+    .login-row { display: flex; gap: 8px; padding: 0; min-width: min(340px, 70vw); }
+    .login-row:not([hidden]) + .privacy { display: none; }
     .login-row input { flex: 1; }
     [hidden] { display: none !important; }
     .history-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding: 34px 0 20px; }
@@ -304,6 +305,43 @@
       .stat { padding: 12px 14px; }
       .line-list li { grid-template-columns: 1fr; gap: 3px; }
     }
+    .bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 22px; align-items: start; padding: 30px 0 24px; }
+    .bench h1 { margin: 6px 0 12px; font-size: clamp(24px, 2.6vw, 32px); }
+    .mode-chip { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 20px; background: var(--teal-soft); color: var(--teal-dark); letter-spacing: 0; text-transform: none; font-size: 10px; }
+    .today-list, .recent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .today-list li { display: grid; grid-template-columns: 104px 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+    .today-list li.now { border-color: var(--teal); box-shadow: inset 3px 0 0 var(--teal); }
+    .today-list li.past { color: var(--muted); }
+    .today-list .t { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+    .today-list small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .today-list .empty, .recent-list .empty { color: var(--muted); font-size: 12px; background: none; border: 0; padding: 4px 0; display: block; }
+    .bench-side { display: grid; gap: 12px; }
+    .bench-side .schedule-pill { width: 100%; }
+    .recent { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; box-shadow: var(--shadow); }
+    .recent-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-size: 12px; }
+    .recent-head a { color: var(--teal); font-size: 11px; text-decoration: none; }
+    .recent-list li button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 7px 8px; border: 0; border-radius: 7px; background: #f7faf9; text-align: left; font-size: 12px; color: var(--ink); }
+    .recent-list li button:hover { background: var(--teal-soft); }
+    .recent-list small { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
+    .live-course { margin-left: 8px; color: var(--teal-dark); font-weight: 600; }
+    .live-state { display: inline-flex; align-items: center; gap: 8px; }
+    .net { border-radius: 20px; padding: 1px 7px; font-size: 10px; font-weight: 700; }
+    .net.ok { background: var(--teal-soft); color: var(--teal-dark); }
+    .net.bad { background: #fbeaea; color: var(--red); }
+    .review-dialog { width: min(760px, calc(100vw - 24px)); }
+    .review-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .review-body { max-height: min(52vh, 520px); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: #fbfdfc; }
+    .review-body .seg { display: grid; grid-template-columns: 64px 1fr; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+    .review-body .seg:last-child { border-bottom: 0; }
+    .review-body .seg span { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; padding-top: 4px; }
+    .review-body textarea { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; resize: vertical; font: inherit; font-size: 13px; line-height: 1.7; padding: 2px 6px; field-sizing: content; min-height: 1.9em; }
+    .review-body textarea:focus { border-color: #b8cfca; background: #fff; outline: none; }
+    .review-body textarea.changed { background: #fff8ec; }
+    .review-body .empty { padding: 14px; color: var(--muted); font-size: 12px; }
+    .review-dl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    .review-dl .btn { padding: 6px 10px; font-size: 11px; }
+    @media (max-width: 860px) { .bench { grid-template-columns: 1fr; padding-top: 22px; } }
+    @media (max-width: 560px) { .today-list li { grid-template-columns: 1fr auto; } .today-list .t { grid-column: 1 / -1; } .review-body .seg { grid-template-columns: 1fr; gap: 0; } }
     @media (prefers-reduced-motion: reduce) { *, *:before, *:after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
   </style>
 </head>
@@ -318,16 +356,13 @@
       </div>
       <nav class="side-nav" aria-label="主要導覽">
         <button class="side-link" id="homeTab" type="button" aria-current="page" aria-controls="homeView">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>錄音／即時轉錄
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>工作台
         </button>
         <button class="side-link" id="recordingsTab" type="button" aria-current="false" aria-controls="recordingsView">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/><path d="M5 3 3 5m16-2 2 2"/></svg>錄音紀錄
         </button>
-        <button class="side-link" id="eeclassTab" type="button" aria-current="false" aria-controls="eeclassView">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3m2 0h3m-8 3h3"/></svg>EEClass 同步
-        </button>
-        <button class="side-link" id="outputTab" type="button" aria-current="false" aria-controls="outputView">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>逐字稿與輸出
+        <button class="side-link" id="settingsTab" type="button" aria-current="false" aria-controls="settingsView">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3m2 0h3m-8 3h3"/></svg>課表與設定
         </button>
       </nav>
       <div class="sidebar-footer">你的個人錄音工作區<br>課表僅用於課程配對與命名</div>
@@ -335,21 +370,31 @@
     <div class="workspace">
     <header class="topbar">
       <div class="top-actions">
+        <div class="login-row" id="loginRow" hidden>
+          <input type="password" id="loginToken" placeholder="輸入 VoxLink 管理金鑰" autocomplete="current-password">
+          <button type="button" class="btn primary" id="loginButton">登入</button>
+        </div>
         <div class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg><span class="offline-only">音檔只在此瀏覽器處理</span><span class="server-only">音檔只送實驗室伺服器</span></div>
         <input class="sr-only" type="file" id="calendarInput" accept=".ics,text/calendar">
       </div>
     </header>
 
     <div class="view active" id="homeView" aria-labelledby="homeTab">
-    <section class="hero">
-      <div>
-        <div class="eyebrow">Voice eXtraction &amp; Linkage</div>
-        <h1>讓每段課堂錄音，<br>都有清楚的歸屬。</h1>
-        <p>上傳音檔或即時錄音；依 EEClass 課表自動帶入課程，整理成一致的檔名。</p>
+    <section class="bench">
+      <div class="bench-main">
+        <div class="eyebrow">工作台 <span class="mode-chip server-only">本人模式</span><span class="mode-chip offline-only">離線模式</span></div>
+        <h1 id="todayTitle">今天的課程</h1>
+        <ul class="today-list" id="todayList"></ul>
       </div>
-      <div class="schedule-pill">
-        <div class="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></div>
-        <div><strong id="scheduleTitle">課表尚未同步</strong><small id="scheduleSub">EEClass 課表自動同步後即可辨識課程</small></div>
+      <div class="bench-side">
+        <div class="schedule-pill">
+          <div class="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg></div>
+          <div><strong id="scheduleTitle">課表尚未同步</strong><small id="scheduleSub">EEClass 課表自動同步後即可辨識課程</small></div>
+        </div>
+        <div class="recent server-only">
+          <div class="recent-head"><strong>最近錄音</strong><a href="#recordings">全部紀錄</a></div>
+          <ul class="recent-list" id="recentList"><li class="empty">登入後顯示</li></ul>
+        </div>
       </div>
     </section>
 
@@ -382,7 +427,7 @@
               <small class="waveform-hint" id="waveformHint">開始錄音後顯示即時聲波</small>
             </div>
             <div class="live-panel" id="livePanel" hidden>
-              <div class="live-head"><strong>即時逐字稿（預覽）</strong><small id="liveStatus"></small></div>
+              <div class="live-head"><strong>即時逐字稿（預覽）<span class="live-course" id="liveCourse"></span></strong><span class="live-state"><span class="net ok" id="liveNet">網路正常</span><small id="liveStatus"></small></span></div>
               <div class="live-text" id="liveText" aria-live="polite"></div>
             </div>
           </div>
@@ -477,10 +522,6 @@
         <small class="archive-note">只選一個檔直接下載；多個打包成 ZIP</small>
         <span class="selection-count" id="selectionCount">已選 0 筆</span>
       </div>
-      <div class="login-row" id="loginRow" hidden>
-        <input type="password" id="loginToken" placeholder="輸入 VoxLink 管理金鑰" autocomplete="current-password">
-        <button type="button" class="btn primary" id="loginButton">登入</button>
-      </div>
       <div class="queue-empty" id="serverEmpty">還沒有上傳的錄音。</div>
       <div class="history-table-wrap">
         <table class="history-table">
@@ -522,35 +563,26 @@
       </section>
     </section>
 
-    <section class="view" id="eeclassView" aria-labelledby="eeclassTab">
+    <section class="view" id="settingsView" aria-labelledby="settingsTab">
       <div class="history-head">
-        <div><h1>EEClass 同步</h1><p>課表每天自動同步（07:40、17:40），停課與改時段的公告會算進課程配對。這裡看同步狀態、近期課程與公告。</p></div>
-        <div class="history-actions"><button type="button" class="btn primary server-only" id="eeclassReimport">立即重新匯入</button></div>
+        <div><h1>課表與設定</h1><p>EEClass 課表每天自動同步，停課與改時段的公告會自動算進課程配對，不用手動匯入。</p></div>
       </div>
       <div class="panel history-empty offline-only">從實驗室 VoxLink 網址開啟，才看得到同步資料。</div>
-      <div class="server-only view-stack">
-        <div class="sync-grid" style="margin:0">
+      <div class="view-stack">
+        <div class="sync-grid server-only" style="margin:0">
           <div class="panel stat"><small>EEClass 最後爬取</small><strong id="syncSource">—</strong></div>
-          <div class="panel stat"><small>VoxLink 匯入</small><strong id="syncImported">—</strong></div>
+          <div class="panel stat"><small>課表更新</small><strong id="syncImported">—</strong></div>
           <div class="panel stat"><small>課程與時段</small><strong id="syncCounts">—</strong></div>
-          <div class="panel stat" id="syncStateBox"><small>狀態</small><strong id="syncState">—</strong></div>
+          <div class="panel stat" id="syncStateBox"><small>同步狀態</small><strong id="syncState">—</strong></div>
         </div>
-        <section class="panel" aria-labelledby="sessionsTitle">
+        <section class="panel server-only" aria-labelledby="sessionsTitle">
           <div class="panel-head"><div><h2 id="sessionsTitle">近兩週課程時段</h2><p>刪除線是停課；公告改過的時段會附註</p></div></div>
           <ul class="line-list" id="sessionList"></ul>
         </section>
-        <section class="panel" aria-labelledby="noticesTitle">
-          <div class="panel-head"><div><h2 id="noticesTitle">課程公告</h2><p>「已套用」= 已經改到課表（改時段、停課）</p></div></div>
+        <section class="panel server-only" aria-labelledby="noticesTitle">
+          <div class="panel-head"><div><h2 id="noticesTitle">課程公告</h2><p>「已套用」＝已經改到課表（改時段、停課）</p></div></div>
           <ul class="line-list" id="noticeList"></ul>
         </section>
-      </div>
-    </section>
-
-    <section class="view" id="outputView" aria-labelledby="outputTab">
-      <div class="history-head">
-        <div><h1>逐字稿與輸出</h1><p>設定逐字稿預設格式、新錄音要不要交給 NoteDistill，並看轉錄主機現在的狀態。</p></div>
-      </div>
-      <div class="view-stack">
         <section class="panel" aria-labelledby="defaultsTitle">
           <div class="panel-head"><div><h2 id="defaultsTitle">預設值</h2><p>只存在這台瀏覽器；每筆錄音仍可在錄音紀錄裡個別改</p></div></div>
           <div class="settings-form">
@@ -560,9 +592,15 @@
             <label class="check"><input type="checkbox" id="defaultDistill" checked>新錄音預設送去 NoteDistill 知識蒸餾</label>
           </div>
         </section>
-        <section class="panel server-only" aria-labelledby="workersTitle">
-          <div class="panel-head"><div><h2 id="workersTitle">轉錄主機</h2><p>定稿用 Qwen3-ASR-1.7B（GPU）；地端 LLM 在用顯卡時改用 Whisper（CPU），即時預覽一律用 CPU</p></div></div>
-          <ul class="line-list" id="workerList"></ul>
+        <section class="panel" aria-labelledby="privacyTitle">
+          <div class="panel-head"><div><h2 id="privacyTitle">資料保留、刪除與錄音告知</h2></div></div>
+          <ul class="line-list">
+            <li><span class="l-when">存放位置</span><span class="l-main">音檔與逐字稿只存在實驗室伺服器，轉錄在實驗室 GPU 主機，不送第三方語音服務。</span><span></span></li>
+            <li><span class="l-when">保留期限</span><span class="l-main">待負責人決定；目前不會自動刪除。</span><span class="chip needs_review">待確認</span></li>
+            <li><span class="l-when">刪除</span><span class="l-main">在「錄音紀錄」刪除一筆，音檔和所有逐字稿版本一起刪除，無法復原。</span><span></span></li>
+            <li><span class="l-when">交給 NoteDistill</span><span class="l-main">只交已定稿、已確認課程的逐字稿與課程資訊；不交音檔與即時預覽文字。</span><span></span></li>
+            <li><span class="l-when">錄音告知</span><span class="l-main">錄音前請告知在場的人；長課堂建議用手機語音備忘錄錄完再上傳。</span><span></span></li>
+          </ul>
         </section>
       </div>
     </section>
@@ -610,6 +648,21 @@
     </form>
   </dialog>
 
+  <dialog class="edit-dialog review-dialog" id="reviewDialog" aria-labelledby="reviewTitle">
+    <form method="dialog" id="reviewForm">
+      <div class="review-top"><h2 id="reviewTitle">逐字稿確認</h2><span class="chip" id="reviewState"></span></div>
+      <p class="hint" id="reviewMeta"></p>
+      <div class="review-body" id="reviewBody" aria-label="逐字稿，可直接修改文字"></div>
+      <div class="filename"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/></svg><span id="reviewFile"></span></div>
+      <div class="review-dl"><span>下載</span><button type="button" class="btn" data-format="txt">TXT</button><button type="button" class="btn" data-format="md">Markdown</button><button type="button" class="btn" data-format="srt">SRT</button><button type="button" class="btn" data-format="vtt">VTT</button></div>
+      <div class="edit-actions">
+        <button type="button" class="btn" id="reviewClose">關閉</button>
+        <button type="button" class="btn" id="reviewCourse">修正課程資料</button>
+        <button type="submit" class="btn primary" id="reviewSave">確認逐字稿並儲存</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="voxlink-live.js"></script>
   <script>
     (() => {
@@ -622,9 +675,12 @@
       let activeView = "home";
       let toastTimer;
 
-      // 側邊導覽：錄音／即時轉錄、錄音紀錄、EEClass 同步、逐字稿與輸出（網址 #eeclass 之類可直接開該頁）
-      const VIEWS = ["home", "recordings", "eeclass", "output"];
+      // 側邊導覽照架構規劃：工作台、錄音紀錄、課表與設定（網址 #recordings、#settings 可直接開該頁）
+      // 同步重新匯入、轉錄主機狀態屬於管理功能，放 OMNIS 後台，不放在這裡
+      const VIEWS = ["home", "recordings", "settings"];
+      const VIEW_ALIAS = { eeclass: "settings", output: "settings" };   // 舊連結
       function switchView(name) {
+        name = VIEW_ALIAS[name] || name;
         if (!VIEWS.includes(name)) name = "home";
         activeView = name;
         for (const v of VIEWS) {
@@ -632,10 +688,9 @@
           $(`#${v}Tab`).setAttribute("aria-current", v === name ? "page" : "false");
         }
         if (location.hash.slice(1) !== name) history.replaceState(null, "", name === "home" ? location.pathname + location.search : `#${name}`);
-        if (name !== "recordings") clearTimeout(pollTimer);
-        if (name === "recordings" && SERVER) refreshServer();
-        if (name === "eeclass" && SERVER) loadEeclass();
-        if (name === "output" && SERVER) loadWorkers();
+        if (name === "settings") clearTimeout(pollTimer);
+        if (name !== "settings" && SERVER) refreshServer();
+        if (name === "settings" && SERVER) loadEeclass();
       }
 
       for (const v of VIEWS) $(`#${v}Tab`).addEventListener("click", () => switchView(v));
@@ -839,7 +894,24 @@
         return events.sort((a, b) => a.start - b.start);
       }
 
+      const hm = new Intl.DateTimeFormat("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+      function renderToday() {
+        const now = new Date();
+        const today = state.events.filter((e) => e.start.toDateString() === now.toDateString()).sort((a, b) => a.start - b.start);
+        $("#todayTitle").textContent = today.length ? `今天的課程 · ${today.length} 堂` : "今天的課程";
+        const next = today.find((e) => !e.allDay && e.end > now);
+        $("#todayList").replaceChildren(...(today.length ? today.map((e) => {
+          const on = !e.allDay && e.start <= now && now <= e.end;
+          const chip = on ? el("span", { className: "chip completed", textContent: "上課中，可以開始錄音" })
+            : e === next ? el("span", { className: "chip", textContent: "下一堂" }) : null;
+          return el("li", { className: on ? "now" : (e.end < now ? "past" : "") },
+            el("span", { className: "t", textContent: e.allDay ? "整天" : `${hm.format(e.start)}–${hm.format(e.end)}` }),
+            el("span", {}, e.title, e.week ? el("small", { textContent: `第 ${e.week} 週` }) : null), chip || el("span"));
+        }) : [el("li", { className: "empty", textContent: state.events.length ? "今天沒有課；錄音會標成未匹配課程，可事後修正。" : "課表還沒載入。" })]));
+      }
+
       function updateScheduleStatus() {
+        renderToday();
         if (!state.events.length) {
           const online = location.protocol === "http:" || location.protocol === "https:";
           $("#scheduleTitle").textContent = online ? "課表尚未同步" : "課表未載入";
@@ -1048,6 +1120,14 @@
         if (atBottom) box.scrollTop = box.scrollHeight;
       }
 
+      function updateNet() {
+        const online = navigator.onLine;
+        $("#liveNet").textContent = online ? "網路正常" : "網路中斷，音訊暫存中";
+        $("#liveNet").className = `net ${online ? "ok" : "bad"}`;
+      }
+      window.addEventListener("online", updateNet);
+      window.addEventListener("offline", updateNet);
+
       async function startLive() {
         $("#recordedAt").value = localDateTimeValue(new Date());
         updateCourseMatch();
@@ -1072,8 +1152,8 @@
             return;
           }
           if (error.status === 401) {
-            $("#loginRow").hidden = false;
-            showToast("即時轉錄要先在「錄音紀錄」登入；這次先在本機錄音，錄完可再上傳。");
+            needLogin();
+            showToast("即時轉錄要先登入（右上角）；這次先在本機錄音，錄完可再上傳。");
           } else {
             showToast(`無法即時轉錄（${error.message}）；先在本機錄音。`);
           }
@@ -1082,6 +1162,8 @@
         }
         $("#recordButton").disabled = false;
         $("#liveText").textContent = "";
+        $("#liveCourse").textContent = course || (state.matchedEvent ? state.matchedEvent.title : "未指定課程");
+        updateNet();
         $("#livePanel").hidden = false;
         startVisualizer(liveSession.stream);
         state.startedAt = Date.now();
@@ -1176,9 +1258,17 @@
       const recordingFormats = new Map();
       let pollTimer;
 
+      // 沒登入時登入框放在頂列，每一頁都看得到；按鈕沒反應多半是這個
+      function needLogin() {
+        const row = $("#loginRow");
+        if (row.hidden) showToast("請先登入：在右上角輸入 VoxLink 金鑰。");
+        row.hidden = false;
+        $("#loginToken").focus();
+      }
+
       async function api(path, options = {}) {
         const response = await fetch(`api/v1/${path}`, { credentials: "same-origin", ...options });
-        if (response.status === 401) { $("#loginRow").hidden = false; throw new Error("401"); }
+        if (response.status === 401) { needLogin(); throw new Error("401"); }
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`);
@@ -1217,13 +1307,14 @@
         tail || el("span"));
       const emptyItem = (text) => el("li", {}, el("span", { className: "empty", textContent: text }));
 
+      // 課表與設定頁：同步狀態（唯讀）
       async function loadEeclass() {
         try {
           const [n, c] = await Promise.all([api("courses/notices"), api("courses")]);
           $("#syncSource").textContent = showWhen(n.source_last_run);
           $("#syncImported").textContent = n.imported_at ? showWhen(n.imported_at) : "尚未匯入";
           $("#syncCounts").textContent = `${c.courses.length} 門課 · ${c.events.length} 個時段`;
-          $("#syncState").textContent = n.last_error ? `匯入失敗：${n.last_error}` : (n.imported_at ? "正常" : "等第一次同步");
+          $("#syncState").textContent = n.last_error ? "同步出錯，已通知管理者看後台" : (n.imported_at ? "正常" : "等第一次同步");
           $("#syncStateBox").classList.toggle("warn", Boolean(n.last_error));
           const from = Date.now() - 864e5, to = Date.now() + 14 * 864e5;
           const soon = c.events.filter((e) => { const t = new Date(e.start).getTime(); return t >= from && t <= to; });
@@ -1237,39 +1328,6 @@
             x.course, x.applied ? el("span", { className: "chip completed", textContent: "已套用" }) : null)) : [emptyItem("沒有公告。")]));
         } catch (error) {
           if (error.message !== "401") showToast(`讀取 EEClass 同步資料失敗：${error.message}`);
-        }
-      }
-
-      $("#eeclassReimport").addEventListener("click", async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-          const r = await api("courses/import-eeclass", { method: "POST" });
-          showToast(`已重新匯入：${r.event_count} 個時段，重新配對 ${r.rematched} 筆錄音。`);
-          loadCourses();
-          loadEeclass();
-        } catch (error) {
-          if (error.message !== "401") showToast(`重新匯入失敗：${error.message}`);
-        } finally { button.disabled = false; }
-      });
-
-      // ── 逐字稿與輸出頁：轉錄主機狀態 ───────────────────────────────
-      async function loadWorkers() {
-        try {
-          const st = await api("status");
-          const items = st.workers.map((w) => {
-            const ageMin = (Date.now() - new Date(w.seen_at).getTime()) / 60000;
-            const info = w.info || {};
-            const vram = info.vram ? `顯卡剩 ${(info.vram.free / 1024).toFixed(1)} / ${(info.vram.total / 1024).toFixed(1)} GB` : "";
-            return lineItem(showWhen(w.seen_at), w.worker_id, [info.reason, vram].filter(Boolean).join(" · "),
-              el("span", { className: `chip ${ageMin < 3 ? "completed" : "failed"}`, textContent: ageMin < 3 ? (info.device === "cuda" ? "GPU" : "CPU") : "沒有回報" }));
-          });
-          const q = st.queue || {};
-          const queueText = ["queued", "transcribing", "live", "needs_review", "failed"].filter((k) => q[k]).map((k) => `${STATUS[k]} ${q[k]}`).join(" · ") || "佇列是空的";
-          items.push(lineItem("佇列", queueText, "", null));
-          $("#workerList").replaceChildren(...(st.workers.length ? items : [emptyItem("轉錄主機還沒連上。"), ...items]));
-        } catch (error) {
-          if (error.message !== "401") showToast(`讀取轉錄主機狀態失敗：${error.message}`);
         }
       }
 
@@ -1353,7 +1411,7 @@
           const distill = el("input", { type: "checkbox", checked: rec.send_to_distill });
           distill.setAttribute("aria-label", `${rec.filename} 送去 NoteDistill 知識蒸餾`);
           distill.addEventListener("change", () => patch(rec.id, { send_to_distill: distill.checked }));
-          const edit = el("td", { className: "c-edit" }, rec.status === "live" ? null : editButton(rec));
+          const edit = el("td", { className: "c-edit" }, rec.status === "live" ? null : (hasTranscript(rec) ? reviewButton(rec) : editButton(rec)));
           if (rec.status === "failed") {
             const retry = el("button", { type: "button", className: "btn", textContent: "重試" });
             retry.addEventListener("click", () => api(`recordings/${rec.id}/retry`, { method: "POST" }).then(refreshServer).catch((e) => showToast(e.message)));
@@ -1387,8 +1445,21 @@
         updateArchiveControls();
       }
 
+      function renderRecent(recordings) {
+        const recent = [...recordings].sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at)).slice(0, 3);
+        $("#recentList").replaceChildren(...(recent.length ? recent.map((rec) => {
+          const button = el("button", { type: "button" },
+            el("span", {}, rec.course_name ? `${rec.course_name}${rec.week ? ` · 第 ${rec.week} 週` : ""}` : rec.filename,
+              el("small", { textContent: formatDate(new Date(rec.recorded_at)) })),
+            el("span", { className: `chip ${rec.status}`, textContent: STATUS[rec.status] || rec.status }));
+          button.addEventListener("click", () => (hasTranscript(rec) ? openReview(rec) : switchView("recordings")));
+          return el("li", {}, button);
+        }) : [el("li", { className: "empty", textContent: "還沒有錄音。" })]));
+      }
+
       function renderServer(recordings) {
         serverRecordings = recordings;
+        renderRecent(recordings);
         const availableIds = new Set(recordings.map((rec) => rec.id));
         for (const set of [pickedAudio, pickedTranscript]) for (const id of [...set]) if (!availableIds.has(id)) set.delete(id);
         const courseFilter = $("#historyCourseFilter");
@@ -1626,6 +1697,79 @@
         }
       });
 
+      // ── 錄音檢視／確認：改逐字稿文字、確認課程、下載 ─────────────────
+      let reviewing = null;
+      const clock = (t) => { const x = Math.floor(t); return `${String(Math.floor(x / 3600)).padStart(2, "0")}:${String(Math.floor(x / 60) % 60).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
+
+      function reviewButton(rec) {
+        const todo = rec.status === "needs_review" || !rec.course_confirmed;
+        const button = el("button", { type: "button", className: todo ? "btn primary" : "btn", textContent: todo ? "確認" : "檢視" });
+        button.addEventListener("click", () => openReview(rec));
+        return button;
+      }
+
+      async function openReview(rec) {
+        reviewing = { rec, segments: [] };
+        const course = rec.course_name ? `${rec.course_name}${rec.week ? ` · 第 ${rec.week} 週` : ""}` : (rec.course_confirmed ? "非課程" : "未匹配課程");
+        $("#reviewMeta").textContent = [formatDate(new Date(rec.recorded_at)), course, rec.topic, `逐字稿第 ${rec.transcript_version} 版`].filter(Boolean).join(" · ");
+        $("#reviewFile").textContent = rec.filename;
+        const done = rec.course_confirmed && rec.status !== "needs_review";
+        $("#reviewState").className = `chip ${done ? "completed" : "needs_review"}`;
+        $("#reviewState").textContent = done ? "已確認" : "待確認";
+        $("#reviewBody").replaceChildren(el("div", { className: "empty", textContent: "載入逐字稿…" }));
+        $("#reviewDialog").showModal();
+        try {
+          const data = await api(`recordings/${rec.id}/transcript?format=json`);
+          if (!reviewing || reviewing.rec !== rec) return;
+          reviewing.segments = data.segments;
+          $("#reviewBody").replaceChildren(...(data.segments.length ? data.segments.map((seg, i) => {
+            const box = el("textarea", { rows: 1, value: seg.text });
+            box.dataset.i = i;
+            box.setAttribute("aria-label", `${clock(seg.start)} 的逐字稿`);
+            box.addEventListener("input", () => box.classList.toggle("changed", box.value !== seg.text));
+            return el("div", { className: "seg" }, el("span", { textContent: clock(seg.start) }), box);
+          }) : [el("div", { className: "empty", textContent: "這段錄音沒有辨識出文字。" })]));
+        } catch (error) {
+          if (error.message !== "401") $("#reviewBody").replaceChildren(el("div", { className: "empty", textContent: `讀取逐字稿失敗：${error.message}` }));
+        }
+      }
+
+      $("#reviewClose").addEventListener("click", () => $("#reviewDialog").close());
+      $("#reviewDialog").addEventListener("close", () => { reviewing = null; });
+      $("#reviewCourse").addEventListener("click", () => { const rec = reviewing.rec; $("#reviewDialog").close(); openEditor(rec); });
+      for (const button of $("#reviewDialog").querySelectorAll("[data-format]")) {
+        button.addEventListener("click", () => reviewing && downloadTranscript(reviewing.rec, button.dataset.format));
+      }
+      $("#reviewForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!reviewing) return;
+        const { rec, segments } = reviewing;
+        const boxes = [...$("#reviewBody").querySelectorAll("textarea")];
+        const edited = boxes.some((box) => box.value !== segments[Number(box.dataset.i)].text);
+        $("#reviewSave").disabled = true;
+        try {
+          if (edited) {
+            const body = { segments: segments.map((seg, i) => ({ start: seg.start, end: seg.end, text: boxes[i].value.trim() })).filter((seg) => seg.text) };
+            await api(`recordings/${rec.id}/transcript`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+          }
+          if (!rec.course_confirmed && rec.course_name) {
+            await api(`recordings/${rec.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ course_name: rec.course_name }) });
+          }
+          $("#reviewDialog").close();
+          if (!rec.course_confirmed && !rec.course_name) {
+            showToast(edited ? "逐字稿已存；這段還沒有課程，請修正課程資料。" : "這段還沒有課程，請修正課程資料。");
+            openEditor(rec);
+          } else {
+            showToast(edited ? "已儲存修改並確認。" : "已確認。");
+          }
+          refreshServer();
+        } catch (error) {
+          if (error.message !== "401") showToast(`儲存失敗：${error.message}`);
+        } finally {
+          $("#reviewSave").disabled = false;
+        }
+      });
+
       function patch(id, body) {
         return api(`recordings/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
           .then(refreshServer).catch((error) => showToast(error.message));
@@ -1638,7 +1782,7 @@
           $("#loginRow").hidden = true;
           renderServer(recordings);
           const busy = recordings.some((rec) => rec.status === "queued" || rec.status === "transcribing");
-          if (activeView === "recordings") pollTimer = setTimeout(refreshServer, busy ? 8000 : 60000);
+          if (activeView !== "settings") pollTimer = setTimeout(refreshServer, busy ? 8000 : 60000);
         } catch (error) {
           if (error.message !== "401" && activeView === "recordings") pollTimer = setTimeout(refreshServer, 30000);
         }
@@ -1672,8 +1816,7 @@
             $("#saveHint").textContent = "已上傳；轉錄完成後可在「錄音紀錄」下載逐字稿";
             state.file = null;
           } else if (xhr.status === 401) {
-            $("#loginRow").hidden = false;
-            showToast("請先登入。");
+            needLogin();
           } else {
             let detail = `HTTP ${xhr.status || "連線中斷"}`;
             try { detail = JSON.parse(xhr.responseText).detail || detail; } catch (error) { /* 非 JSON */ }
@@ -1691,7 +1834,7 @@
         $("#uploadButton").addEventListener("click", uploadCurrent);
         $("#loginButton").addEventListener("click", () => {
           api("session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: $("#loginToken").value }) })
-            .then(() => { $("#loginToken").value = ""; loadCourses(); refreshServer(); })
+            .then(() => { $("#loginToken").value = ""; $("#loginRow").hidden = true; showToast("已登入。"); loadCourses().then(() => switchView(activeView)); })
             .catch((error) => showToast(error.message === "401" ? "金鑰錯誤。" : error.message));
         });
         $("#loginToken").addEventListener("keydown", (event) => { if (event.key === "Enter") $("#loginButton").click(); });
