@@ -29,7 +29,7 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
           summary: "網頁與 API 在 VM 容器、經 NPM 走 omnis 網域 /voxlink/；轉錄程式在主機登入後自動啟動。HTTPS 上傳到轉錄完成已實測。還要測 iPhone 長時間錄音；校外（手機網路）連不到。" },
       ] },
       { kind: "links", label: "後台與入口", items: [
-        { label: "VoxLink 網頁", url: "https://omnis.140-115-82-165.sslip.io/voxlink/", note: "登入金鑰在主機 Datacenter\\_private\\VoxLink-登入金鑰.txt" },
+        { label: "VoxLink 網頁", url: "https://omnis.140-115-82-165.sslip.io/voxlink/", note: "校內網路直接開，不用登入" },
         { label: "錄音紀錄", url: "https://omnis.140-115-82-165.sslip.io/voxlink/#recordings", note: "下載、打包、逐字稿確認" },
         { label: "課表與設定", url: "https://omnis.140-115-82-165.sslip.io/voxlink/#settings", note: "EEClass 同步狀態、近兩週課程、公告、預設值" },
       ] },

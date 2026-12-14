@@ -29,6 +29,8 @@ class Settings:
     eeclass_check_min: int = field(default_factory=lambda: int(_env("VOXLINK_EECLASS_CHECK_MIN", "10")))
     live_idle_min: int = field(default_factory=lambda: int(_env("VOXLINK_LIVE_IDLE_MIN", "10")))
     secure_cookie: bool = field(default_factory=lambda: _env("VOXLINK_SECURE_COOKIE", "1") == "1")
+    # 1 = 網頁不用登入金鑰（負責人 2026-12-14 決定）。只靠 NPM 的校內 IP 限制擋人；worker 與 NoteDistill 金鑰照舊
+    open_access: bool = field(default_factory=lambda: _env("VOXLINK_OPEN_ACCESS", "0") == "1")
 
     def __post_init__(self) -> None:
         self.data_dir = Path(self.data_dir)

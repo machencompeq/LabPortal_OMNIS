@@ -232,3 +232,12 @@ def test_rejects_non_audio_and_oversize(client, tmp_path):
     r = small.post("/api/v1/recordings", headers=A, files={"file": ("a.wav", b"0" * (1024 * 1024 + 1), "audio/wav")})
     assert r.status_code == 413
     assert not any((tmp_path / "s" / "audio").rglob("*.wav"))
+
+
+def test_open_access_needs_no_login_but_worker_still_does(tmp_path):
+    """VOXLINK_OPEN_ACCESS=1：網頁不用金鑰；worker 與 NoteDistill 介面仍要金鑰。"""
+    c = TestClient(create_app(Settings(data_dir=tmp_path, admin_token=ADMIN, worker_token=WORKER,
+                                       notedistill_token="nd", open_access=True)))
+    assert c.get("/api/v1/recordings").status_code == 200
+    assert c.post("/api/v1/worker/claim", json={"worker_id": "w"}).status_code == 401
+    assert c.get("/api/v1/handoff/notedistill").status_code == 401

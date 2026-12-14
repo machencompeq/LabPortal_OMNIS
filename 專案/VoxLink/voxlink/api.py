@@ -118,6 +118,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
 
     def owner(request: Request) -> int:
+        if cfg.open_access:
+            return 1
         if _same(_bearer(request), cfg.admin_token) or _same(request.cookies.get(COOKIE, ""), cfg.admin_token):
             return 1
         raise HTTPException(401, "需要登入")
