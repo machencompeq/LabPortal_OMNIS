@@ -23,6 +23,7 @@ class FakeOllama:
         self.loaded = ["qwen3:14b"]
         self.unloaded = []
         self.gen_seconds = gen_seconds
+        self.paths = []
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -40,11 +41,13 @@ class FakeOllama:
                 self.wfile.write(data)
 
             def do_GET(self):
+                outer.paths.append(self.path)
                 if self.path == "/api/ps":
                     return self._json({"models": [{"name": n} for n in outer.loaded]})
                 self._json({"data": []})
 
             def do_POST(self):
+                outer.paths.append(self.path)
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                 if body.get("keep_alive") == 0:
                     outer.unloaded.append(body["model"])
@@ -80,17 +83,30 @@ def call(port, method, path, body=None, timeout=10):
 class GateTests(unittest.TestCase):
     def start(self, gen_seconds=0.0, free=15000):
         self.ollama = FakeOllama(gen_seconds)
+        self.images = FakeOllama()          # 假的生圖服務，只看請求有沒有轉到它
         self.free = free
-        self.gate = gpu_gate.Gate(self.ollama.addr, vram=lambda: self.free)
+        self.gate = gpu_gate.Gate(self.ollama.addr, vram=lambda: self.free, images=self.images.addr)
         proxy, control = gpu_gate.serve(self.gate, 0, 0)
         self.addCleanup(proxy.shutdown)
         self.addCleanup(control.shutdown)
         self.addCleanup(self.ollama.srv.shutdown)
+        self.addCleanup(self.images.srv.shutdown)
         self.proxy, self.control = proxy.server_address[1], control.server_address[1]
 
     def acquire(self, job="生圖", need=12000, wait=5):
         status, text = call(self.control, "POST", "/acquire", {"job": job, "need_mib": need, "wait_s": wait}, 30)
         return status, json.loads(text)
+
+    def test_images_go_to_imagegen_and_never_wait(self):
+        """生圖請求轉給生圖服務；就算大任務拿著租約也不擋（生圖服務自己會排隊申請租約）。"""
+        self.start()
+        self.assertEqual(self.acquire()[0], 200)
+        started = time.time()
+        status, _ = call(self.proxy, "POST", "/v1/images/jobs", {"prompt": "貓"})
+        self.assertEqual(status, 200)
+        self.assertLess(time.time() - started, 2)
+        self.assertIn("/v1/images/jobs", self.images.paths)
+        self.assertNotIn("/v1/images/jobs", self.ollama.paths)
 
     def test_proxy_passes_through_when_free(self):
         self.start()

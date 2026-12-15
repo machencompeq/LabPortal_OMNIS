@@ -37,6 +37,20 @@ function Start-Gate {
     }
 }
 
+# 地端生圖服務（../imagegen/server.py，127.0.0.1:11438）：仲裁器把 /v1/images/ 轉給它。閒置不佔顯卡。
+$imgDir = Join-Path $PSScriptRoot "..\imagegen"
+$imgPy  = Join-Path $imgDir ".venv\Scripts\python.exe"
+$imgLog = Join-Path $logDir "imagegen.log"
+function Start-ImageGen {
+    if (-not (Test-Path $imgPy)) { return }
+    $alive = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like "*imagegen*server.py*" }
+    if (-not $alive) {
+        Write-Log "啟動生圖服務"
+        $env:PYTHONIOENCODING = "utf-8"
+        Start-Process -FilePath cmd.exe -WorkingDirectory $imgDir -ArgumentList "/c `"`"$imgPy`" `"$imgDir\server.py`" >> `"$imgLog`" 2>&1`"" -WindowStyle Hidden
+    }
+}
+
 while ($true) {
     & $py $check --as LOCALLLM --need gpu 2>$null
     $reserved = ($LASTEXITCODE -eq 75)
@@ -50,5 +64,6 @@ while ($true) {
         Start-Process -FilePath cmd.exe -ArgumentList "/c `"`"$exe`" serve >> `"$log`" 2>&1`"" -WindowStyle Hidden
     }
     Start-Gate
+    Start-ImageGen
     Start-Sleep -Seconds 60
 }

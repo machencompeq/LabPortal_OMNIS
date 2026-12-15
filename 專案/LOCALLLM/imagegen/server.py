@@ -1,0 +1,275 @@
+"""地端生圖網頁服務：給 Portal 對話頁的「生圖」開關用。只綁 127.0.0.1:11438。
+
+外面怎麼進來：瀏覽器 → VM NPM `/v1/`（API 金鑰、只限校內）→ 反向 SSH 通道 → GPU 仲裁器 11436
+→ 仲裁器看到 `/v1/images/` 就轉來這裡。所以這裡不再驗金鑰，也絕不能綁到 127.0.0.1 以外。
+
+API（工作制：送出後立刻回 ID，回頭查；排隊再久也不會撞到 NPM 600 秒逾時，切走分頁也不會掉）
+  POST   /v1/images/jobs        {"prompt": "...", "size": "1024x1024", "n": 1, "seed": 42}
+                                → 202 {"id", "status": "queued", "position"}
+  GET    /v1/images/jobs/{id}   → {"id", "status": queued|waiting_gpu|running|done|error|cancelled,
+                                   "position", "message", "images": [{"b64_png", "seed", "seconds"}]}
+  DELETE /v1/images/jobs/{id}   取消還沒開始的工作
+  GET    /v1/images/status      佇列概況（給服務狀態頁）
+
+做法：一條工作執行緒。手上有排隊的工作就向 GPU 仲裁器拿租約（LLM 退讓），把當下排隊的工作一次做完
+（文字編碼一次、模型載一次），再歸還顯卡。不存提示詞與圖片到磁碟，結果只在記憶體留 RESULT_TTL_S。
+修圖（mode=edit）介面先保留，修圖模型實測通過前回 501。
+
+只用標準函式庫＋engine.py；用 imagegen 的 venv 跑：.venv\\Scripts\\python.exe server.py
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import sys
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve()
+sys.path.insert(0, str(ROOT.parents[2] / "ComputeQueue"))
+
+HOST = "127.0.0.1"
+PORT = int(os.environ.get("IMAGEGEN_PORT", "11438"))
+MAX_QUEUE = 10                 # 排隊上限（不含正在做的）
+MAX_PROMPT = 1000              # 字
+MAX_N = 4                      # 一次最多幾張
+GPU_WAIT_S = 1800              # 最多等顯卡多久
+RESULT_TTL_S = 3600            # 結果在記憶體留多久
+# 約 1 百萬像素的幾種比例；峰值顯存是用 1024×1024 量的，更大的尺寸沒驗證過，不開放
+SIZES = {"1024x1024", "1152x896", "896x1152", "1216x832", "832x1216", "1344x768", "768x1344"}
+
+
+def log(msg: str) -> None:
+    print(time.strftime("%Y-%m-%dT%H:%M:%S"), msg, flush=True)
+
+
+class Jobs:
+    """工作表＋排隊。engine 由外面傳進來（測試時換成假的）。"""
+
+    def __init__(self, engine, lease_fn, status_fn):
+        self.engine = engine
+        self.lease_fn = lease_fn            # gpu_lease(job, need_mib, wait_s) context manager
+        self.status_fn = status_fn          # gate_status()
+        self.cond = threading.Condition()
+        self.jobs: dict[str, dict] = {}
+        self.queue: list[str] = []
+        self.state = "idle"                 # idle | waiting_gpu | running
+
+    # ── 給 HTTP 用 ──
+    def submit(self, body: dict) -> tuple[int, dict]:
+        if body.get("mode", "generate") == "edit":
+            return 501, {"error": {"message": "修圖模型還在測試，暫時只能生圖", "type": "not_ready"}}
+        prompt = str(body.get("prompt") or "").strip()
+        if not prompt:
+            return 400, {"error": {"message": "提示詞是空的", "type": "invalid_request"}}
+        if len(prompt) > MAX_PROMPT:
+            return 400, {"error": {"message": f"提示詞太長（上限 {MAX_PROMPT} 字）", "type": "invalid_request"}}
+        size = str(body.get("size") or "1024x1024")
+        if size not in SIZES:
+            return 400, {"error": {"message": f"尺寸只能是 {', '.join(sorted(SIZES))}", "type": "invalid_request"}}
+        try:
+            n = int(body.get("n", 1))
+            seed = None if body.get("seed") in (None, "") else int(body["seed"]) % 2**31
+        except (TypeError, ValueError):
+            return 400, {"error": {"message": "n、seed 要是整數", "type": "invalid_request"}}
+        if not 1 <= n <= MAX_N:
+            return 400, {"error": {"message": f"一次 1 到 {MAX_N} 張", "type": "invalid_request"}}
+        width, height = (int(x) for x in size.split("x"))
+        with self.cond:
+            self._expire()
+            if len(self.queue) >= MAX_QUEUE:
+                return 429, {"error": {"message": "生圖排隊已滿，請稍後再試", "type": "queue_full"}}
+            job = {"id": uuid.uuid4().hex[:12], "status": "queued", "prompt": prompt, "width": width,
+                   "height": height, "n": n, "seed": seed, "created": time.time(), "message": "", "images": []}
+            self.jobs[job["id"]] = job
+            self.queue.append(job["id"])
+            self.cond.notify_all()
+            return 202, self.view(job)
+
+    def get(self, job_id: str) -> dict | None:
+        with self.cond:
+            job = self.jobs.get(job_id)
+            return self.view(job) if job else None
+
+    def cancel(self, job_id: str) -> tuple[int, dict]:
+        with self.cond:
+            job = self.jobs.get(job_id)
+            if not job:
+                return 404, {"error": {"message": "找不到這個工作", "type": "not_found"}}
+            if job_id not in self.queue:
+                return 409, {"error": {"message": "已經開始或結束，不能取消", "type": "conflict"}}
+            self.queue.remove(job_id)
+            job["status"], job["message"] = "cancelled", "已取消"
+            return 200, self.view(job)
+
+    def overview(self) -> dict:
+        with self.cond:
+            self._expire()
+            running = [j["id"] for j in self.jobs.values() if j["status"] == "running"]
+            return {"state": self.state, "queued": len(self.queue), "running": running,
+                    "done_recent": sum(j["status"] == "done" for j in self.jobs.values())}
+
+    def view(self, job: dict) -> dict:
+        out = {k: job[k] for k in ("id", "status", "message", "n")}
+        out["size"] = f"{job['width']}x{job['height']}"
+        out["position"] = self.queue.index(job["id"]) + 1 if job["id"] in self.queue else 0
+        out["images"] = job["images"] if job["status"] == "done" else []
+        return out
+
+    def _expire(self) -> None:
+        cutoff = time.time() - RESULT_TTL_S
+        for jid in [j for j, v in self.jobs.items() if v.get("finished", time.time()) < cutoff]:
+            del self.jobs[jid]
+
+    # ── 工作執行緒 ──
+    def _set(self, ids, status, message=""):
+        with self.cond:
+            for jid in ids:
+                self.jobs[jid]["status"], self.jobs[jid]["message"] = status, message
+
+    def run_once(self) -> bool:
+        """有工作就拿一次租約做完當下所有排隊的；沒工作回 False。"""
+        with self.cond:
+            if not self.queue:
+                return False
+            batch = list(self.queue)
+            self.state = "waiting_gpu"
+        gate = self.status_fn() or {}
+        holder = (gate.get("lease") or {}).get("job") or ""
+        self._set(batch, "waiting_gpu", f"等顯卡（{holder} 使用中）" if holder else "等顯卡")
+        with self.lease_fn("Portal 生圖", self.engine.NEED_MIB, GPU_WAIT_S) as lease:
+            if lease is not None and not lease.get("ok"):
+                with self.cond:
+                    for jid in batch:
+                        if jid in self.queue:
+                            self.queue.remove(jid)
+                            j = self.jobs[jid]
+                            j["status"], j["message"], j["finished"] = "error", lease.get("reason", "等不到顯卡"), time.time()
+                    self.state = "idle"
+                return True
+            with self.cond:     # 拿到顯卡當下排隊的全部一起做（等的期間有人取消、也有人新加入）
+                batch = list(self.queue)
+                self.queue.clear()
+                self.state = "running"
+            self._set(batch, "running", "產生中")
+            log(f"開始 {len(batch)} 個工作")
+            try:
+                embeds = self.engine.encode([self.jobs[jid]["prompt"] for jid in batch])
+                with self.engine.Renderer() as r:
+                    for jid, embed in zip(batch, embeds):
+                        job = self.jobs[jid]
+                        try:
+                            for k in range(job["n"]):
+                                seed = job["seed"] + k if job["seed"] is not None else None
+                                image, used, seconds = r.render(embed, job["width"], job["height"], seed)
+                                buf = io.BytesIO()
+                                image.save(buf, format="PNG")
+                                with self.cond:
+                                    job["images"].append({"b64_png": base64.b64encode(buf.getvalue()).decode(),
+                                                          "seed": used, "seconds": seconds})
+                                    job["message"] = f"完成 {k + 1}/{job['n']} 張"
+                            with self.cond:
+                                job["status"], job["finished"] = "done", time.time()
+                        except Exception as exc:  # 單一工作失敗不拖垮整批
+                            log(f"工作 {jid} 失敗：{exc!r}")
+                            with self.cond:
+                                job["status"], job["message"], job["finished"] = "error", "產生失敗", time.time()
+            except Exception as exc:
+                log(f"批次失敗：{exc!r}")
+                with self.cond:
+                    for jid in batch:
+                        if self.jobs[jid]["status"] not in ("done", "error"):
+                            j = self.jobs[jid]
+                            j["status"], j["message"], j["finished"] = "error", "產生失敗（模型載入或顯存問題）", time.time()
+            finally:
+                with self.cond:
+                    self.state = "idle"
+                log(f"結束 {len(batch)} 個工作")
+        return True
+
+    def worker(self) -> None:
+        while True:
+            with self.cond:
+                while not self.queue:
+                    self.cond.wait()
+            try:
+                self.run_once()
+            except Exception as exc:
+                log(f"工作執行緒錯誤：{exc!r}")
+                time.sleep(5)
+
+
+def make_handler(jobs: Jobs):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args):  # 不記請求（避免提示詞進 log）
+            pass
+
+        def _reply(self, code: int, obj: dict) -> None:
+            data = json.dumps(obj, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _job_id(self) -> str | None:
+            parts = self.path.split("?")[0].rstrip("/").split("/")
+            return parts[4] if len(parts) == 5 and parts[:4] == ["", "v1", "images", "jobs"] else None
+
+        def do_GET(self):
+            path = self.path.split("?")[0].rstrip("/")
+            if path == "/v1/images/status":
+                return self._reply(200, jobs.overview())
+            jid = self._job_id()
+            job = jobs.get(jid) if jid else None
+            if job:
+                return self._reply(200, job)
+            self._reply(404, {"error": {"message": "找不到這個工作（可能已過期）", "type": "not_found"}})
+
+        def do_POST(self):
+            if self.path.split("?")[0].rstrip("/") != "/v1/images/jobs":
+                return self._reply(404, {"error": {"message": "not found", "type": "not_found"}})
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 4 * 1024 * 1024:
+                return self._reply(413, {"error": {"message": "請求太大", "type": "invalid_request"}})
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+                assert isinstance(body, dict)
+            except (ValueError, AssertionError):
+                return self._reply(400, {"error": {"message": "JSON 格式錯誤", "type": "invalid_request"}})
+            self._reply(*jobs.submit(body))
+
+        def do_DELETE(self):
+            jid = self._job_id()
+            if not jid:
+                return self._reply(404, {"error": {"message": "not found", "type": "not_found"}})
+            self._reply(*jobs.cancel(jid))
+
+    return Handler
+
+
+def serve(jobs: Jobs, port: int = PORT) -> ThreadingHTTPServer:
+    srv = ThreadingHTTPServer((HOST, port), make_handler(jobs))
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=jobs.worker, daemon=True).start()
+    return srv
+
+
+if __name__ == "__main__":
+    import engine
+    from gpu_lease import gate_status, gpu_lease
+
+    engine.model_dir()          # 快照不在就直接停
+    s = serve(Jobs(engine, gpu_lease, gate_status))
+    log(f"生圖服務：{HOST}:{s.server_address[1]}")
+    while True:
+        time.sleep(3600)

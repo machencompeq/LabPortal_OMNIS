@@ -1,0 +1,159 @@
+"""server.py 的單元測試：假引擎、假租約，不碰 GPU。python -m unittest test_server"""
+import base64
+import contextlib
+import http.client
+import json
+import threading
+import time
+import unittest
+
+import server
+
+
+class FakeImage:
+    def save(self, buf, format):
+        buf.write(b"\x89PNG fake")
+
+
+class FakeEngine:
+    NEED_MIB = 100
+
+    def __init__(self, delay=0.0, fail_prompt=None):
+        self.delay = delay
+        self.fail_prompt = fail_prompt
+        self.encode_calls = []
+        self.render_loads = 0
+
+    def encode(self, prompts):
+        self.encode_calls.append(list(prompts))
+        return list(prompts)
+
+    def Renderer(self):
+        outer = self
+
+        class R:
+            def __enter__(self):
+                outer.render_loads += 1
+                return self
+
+            def render(self, embed, w, h, seed):
+                time.sleep(outer.delay)
+                if embed == outer.fail_prompt:
+                    raise RuntimeError("boom")
+                return FakeImage(), seed if seed is not None else 7, 0.1
+
+            def __exit__(self, *a):
+                return False
+
+        return R()
+
+
+def make_lease(result=None, gate=None):
+    @contextlib.contextmanager
+    def lease(job, need, wait):
+        if gate:
+            gate.wait(5)
+        yield result if result is not None else {"ok": True, "lease": "x", "waited_s": 0}
+    return lease
+
+
+def call(port, method, path, body=None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn.request(method, path, body=json.dumps(body).encode() if body is not None else None,
+                 headers={"Content-Type": "application/json"})
+    r = conn.getresponse()
+    return r.status, json.loads(r.read() or b"{}")
+
+
+class ServerTests(unittest.TestCase):
+    def start(self, engine=None, lease=None):
+        self.engine = engine or FakeEngine()
+        self.jobs = server.Jobs(self.engine, lease or make_lease(), lambda: {"lease": None})
+        srv = server.serve(self.jobs, 0)
+        self.addCleanup(srv.shutdown)
+        self.port = srv.server_address[1]
+
+    def wait_done(self, jid, timeout=5):
+        end = time.time() + timeout
+        while time.time() < end:
+            status, job = call(self.port, "GET", f"/v1/images/jobs/{jid}")
+            if job.get("status") in ("done", "error", "cancelled"):
+                return job
+            time.sleep(0.05)
+        self.fail(f"工作 {jid} 沒做完")
+
+    def test_submit_and_get_result(self):
+        self.start()
+        status, job = call(self.port, "POST", "/v1/images/jobs", {"prompt": "貓", "n": 2, "seed": 5})
+        self.assertEqual(status, 202)
+        done = self.wait_done(job["id"])
+        self.assertEqual(done["status"], "done")
+        self.assertEqual([i["seed"] for i in done["images"]], [5, 6])
+        self.assertEqual(base64.b64decode(done["images"][0]["b64_png"]), b"\x89PNG fake")
+
+    def test_validation(self):
+        self.start()
+        for body, code in [({"prompt": ""}, 400), ({"prompt": "x" * 1001}, 400), ({"prompt": "a", "n": 5}, 400),
+                           ({"prompt": "a", "size": "4096x4096"}, 400), ({"prompt": "a", "n": "x"}, 400),
+                           ({"prompt": "a", "mode": "edit"}, 501)]:
+            self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, body)
+        self.assertEqual(call(self.port, "GET", "/v1/images/jobs/nope")[0], 404)
+
+    def test_queued_jobs_share_one_lease_and_one_model_load(self):
+        gate = threading.Event()
+        self.start(lease=make_lease(gate=gate))
+        ids = [call(self.port, "POST", "/v1/images/jobs", {"prompt": p})[1]["id"] for p in ("a", "b", "c")]
+        time.sleep(0.2)
+        status, job = call(self.port, "GET", f"/v1/images/jobs/{ids[0]}")
+        self.assertEqual(job["status"], "waiting_gpu")
+        gate.set()
+        for jid in ids:
+            self.assertEqual(self.wait_done(jid)["status"], "done")
+        self.assertEqual(self.engine.encode_calls, [["a", "b", "c"]])
+        self.assertEqual(self.engine.render_loads, 1)
+
+    def test_cancel_while_waiting_for_gpu(self):
+        gate = threading.Event()
+        self.start(lease=make_lease(gate=gate))
+        a = call(self.port, "POST", "/v1/images/jobs", {"prompt": "a"})[1]["id"]
+        b = call(self.port, "POST", "/v1/images/jobs", {"prompt": "b"})[1]["id"]
+        self.assertEqual(call(self.port, "DELETE", f"/v1/images/jobs/{b}")[0], 200)
+        gate.set()
+        self.assertEqual(self.wait_done(a)["status"], "done")
+        self.assertEqual(call(self.port, "GET", f"/v1/images/jobs/{b}")[1]["status"], "cancelled")
+        self.assertEqual(self.engine.encode_calls, [["a"]])
+
+    def test_gpu_refused_marks_error(self):
+        self.start(lease=make_lease(result={"ok": False, "reason": "等不到顯卡（VoxLink）"}))
+        jid = call(self.port, "POST", "/v1/images/jobs", {"prompt": "a"})[1]["id"]
+        job = self.wait_done(jid)
+        self.assertEqual(job["status"], "error")
+        self.assertIn("等不到顯卡", job["message"])
+
+    def test_one_failure_does_not_spoil_batch(self):
+        gate = threading.Event()
+        self.start(engine=FakeEngine(fail_prompt="bad"), lease=make_lease(gate=gate))
+        bad = call(self.port, "POST", "/v1/images/jobs", {"prompt": "bad"})[1]["id"]
+        good = call(self.port, "POST", "/v1/images/jobs", {"prompt": "good"})[1]["id"]
+        gate.set()
+        self.assertEqual(self.wait_done(bad)["status"], "error")
+        self.assertEqual(self.wait_done(good)["status"], "done")
+
+    def test_queue_full(self):
+        gate = threading.Event()
+        self.start(lease=make_lease(gate=gate))
+        call(self.port, "POST", "/v1/images/jobs", {"prompt": "first"})   # 被工作執行緒拿走、卡在等租約
+        time.sleep(0.2)
+        codes = [call(self.port, "POST", "/v1/images/jobs", {"prompt": str(i)})[0] for i in range(server.MAX_QUEUE + 1)]
+        self.assertEqual(codes.count(429), 2)   # 第一筆還算在排隊裡（租約前沒移出），所以多出 2 筆被拒
+        gate.set()
+
+    def test_status_overview(self):
+        self.start()
+        status, ov = call(self.port, "GET", "/v1/images/status")
+        self.assertEqual(status, 200)
+        self.assertEqual(ov["state"], "idle")
+
+
+if __name__ == "__main__":
+    unittest.main()

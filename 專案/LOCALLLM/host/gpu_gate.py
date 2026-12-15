@@ -26,6 +26,10 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 OLLAMA = os.environ.get("GATE_OLLAMA", "127.0.0.1:11434")
+# /v1/images/ 開頭的請求轉給地端生圖服務（LOCALLLM/imagegen/server.py）。它自己向本仲裁器申請租約，
+# 所以這裡不算 LLM 生成、不擋。
+IMAGES = os.environ.get("GATE_IMAGES", "127.0.0.1:11438")
+IMAGES_PREFIX = "/v1/images/"
 PROXY_PORT = int(os.environ.get("GATE_PROXY_PORT", "11436"))
 CONTROL_PORT = int(os.environ.get("GATE_CONTROL_PORT", "11437"))
 HOLD_MAX_S = float(os.environ.get("GATE_HOLD_MAX_S", "540"))        # 比 NPM 的 600 秒短
@@ -52,8 +56,9 @@ def vram_free_mib() -> int | None:
 
 
 class Gate:
-    def __init__(self, ollama: str = OLLAMA, vram=vram_free_mib):
+    def __init__(self, ollama: str = OLLAMA, vram=vram_free_mib, images: str = IMAGES):
         self.ollama = ollama
+        self.images = images
         self.vram = vram
         self.cond = threading.Condition()
         self.inflight = 0          # 正在生成的 LLM 請求
@@ -244,6 +249,7 @@ def make_proxy_handler(gate: Gate):
         def _handle(self) -> None:
             body = self._body() if self.command in ("POST", "PUT", "PATCH") else None
             path = self.path.split("?", 1)[0]
+            upstream = gate.images if path.startswith(IMAGES_PREFIX) else gate.ollama
             is_gen = path in GEN_PATHS
             stream = False
             if is_gen and body:
@@ -279,7 +285,7 @@ def make_proxy_handler(gate: Gate):
                 self.close_connection = True
                 return
             try:
-                conn = http.client.HTTPConnection(gate.ollama, timeout=None)
+                conn = http.client.HTTPConnection(upstream, timeout=None)
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
                 if body is not None:
                     headers["Content-Length"] = str(len(body))
@@ -304,7 +310,8 @@ def make_proxy_handler(gate: Gate):
             except OSError as exc:
                 if not sse_open:
                     try:
-                        self._send_json(502, {"error": {"message": f"連不到 Ollama：{exc}", "type": "upstream"}})
+                        what = "生圖服務" if upstream == gate.images else "Ollama"
+                        self._send_json(502, {"error": {"message": f"連不到{what}：{exc}", "type": "upstream"}})
                     except OSError:
                         pass
             finally:
