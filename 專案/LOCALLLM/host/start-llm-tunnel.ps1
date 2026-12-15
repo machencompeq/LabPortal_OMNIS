@@ -1,4 +1,4 @@
-﻿# 地端 LLM 對外通道：把主機 Ollama（127.0.0.1:11434）經反向 SSH 接到 VM 的 unix socket，
+﻿# 地端 LLM 對外通道：把主機的 GPU 仲裁器（127.0.0.1:11436，後面才是 Ollama 11434）經反向 SSH 接到 VM 的 unix socket，
 # VM 上 llm-bridge 容器再轉給 NPM（https://omnis.140-115-82-165.sslip.io/v1/，要 API key、只限校內）。
 # 由工作排程器「地端 LLM 通道」在登入時啟動；斷線 15 秒後重連。log：%LOCALAPPDATA%\Ollama\tunnel.log
 $ErrorActionPreference = 'Continue'
@@ -14,7 +14,7 @@ while ($true) {
   & ssh -i $key -o BatchMode=yes -o ConnectTimeout=20 $vm "rm -f $sock" 2>$null
   Write-TunnelLog '連線'
   & ssh -i $key -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 `
-        -N -R "${sock}:127.0.0.1:11434" $vm 2>> $log
+        -N -R "${sock}:127.0.0.1:11436" $vm 2>> $log
   Write-TunnelLog "斷線（exit $LASTEXITCODE），15 秒後重連"
   Start-Sleep -Seconds 15
 }

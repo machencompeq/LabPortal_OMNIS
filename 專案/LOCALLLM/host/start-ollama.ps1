@@ -25,6 +25,18 @@ $check = Join-Path $PSScriptRoot "..\..\Scheduler\reservation.py"
 
 function Write-Log($msg) { Add-Content -Path $log -Value ("{0} [守門] {1}" -f (Get-Date -Format s), $msg) -Encoding UTF8 }
 
+# GPU 仲裁器（gpu_gate.py）：對外通道接它的 11436，它再轉 Ollama；大任務申請顯卡時 LLM 排隊退讓。
+$gate = Join-Path $PSScriptRoot "gpu_gate.py"
+$gateLog = Join-Path $logDir "gate.log"
+function Start-Gate {
+    $alive = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like "*gpu_gate.py*" }
+    if (-not $alive) {
+        Write-Log "啟動 GPU 仲裁器"
+        $env:PYTHONIOENCODING = "utf-8"
+        Start-Process -FilePath cmd.exe -ArgumentList "/c `"`"$py`" `"$gate`" >> `"$gateLog`" 2>&1`"" -WindowStyle Hidden
+    }
+}
+
 while ($true) {
     & $py $check --as LOCALLLM --need gpu 2>$null
     $reserved = ($LASTEXITCODE -eq 75)
@@ -37,5 +49,6 @@ while ($true) {
         # 用 cmd 轉向：PowerShell 5.1 的 >> 會寫成 UTF-16，還會把 stderr 每行包成錯誤物件
         Start-Process -FilePath cmd.exe -ArgumentList "/c `"`"$exe`" serve >> `"$log`" 2>&1`"" -WindowStyle Hidden
     }
+    Start-Gate
     Start-Sleep -Seconds 60
 }
