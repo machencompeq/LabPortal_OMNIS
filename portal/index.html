@@ -345,6 +345,66 @@ a.rec:hover{border-color:var(--ink-3)}
 .chat-form textarea{flex:1; min-width:0; font:inherit; font-size:14px; line-height:1.4; resize:none; border:1px solid var(--line); border-radius:var(--r-s); padding:9px 12px; min-height:var(--ctl); max-height:140px; background:var(--surface); color:var(--ink)}
 .chat-form textarea:focus{outline:2px solid var(--accent); outline-offset:0; border-color:transparent}
 
+/* ───────── TOOL-01 專屬導覽 ───────── */
+.project-nav{position:sticky; top:var(--topbar); z-index:10; display:flex; gap:4px; overflow-x:auto; margin:0 0 20px; padding:8px; background:rgba(255,255,255,.96); border:1px solid var(--line); border-radius:var(--r); scrollbar-width:thin}
+.project-nav button{flex:none; min-height:var(--ctl); padding:0 12px; border-radius:var(--r-s); color:var(--ink-2); font-size:13.5px; white-space:nowrap}
+.project-nav button:hover{background:var(--bg); color:var(--ink)}
+.project-nav button[aria-pressed="true"]{background:var(--accent-soft); color:var(--accent); font-weight:500}
+.tool-section{scroll-margin-top:calc(var(--topbar) + 72px)}
+.llm-chat .msgs{min-height:112px; max-height:min(420px,52vh)}
+.tool-lead{display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-4px 0 12px; color:var(--ink-2); font-size:13px}
+.tool-lead p{margin:0}
+.tool-lead .pill{color:var(--accent); background:var(--accent-soft)}
+.runtime-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px}
+.runtime-item{min-width:0; padding:14px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s)}
+.runtime-item .k{display:block; color:var(--ink-3); font-size:12px; margin-bottom:4px}
+.runtime-item .v{font-size:14px; font-weight:500; overflow-wrap:anywhere}
+.runtime-item code{font:12.5px var(--font); color:var(--accent); overflow-wrap:anywhere}
+.runtime-note{margin-top:10px; padding:10px 12px; background:var(--bg); border-radius:var(--r-s); color:var(--ink-2); font-size:12.5px}
+.related-apps{margin-top:10px; padding:12px 14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s)}
+.related-apps summary{cursor:pointer; color:var(--ink-2); font-size:13.5px}
+.related-apps .deps{display:flex; flex-wrap:wrap; gap:8px; padding-top:12px}
+.related-apps .deps a{margin:0}
+
+/* ───────── 共用後台原型 ───────── */
+.admin-head{display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:18px}
+.admin-head h1{margin:0; font-size:24px; line-height:1.25}
+.admin-head p{margin:6px 0 0; color:var(--ink-2); font-size:14px; max-width:66ch}
+.admin-badge{flex:none; padding:4px 10px; border-radius:999px; background:var(--warn-soft); color:var(--warn); font-size:12px; font-weight:500}
+.admin-notice{display:flex; align-items:flex-start; gap:10px; padding:12px 14px; margin:0 0 18px; border:1px solid #E8D4B8; border-radius:var(--r-s); background:var(--warn-soft); color:#70420F; font-size:13px}
+.admin-notice svg{width:17px; height:17px; flex:none; margin-top:1px}
+.admin-layout{display:grid; grid-template-columns:210px minmax(0,1fr); align-items:start; gap:18px}
+.admin-nav{position:sticky; top:calc(var(--topbar) + 14px); display:flex; flex-direction:column; gap:4px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r)}
+.admin-nav a{display:flex; align-items:center; gap:9px; min-height:40px; padding:7px 10px; border-radius:var(--r-s); color:var(--ink-2); font-size:13.5px; text-decoration:none; white-space:nowrap}
+.admin-nav a:hover{background:var(--bg); color:var(--ink)}
+.admin-nav a[aria-current="page"]{background:var(--accent-soft); color:var(--accent); font-weight:500}
+.admin-nav svg{width:17px; height:17px}
+.admin-panel{min-width:0}
+.admin-panel h2{margin:0; font-size:17px}
+.admin-panel > p{margin:5px 0 14px; color:var(--ink-2); font-size:13px}
+.admin-stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:18px}
+.admin-stat{padding:14px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s)}
+.admin-stat .k{display:block; color:var(--ink-3); font-size:12px}
+.admin-stat strong{display:block; margin:2px 0; font-size:23px; font-weight:600}
+.admin-stat .n{color:var(--ink-2); font-size:12px}
+.admin-cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px}
+.admin-card{display:flex; flex-direction:column; gap:8px; min-width:0; padding:15px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r)}
+.admin-card h3{margin:0; font-size:14.5px}
+.admin-card p{margin:0; color:var(--ink-2); font-size:13px}
+.admin-card .admin-card-foot{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:4px}
+.admin-card .admin-card-foot .btn{min-height:32px}
+.admin-card .btn:disabled{opacity:.5; cursor:not-allowed; background:var(--bg)}
+.admin-list{display:flex; flex-direction:column; gap:8px}
+.admin-row{display:flex; align-items:center; gap:12px; min-width:0; padding:12px 14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s)}
+.admin-row .cat-dot{width:9px; height:9px; border-radius:50%; background:var(--c); flex:none}
+.admin-row > div{min-width:0}
+.admin-row .title{font-weight:500; font-size:13.5px}
+.admin-row .sub{color:var(--ink-2); font-size:12px; overflow-wrap:anywhere}
+.admin-row .state{margin-left:auto; color:var(--ink-3); font-size:12px; white-space:nowrap}
+.admin-row a{color:inherit; text-decoration:none}
+.admin-row a:hover .title{color:var(--accent)}
+.admin-empty{padding:16px; background:var(--bg); border:1px dashed var(--line); border-radius:var(--r-s); color:var(--ink-2); font-size:13px}
+
 .site-foot{max-width:1120px; margin:0 auto; padding:0 24px 28px; font-size:12px; color:var(--ink-3)}
 @media (max-width:720px){ .site-foot{padding:0 14px 24px} }
 .toast{position:fixed; left:50%; bottom:28px; z-index:50; transform:translate(-50%,16px); background:var(--ink); color:#fff; padding:10px 16px; border-radius:var(--r-s); font-size:14px; opacity:0; transition:all var(--t); pointer-events:none; max-width:90vw}
@@ -384,6 +444,14 @@ a.rec:hover{border-color:var(--ink-3)}
   .chat-top .ep{display:none}
   .chat-top select{max-width:100%}
   .msg{max-width:92%}
+  .project-nav{margin:0 -4px 16px; border-radius:var(--r-s)}
+  .tool-lead{align-items:flex-start; flex-direction:column}
+  .admin-head h1{font-size:21px}
+  .admin-layout{grid-template-columns:1fr; gap:12px}
+  .admin-nav{position:sticky; top:var(--topbar); z-index:9; flex-direction:row; overflow-x:auto; padding:6px; scrollbar-width:thin}
+  .admin-nav a{flex:none; min-height:36px; padding:6px 9px}
+  .admin-row{align-items:flex-start; flex-wrap:wrap; gap:6px 10px}
+  .admin-row .state{margin-left:0; flex-basis:100%}
   .table-hint{display:block}
   .filters .chip{flex:1 1 auto; justify-content:center}
   .filters #f-gap{margin-left:0 !important}
@@ -505,7 +573,14 @@ a.rec:hover{border-color:var(--ink-3)}
   const gapsOf = a => REQUIRED.filter(([k]) => !String(a[k] || "").trim()).map(([, l]) => l);
 
   /* ── 狀態與路由 ── */
-  const state = { path: [], mode: "home", app: null, q: "", view: "cards", onlyGap: false, status: null };
+  const ADMIN_PAGES = [
+    { id: "overview", label: "總覽", icon: "home" },
+    { id: "services", label: "服務清單", icon: "layers" },
+    { id: "compute", label: "算力與佇列", icon: "cpu" },
+    { id: "voxlink", label: "VoxLink 作業", icon: "mic" },
+    { id: "access", label: "權限與稽核", icon: "shield" },
+  ];
+  const state = { path: [], mode: "home", app: null, adminTab: "overview", q: "", view: "cards", onlyGap: false, status: null };
   try { if (localStorage.getItem("omnis.view") === "table") state.view = "table"; } catch {}
 
   function parseHash() {
@@ -513,6 +588,12 @@ a.rec:hover{border-color:var(--ink-3)}
     state.app = null;
     if (h === "table") { state.mode = "table"; state.path = []; return; }
     const parts = h.split("/").filter(Boolean);
+    if (parts[0] === "admin") {
+      state.mode = "admin";
+      state.adminTab = ADMIN_PAGES.some(p => p.id === parts[1]) ? parts[1] : "overview";
+      state.path = [];
+      return;
+    }
     if (parts.length && byId[parts[parts.length - 1]]) { const a = byId[parts[parts.length - 1]]; state.mode = "app"; state.app = a.id; state.path = chainOf(a.cat); return; }
     if (parts.length && parts.every(p => CATS[p])) { state.mode = "cat"; state.path = chainOf(parts[parts.length - 1]); return; }
     state.mode = "home"; state.path = [];
@@ -539,6 +620,8 @@ a.rec:hover{border-color:var(--ink-3)}
       ${item("#/table", "應用對帳表", { name: "table" }, APPS.length, state.mode === "table")}
       <h3>分類</h3>
       ${childrenOf(null).map(k => tree(k, 0)).join("")}
+      <h3>管理</h3>
+      ${item("#/admin", "共用後台", { name: "server" }, "預覽", state.mode === "admin")}
       <h3>對帳</h3>
       ${item("#/table?gap=1", "待補欄位的應用", { name: "alert" }, gapRows, false)}`;
     body.querySelectorAll("a").forEach(a => a.addEventListener("click", closeNav));
@@ -555,6 +638,7 @@ a.rec:hover{border-color:var(--ink-3)}
     const page = $("#page");
     if (state.q.trim()) return renderSearch(page);
     if (state.mode === "table") return renderTablePage(page);
+    if (state.mode === "admin") return renderAdmin(page);
     if (state.mode === "app") return renderApp(page);
     if (state.mode === "cat") return renderCat(page);
     renderHome(page);
@@ -691,6 +775,69 @@ a.rec:hover{border-color:var(--ink-3)}
     page.querySelectorAll(".result").forEach(r => r.addEventListener("click", () => { state.q = ""; $("#q").value = ""; }));
   }
 
+  function renderAdmin(page) {
+    const active = ADMIN_PAGES.find(p => p.id === state.adminTab) || ADMIN_PAGES[0];
+    const adminNav = ADMIN_PAGES.map(p => `<a href="#/admin/${p.id}" ${p.id === active.id ? 'aria-current="page"' : ""}>${icon(p.icon)}<span>${esc(p.label)}</span></a>`).join("");
+    const cards = (items) => `<div class="admin-cards">${items.map(it => `
+      <article class="admin-card">
+        <h3>${esc(it.title)}</h3><p>${esc(it.description)}</p>
+        <div class="admin-card-foot"><span class="pill gap">待接資料源</span>${it.href ? `<a class="btn" href="${it.href}">${icon("arrow")}<span>查看專案</span></a>` : `<button class="btn" type="button" disabled>尚未接入</button>`}</div>
+      </article>`).join("")}</div>`;
+
+    let panel = "";
+    if (active.id === "overview") {
+      const liveLabelled = APPS.filter(a => a.status === "運作中").length;
+      panel = `
+        <h2>管理總覽</h2><p>目前顯示 Portal 登錄資料，不代表服務即時健康狀態。</p>
+        <div class="admin-stats">
+          <div class="admin-stat"><span class="k">服務登錄</span><strong>${APPS.length}</strong><span class="n">來自 portal/apps.js</span></div>
+          <div class="admin-stat"><span class="k">登錄為運作中</span><strong>${liveLabelled}</strong><span class="n">靜態標記，非探測結果</span></div>
+          <div class="admin-stat"><span class="k">已連接即時管理 API</span><strong>0</strong><span class="n">正式接線前不顯示假數據</span></div>
+        </div>
+        <div class="section-head"><h2>共用作業入口</h2></div>
+        ${cards([
+          { title: "算力與佇列", description: "統一查看 GPU 使用政策、模型占用與跨專案工作佇列。", href: "#/admin/compute" },
+          { title: "VoxLink 作業", description: "集中檢視課表同步、轉錄主機回報與轉錄佇列。", href: "#/admin/voxlink" },
+          { title: "權限與稽核", description: "正式操作前先完成登入、角色授權、伺服器端記錄與審核。", href: "#/admin/access" },
+        ])}`;
+    } else if (active.id === "services") {
+      const rows = APPS.map(a => `<div class="admin-row" style="${catVars(a.cat)}">
+        <span class="cat-dot" aria-hidden="true"></span><div><a href="${appHref(a)}"><span class="title">${esc(a.name)}</span></a><div class="sub">${esc(a.id)} · ${esc(CATS[a.cat].label)}${a.brief ? ` · ${esc(a.brief)}` : ""}</div></div>
+        <span class="state">登錄：${esc(a.status)}</span></div>`).join("");
+      panel = `<h2>服務清單</h2><p>這是服務登錄簿；狀態取自 apps.js，未向各服務發送健康檢查。</p><div class="admin-list">${rows}</div>`;
+    } else if (active.id === "compute") {
+      panel = `<h2>算力與佇列</h2><p>先把所有專案共用的 GPU 政策與工作狀態收在同一處；資料源接通前不提供操作。</p>
+        ${cards([
+          { title: "GPU 使用規則", description: "優先序、保留時段與工作讓路規則；正式資料連接 SYSTEM-03。", href: appHref(byId["SYSTEM-03"]) },
+          { title: "模型服務", description: "現役模型、載入狀態、顯存與最近回報；目前沒有即時狀態來源。", href: appHref(byId["TOOL-01"]) },
+          { title: "工作佇列", description: "統一呈現等待、執行、完成、失敗工作；需由各 worker 提供受控 API。", href: appHref(byId["TOOL-02"]) },
+        ])}
+        <div class="admin-empty" style="margin-top:12px">整合原則：集中顯示跨專案資源與操作入口，排程規則仍由 SYSTEM-03 管理；此預覽不會啟動、停止或重排任何工作。</div>`;
+    } else if (active.id === "voxlink") {
+      panel = `<h2>VoxLink 作業</h2><p>管理入口規劃集中在 OMNIS；錄音、逐字稿和一般使用者設定仍留在 VoxLink。</p>
+        ${cards([
+          { title: "EEClass 課表同步", description: "顯示最近同步時間、結果與錯誤摘要；提供經確認的重新同步操作。", href: appHref(byId["TOOL-02"]) },
+          { title: "轉錄主機", description: "顯示 worker 最後回報、可用資源與目前服務狀態；不公開主機秘密或金鑰。", href: appHref(byId["TOOL-02"]) },
+          { title: "轉錄佇列", description: "集中檢視工作進度、失敗原因與重試紀錄；取消／重試需權限與稽核。", href: appHref(byId["TOOL-02"]) },
+        ])}
+        <div class="admin-empty" style="margin-top:12px">此頁僅呈現待串接的操作設計；重新同步、重試及取消目前均未執行。</div>`;
+    } else {
+      panel = `<h2>權限與稽核</h2><p>這是正式後台上線前的必要安全基礎，目前尚未連接身份提供者或稽核 API。</p>
+        ${cards([
+          { title: "登入與角色", description: "規劃校內身份驗證與系統管理員、專案管理者、檢視者等最小權限角色。" },
+          { title: "API 金鑰", description: "金鑰只由伺服器端安全儲存與代呼叫；介面不得讀取、回顯或寫入瀏覽器。" },
+          { title: "操作稽核", description: "記錄操作者、時間、目標、理由、結果與 request ID；敏感內容須遮罩。" },
+        ])}
+        <div class="admin-empty" style="margin-top:12px">安全閘門：未完成登入、伺服器端授權與稽核前，所有管理功能維持唯讀或停用；僅隱藏按鈕不構成存取控制。</div>`;
+    }
+
+    page.innerHTML = `
+      ${crumbs([], "共用後台")}
+      <header class="admin-head"><div><h1>OMNIS 共用後台</h1><p>跨專案服務、算力與作業管理的統一入口。</p></div><span class="admin-badge">設計預覽</span></header>
+      <div class="admin-notice">${icon("alert")}<span>此頁目前是唯讀介面原型，尚未接入登入、即時資料或操作 API。所有管理操作都不會執行；正式上線前必須先完成伺服器端權限驗證與稽核。</span></div>
+      <div class="admin-layout"><nav class="admin-nav" aria-label="後台導覽">${adminNav}</nav><section class="admin-panel" aria-live="polite">${panel}</section></div>`;
+  }
+
   /* ── 第三層：應用頁 ── */
   const contentLoaded = {};
   function loadContent(a, cb) {
@@ -709,7 +856,7 @@ a.rec:hover{border-color:var(--ink-3)}
   const money = n => "NT$ " + Number(n).toLocaleString("zh-Hant-TW");
 
   function renderApp(page) {
-    const a = byId[state.app], root = rootOf(a.cat), gaps = gapsOf(a);
+    const a = byId[state.app], root = rootOf(a.cat), gaps = gapsOf(a), isTool01 = a.id === "TOOL-01";
     const usedBy = APPS.filter(x => x.deps.includes(a.id));
     page.innerHTML = `
       ${crumbs(state.path, a.name)}
@@ -722,7 +869,7 @@ a.rec:hover{border-color:var(--ink-3)}
           <div class="actions" id="actions"></div>
         </div>
       </div>
-      <div class="facts">
+      ${isTool01 ? "" : `<div class="facts">
         <dl>
           <dt>負責人</dt><dd class="${a.owner ? "" : "miss"}">${a.owner ? esc(a.owner) : "待補"}</dd>
           <dt>入口</dt><dd class="${a.url ? "" : "miss"}">${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url)}</a>` : "待補"}</dd>
@@ -734,11 +881,19 @@ a.rec:hover{border-color:var(--ink-3)}
           <dt>被誰用</dt><dd class="deps">${usedBy.length ? usedBy.map(x => depLink(x.id)).join("") : `<span style="color:var(--ink-3)">目前沒有應用依賴它</span>`}</dd>
         </dl>
       </div>
-      ${gaps.length ? `<div class="note gap"><b>對帳表還有 ${gaps.length} 個欄位待補</b>${gaps.join("、")}。到 apps.js 找 <code>${esc(a.id)}</code> 填上即可。</div>` : ""}
+      ${gaps.length ? `<div class="note gap"><b>對帳表還有 ${gaps.length} 個欄位待補</b>${gaps.join("、")}。到 apps.js 找 <code>${esc(a.id)}</code> 填上即可。</div>` : ""}`}
       <div id="content"><p class="hint">${a.content ? "載入應用內容…" : ""}</p></div>
-      <p class="hint">基本資料在 portal/apps.js 的 ${esc(a.id)}；下載、後台、紀錄在 ${a.content ? esc(a.content) : `portal/content/${esc(a.id)}.js（尚未建立，格式見 docs/應用內容規劃.md）`}。</p>`;
+      ${isTool01 ? "" : `<p class="hint">基本資料在 portal/apps.js 的 ${esc(a.id)}；下載、後台、紀錄在 ${a.content ? esc(a.content) : `portal/content/${esc(a.id)}.js（尚未建立，格式見 docs/應用內容規劃.md）`}。</p>`}`;
     const actions = $("#actions");
-    actions.innerHTML = a.url ? `<a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener">${icon("external")}<span>開啟應用</span></a>` : "";
+    if (isTool01) {
+      actions.innerHTML = `<button class="btn primary" type="button" data-project-scroll="llm-chat">${icon("chat")}<span>開始對話</span></button><a class="btn" href="#/admin">${icon("server")}<span>共用後台預覽</span></a>`;
+      actions.querySelector("[data-project-scroll]").onclick = () => {
+        const target = $("#llm-chat") || $("#content");
+        target?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      };
+    } else {
+      actions.innerHTML = a.url ? `<a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener">${icon("external")}<span>開啟應用</span></a>` : "";
+    }
     loadContent(a, c => { if (state.app !== a.id) return; renderContent($("#content"), a, c, actions); });
   }
   function depLink(id) {
@@ -748,6 +903,11 @@ a.rec:hover{border-color:var(--ink-3)}
   }
 
   function renderContent(el, a, c, actions) {
+    if (a.id === "TOOL-01") {
+      if (c?.error) { el.innerHTML = `<div class="note gap"><b>讀不到 ${esc(a.content)}</b>檔案不存在或有語法錯誤，請看瀏覽器主控台。</div>`; return; }
+      renderLlmWorkspace(el, a, c || {});
+      return;
+    }
     if (!c) { el.innerHTML = ""; return; }
     if (c.error) { el.innerHTML = `<div class="note gap"><b>讀不到 ${esc(a.content)}</b>檔案不存在或有語法錯誤，請看瀏覽器主控台。</div>`; return; }
     let html = c.sample ? `<div class="note sample">這一頁的下載、後台與紀錄是<b style="display:inline">範例資料</b>，用來看版面。換成真資料後，把內容檔裡的 sample 刪掉就不會再出現這行。</div>` : "";
@@ -769,6 +929,63 @@ a.rec:hover{border-color:var(--ink-3)}
       else if (s.kind === "downloads") renderDownloads(body, s.items || [], actions);
       else if (s.kind === "chat") renderChat(body, s, c, a);
       else renderRecords(body, s.items || [], s);
+    });
+  }
+
+  function renderLlmWorkspace(el, a, c) {
+    const sections = c.sections || [];
+    const chat = sections.find(s => s.kind === "chat");
+    const models = sections.find(s => s.kind === "records" && s.label === "模型");
+    const docs = sections.find(s => s.kind === "links" && s.label === "文件");
+    const usedBy = APPS.filter(x => x.deps.includes(a.id));
+    const navItems = [
+      ["llm-chat", "對話"],
+      ["llm-models", "模型"],
+      ["llm-runtime", "服務資訊"],
+      ["llm-docs", "文件"],
+      ["llm-related", "關聯應用"],
+    ];
+    el.innerHTML = `
+      <nav class="project-nav" aria-label="地端 LLM 頁面導覽">
+        ${navItems.map(([id, label], i) => `<button type="button" data-project-scroll="${id}" aria-pressed="${i === 0}">${label}</button>`).join("")}
+      </nav>
+      <section class="section tool-section" id="llm-chat">
+        <div class="section-head"><h2>對話</h2><span class="hint">選專案與模型後開始使用</span></div>
+        <div class="body" id="llm-chat-body"></div>
+      </section>
+      <section class="section tool-section" id="llm-models">
+        <div class="section-head"><h2>模型</h2><span class="n">${models?.items?.length || 0}</span><span class="hint">顯示模型用途與部署狀態</span></div>
+        <div class="body" id="llm-models-body"></div>
+      </section>
+      <section class="section tool-section" id="llm-runtime">
+        <div class="section-head"><h2>服務資訊</h2></div>
+        <div class="runtime-grid">
+          <div class="runtime-item"><span class="k">部署</span><span class="v">${esc(c.server?.host || "—")}</span></div>
+          <div class="runtime-item"><span class="k">推論服務</span><span class="v">${esc(c.server?.role || "—")}</span></div>
+          <div class="runtime-item"><span class="k">API Base URL</span><code>${esc(c.server?.url || "—")}</code></div>
+        </div>
+        ${c.server?.notes ? `<div class="runtime-note">${esc(c.server.notes)}</div>` : ""}
+      </section>
+      <section class="section tool-section" id="llm-docs">
+        <div class="section-head"><h2>文件</h2><span class="n">${docs?.items?.length || 0}</span></div>
+        <div class="body" id="llm-docs-body"></div>
+      </section>
+      <section class="section tool-section" id="llm-related">
+        <div class="section-head"><h2>關聯應用</h2><span class="n">${usedBy.length}</span></div>
+        <details class="related-apps"><summary>查看使用地端 LLM 的應用</summary><div class="deps">${usedBy.length ? usedBy.map(x => depLink(x.id)).join("") : "目前沒有相依應用"}</div></details>
+      </section>`;
+
+    if (chat) {
+      renderChat($("#llm-chat-body", el), chat, c, a);
+      $(".chat", $("#llm-chat-body", el))?.classList.add("llm-chat");
+    }
+    if (models) renderRecords($("#llm-models-body", el), models.items || [], models);
+    if (docs) renderLinks($("#llm-docs-body", el), docs.items || []);
+    el.querySelectorAll("[data-project-scroll]").forEach(button => {
+      button.onclick = () => {
+        el.querySelectorAll("[data-project-scroll]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+        $(`#${button.dataset.projectScroll}`, el)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      };
     });
   }
 
@@ -1021,6 +1238,7 @@ a.rec:hover{border-color:var(--ink-3)}
       // 還沒出字前每秒更新等待文字：超過 4 秒多半是模型在載入
       const t0 = Date.now(); let reply = "", thought = "";
       const waitLabel = () => waiting(Date.now() - t0 > 4000 ? "模型載入中，第一次約需 10–50 秒" : "回應中");
+      const gpuBusyMessage = data => data?.error?.type === "gpu_busy" && typeof data.error.message === "string" ? data.error.message : "";
       const tick = setInterval(() => { if (!reply && !thought) draw(waitLabel()); }, 1000);
       try {
         if (s.auth && !pref("key")) askKey();
@@ -1029,10 +1247,17 @@ a.rec:hover{border-color:var(--ink-3)}
         if (s.think && !pref("think")) { const mm = models.find(x => x.id === model); body.reasoning_effort = (mm && mm.fast) || "none"; }
         const headers = { "Content-Type": "application/json", ...(pref("key") ? { Authorization: `Bearer ${pref("key")}` } : {}) };
         const r = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
+        if (!r.ok) {
+          let data = null;
+          try { data = await r.clone().json(); } catch {}
+          const message = gpuBusyMessage(data);
+          if (message) { busy = false; draw(bubble("err", message)); return; }
+        }
         if (r.status === 401 || r.status === 403) { busy = false; draw(bubble("err", "金鑰不對或沒有權限（校外連線也會被擋）。按「API 金鑰」重新輸入。")); return; }
         if (r.status === 502 || r.status === 503 || r.status === 504) { busy = false; draw(bubble("err", `模型主機沒有回應（HTTP ${r.status}）。可能在保留時段、重開機中，或還沒接上。`)); return; }
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const paint = () => draw(reply ? bubble("assistant", reply) : (thought ? waiting("思考中", thought.slice(-600)) : waitLabel()));
+        let gpuWait = "", streamGpuError = "";
+        const paint = () => draw(reply ? bubble("assistant", reply) : (gpuWait ? waiting(gpuWait) : thought ? waiting("思考中", thought.slice(-600)) : waitLabel()));
         if ((r.headers.get("content-type") || "").includes("text/event-stream") && r.body) {
           // 串流：一邊收一邊畫，最多每 80ms 重畫一次
           const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", last = 0;
@@ -1041,16 +1266,36 @@ a.rec:hover{border-color:var(--ink-3)}
             buf += dec.decode(value, { stream: true });
             const lines = buf.split("\n"); buf = lines.pop();
             for (const ln of lines) {
-              const t = ln.trim(); if (!t.startsWith("data:")) continue;
+              const t = ln.trim();
+              if (t.startsWith(": omnis-gpu-wait")) {
+                try {
+                  const status = JSON.parse(t.slice(": omnis-gpu-wait".length).trim());
+                  const position = Number(status.position);
+                  if (typeof status.holder === "string" && status.holder.trim() && Number.isFinite(position)) {
+                    gpuWait = `顯卡忙：${status.holder} 使用中，你排第 ${position} 位`;
+                  }
+                } catch {}
+                continue;
+              }
+              if (t.startsWith(":") || !t.startsWith("data:")) continue;
               const d = t.slice(5).trim(); if (d === "[DONE]") continue;
-              try { const dl = JSON.parse(d).choices?.[0]?.delta || {}; reply += dl.content || ""; thought += dl.reasoning || dl.reasoning_content || ""; } catch {}
+              try {
+                const data = JSON.parse(d);
+                const busyMessage = gpuBusyMessage(data);
+                if (busyMessage) { streamGpuError = busyMessage; continue; }
+                const dl = data.choices?.[0]?.delta || {};
+                reply += dl.content || ""; thought += dl.reasoning || dl.reasoning_content || "";
+              } catch {}
             }
             if (Date.now() - last > 80) { last = Date.now(); paint(); }
           }
         } else {
           const data = await r.json();
+          const busyMessage = gpuBusyMessage(data);
+          if (busyMessage) { busy = false; draw(bubble("err", busyMessage)); return; }
           reply = data.choices?.[0]?.message?.content ?? JSON.stringify(data).slice(0, 400);
         }
+        if (streamGpuError) { busy = false; draw(bubble("err", streamGpuError)); return; }
         if (!reply) reply = thought ? "（模型只產生了思考內容，沒有給出回答）" : "（模型沒有回應內容）";
         const m2 = load(); m2.push({ role: "assistant", content: reply, ...(thought ? { reasoning: thought } : {}) }); save(m2); busy = false; draw();
       } catch (err) {
