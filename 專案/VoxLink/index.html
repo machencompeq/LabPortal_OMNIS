@@ -1226,7 +1226,17 @@
             sendToDistill: defaultDistill(),
             onStatus: (text, kind) => { $("#liveStatus").textContent = text; $("#liveStatus").className = kind; },
             onSegments: appendLiveText,
-            onRestart: () => showToast("網路中斷太久，接續錄成新的一段錄音。"),
+            onRestart: () => showToast("超過 10 分鐘沒送出音訊，接續錄成新的一段錄音。"),
+            onStall: (stalled, gap) => {
+              if (stalled) {
+                $("#liveNet").textContent = "收音中斷";
+                $("#liveNet").className = "net bad";
+                showToast("沒有收到麥克風聲音：錄音時請停在此頁、不要鎖螢幕。");
+              } else {
+                updateNet();
+                showToast(`收音已恢復，中間約 ${gap} 秒沒有錄到。`);
+              }
+            },
           });
         } catch (error) {
           liveSession = null;
@@ -1254,7 +1264,7 @@
         state.startedAt = Date.now();
         $("#recordButton").innerHTML = STOP_ICON;
         $("#recordButton").classList.add("recording");
-        $("#recordHint").textContent = "即時轉錄中；請保持此頁開著，結束後按停止錄音";
+        $("#recordHint").textContent = "即時轉錄中；請停在此頁、不要鎖螢幕或切到別的 App，結束後按停止錄音";
         state.timerId = setInterval(() => {
           const seconds = Math.floor((Date.now() - state.startedAt) / 1000);
           $("#timer").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;

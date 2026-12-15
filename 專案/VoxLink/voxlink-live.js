@@ -3,6 +3,8 @@
 // 網路斷掉時音訊留在記憶體排隊，恢復後依序補傳；伺服器回 409 時照它給的 next_seq 對齊。
 // 每 0.5 秒取一次預覽文字（Worker 用 CPU 小模型轉，不佔 GPU）；回應裡的 partial 是還沒切段的暫定文字。
 // 2026-12 由 2 秒改 0.5 秒（需求 9：延遲目標 1～2 秒）。按停止後整段送去定稿轉錄。
+// 收音看門狗：超過 3 秒沒收到麥克風樣本（Safari 離開頁面、鎖螢幕、接電話會暫停收音）就警告，
+// 回到頁面時自動 resume AudioContext；麥克風被關掉就重新取得。2026-12-15 iPad 漏錄 44 分鐘後加上。
 // 用法：const live = await VoxLinkLive.start({ courseName, week, topic, onStatus, onSegments, onEnded });
 //       await live.stop();
 (function () {
@@ -97,9 +99,10 @@
   async function start(opts = {}) {
     if (!supported()) throw new Error("此瀏覽器不支援即時轉錄（需 HTTPS 與 AudioWorklet）");
     const notify = (text, kind = "info") => { if (opts.onStatus) opts.onStatus(text, kind); };
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const constraints = {
       audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true },
-    });
+    };
+    let stream = await navigator.mediaDevices.getUserMedia(constraints);
     let audio;
     try {
       audio = await openAudio(stream);
@@ -140,6 +143,10 @@
     let wakeLock = null;
     let stopping = null;
     let stoppedAt = 0;
+    let lastAudioAt = Date.now();
+    let stalledSince = 0;
+    let watchdog = null;
+    let reopening = null;
 
     function cut() {
       if (!pendingLength) return;
@@ -152,6 +159,7 @@
 
     audio.node.port.onmessage = (event) => {
       if (session.stopped) return;
+      lastAudioAt = Date.now();
       const samples = resampler.push(event.data);
       for (let i = 0; i < samples.length; i++) {
         const v = Math.max(-1, Math.min(1, samples[i]));
@@ -173,7 +181,7 @@
       lastSegment = 0;
       queue.forEach((chunk, index) => { chunk.seq = index; });
       nextSeq = queue.length;
-      notify("網路中斷太久，伺服器已結束上一段；接續錄成新的一段", "warn");
+      notify("超過 10 分鐘沒送出音訊，伺服器已結束上一段；接續錄成新的一段", "warn");
       if (opts.onRestart) opts.onRestart(next);
     }
 
@@ -232,11 +240,70 @@
       pollTimer = setTimeout(poll, POLL_MS);
     }
 
+    // 麥克風被系統關掉（track ended）時重新取得，接回同一個擷取節點
+    async function reopenMic() {
+      const fresh = await navigator.mediaDevices.getUserMedia(constraints);
+      if (session.stopped) { fresh.getTracks().forEach((track) => track.stop()); return; }
+      const source = audio.context.createMediaStreamSource(fresh);
+      source.connect(audio.node);
+      try { audio.source.disconnect(); } catch (error) { /* 已斷開 */ }
+      stream.getTracks().forEach((track) => track.stop());
+      audio.source = source;
+      stream = fresh;
+      session.stream = fresh;
+      watchTracks();
+    }
+
+    function revive() {
+      if (session.stopped) return;
+      if (audio.context.state !== "running") audio.context.resume().catch(() => {});
+      const ended = stream.getAudioTracks().every((track) => track.readyState === "ended");
+      if (ended && !reopening) {
+        reopening = reopenMic()
+          .catch(() => notify("麥克風被關閉了，請按停止後重新開始錄音", "error"))
+          .finally(() => { reopening = null; });
+      }
+    }
+
+    function checkAudio() {
+      if (session.stopped) return;
+      const now = Date.now();
+      const muted = stream.getAudioTracks().some((track) => track.muted || track.readyState === "ended");
+      if (muted || audio.context.state !== "running") revive();   // 先默默救；3 秒還沒聲音才警告
+      const quiet = now - lastAudioAt > 3000;
+      if (quiet && !stalledSince) {
+        stalledSince = Math.min(lastAudioAt, now);
+        notify("收音中斷：沒有收到麥克風聲音。離開瀏覽器、鎖定螢幕或接電話會暫停錄音，請回到此頁並保持螢幕開著", "error");
+        if (opts.onStall) opts.onStall(true, 0);
+      } else if (!quiet && stalledSince) {
+        const gap = Math.round((lastAudioAt - stalledSince) / 1000);
+        stalledSince = 0;
+        notify(`收音已恢復；中間約 ${gap} 秒沒有錄到`, "warn");
+        if (opts.onStall) opts.onStall(false, gap);
+      }
+      if (quiet) revive();
+    }
+
+    function watchTracks() {
+      stream.getAudioTracks().forEach((track) => {
+        track.onmute = checkAudio;
+        track.onunmute = checkAudio;
+        track.onended = checkAudio;
+      });
+    }
+    watchTracks();
+    audio.context.onstatechange = checkAudio;
+    watchdog = setInterval(checkAudio, 1000);
+
     async function keepAwake() {
       try { if (navigator.wakeLock && document.visibilityState === "visible") wakeLock = await navigator.wakeLock.request("screen"); }
       catch (error) { /* 不支援或被拒絕都沒關係 */ }
     }
-    function onVisible() { if (!session.stopped && document.visibilityState === "visible") keepAwake(); }
+    function onVisible() {
+      if (session.stopped || document.visibilityState !== "visible") return;
+      keepAwake();
+      revive();
+    }
     function onLeave(event) { if (!session.stopped || queue.length) { event.preventDefault(); event.returnValue = ""; } }
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("beforeunload", onLeave);
@@ -251,6 +318,8 @@
     async function finish() {
       session.stopped = true;
       stoppedAt = Date.now();
+      clearInterval(watchdog);
+      audio.context.onstatechange = null;
       cut();
       audio.node.port.onmessage = null;
       audio.source.disconnect();
