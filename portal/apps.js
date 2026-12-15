@@ -102,9 +102,9 @@ window.OMNIS_APPS = [
   /* ── WEBAPP ────────────────────────────────────────────────────── */
   { id: "WEBAPP-01", cat: "WEBAPP", name: "SDGS",
     brief: "SDGs 卡牌學習遊戲（CardLearn SDGs 5.0）",
-    status: "開發中", owner: "", url: "",
-    tags: ["SDGs", "卡牌", "遊戲", "教育"], deps: [],
-    confidential: false, updated: "2026-12-14", note: "" },
+    status: "運作中", owner: "", url: "https://www.cathylanguagehub.com/",
+    tags: ["SDGs", "卡牌", "遊戲", "教育", "CardLearn"], deps: [],
+    confidential: false, updated: "2026-12-15", note: "正式站在實驗室 VM（2026-11-09 起），Railway 備援；對外公開", content: "content/WEBAPP-01.js" },
 
   { id: "WEBAPP-02", cat: "WEBAPP", name: "STATAI",
     brief: "設計規範 RAG 知識庫問答",
