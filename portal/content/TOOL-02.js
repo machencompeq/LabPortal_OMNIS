@@ -3,12 +3,6 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
 (() => {
   const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/VoxLink/";
   window.OMNIS_CONTENT["TOOL-02"] = {
-    server: {
-      host: "網頁與 API：VM 140.115.82.165（容器 voxlink）；轉錄：主機 DESKTOP-UM87FMH 的 GPU",
-      role: "錄音上傳、邊錄邊轉、課程自動配對、逐字稿交給 NoteDistill",
-      url: "https://omnis.140-115-82-165.sslip.io/voxlink/",
-      notes: "2026-12-14 上線，只限校內 IP。模型不在 VM：Qwen3-ASR、Whisper 跑在主機 GPU，主機的 worker 主動向 VM 領工作。顯卡照 SYSTEM-03 規則：LLM 優先。",
-    },
     sections: [
       { kind: "records", label: "進度", hint: "已完成與進行中的功能", items: [
         { title: "需求清單 2026-12：佇列、轉錄紀錄、堂次、依課程收合", date: "2026-12-15", path: ["已完成"], status: "可用", tags: ["錄音紀錄"],

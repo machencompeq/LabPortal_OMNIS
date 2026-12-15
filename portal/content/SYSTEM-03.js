@@ -3,12 +3,6 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
 (() => {
   const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/";
   window.OMNIS_CONTENT["SYSTEM-03"] = {
-    server: {
-      host: "主機 DESKTOP-UM87FMH：RTX 5060 Ti 16 GB（同時接螢幕，閒置約用 1.3 GB）",
-      role: "全實驗室唯一一張 GPU；所有專案照同一份規則用",
-      url: "",
-      notes: "要用 GPU、呼叫 LLM、下載模型、加定時工作，先讀規則，再到 SYSTEM-05 登記時段。",
-    },
     sections: [
       { kind: "records", label: "優先順序", hint: "數字小的先；別人的保留時段（SYSTEM-05）時大家都讓", items: [
         { title: "P0 互動 LLM", date: "2026-12-14", path: ["優先順序"], tags: ["Ollama"],

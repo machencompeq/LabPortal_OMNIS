@@ -1,7 +1,6 @@
 /* EEClass 課程包的應用內容（真實內容） */
 window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
 window.OMNIS_CONTENT["LEARNING-04"] = {
-  server: { host: "VM 140.115.82.165", role: "EEClass 爬取與打包", url: "https://omnis.140-115-82-165.sslip.io/eeclass-pack/", notes: "只限校內 IP；需要邀請碼" },
   sections: [
     { kind: "records", label: "進度", hint: "", items: [
       { title: "自助打包工具上線", date: "2026-12-14", path: ["已完成"], status: "可用",

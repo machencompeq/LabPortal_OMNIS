@@ -3,16 +3,10 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
 (() => {
   const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/";
   window.OMNIS_CONTENT["TOOL-01"] = {
-    server: {
-      host: "主機 DESKTOP-UM87FMH：RTX 5060 Ti 16 GB、i7-14700F、32 GB RAM",
-      role: "Ollama 0.40.22（Windows 原生），OpenAI 相容 API",
-      url: "https://omnis.140-115-82-165.sslip.io/v1",
-      notes: "Ollama 只聽主機本機 127.0.0.1，關閉雲端模型。對外入口是 https://omnis.140-115-82-165.sslip.io/v1（OpenAI 相容，只限校內、要 API key）：主機經反向 SSH 通道（工作排程「地端 LLM 通道」）接到 VM 的 llm-bridge，再由 NPM 檢查 key。API key 在主機 Datacenter\\_private\\地端LLM-API金鑰.txt。顯卡規則見 SYSTEM-03，保留時段見 SYSTEM-05。",
-    },
     sections: [
       { kind: "chat", label: "對話", hint: "OpenCode 之後再接；先用這個對話視窗。選專案和模型就能談",
         endpoint: "/v1/chat/completions", auth: true, think: true,
-        notice: "第一次使用先按「API key」輸入金鑰（向負責人索取），之後存在這台瀏覽器。預設直接回答（約 1 秒開始出字）；勾「深入思考」會先推理，較準但要多等 10–30 秒。換模型要等約 1 分鐘載入。",
+        notice: "第一次使用請輸入管理者核發的 API key；金鑰保存在此瀏覽器本機，共用設備請勿輸入。模型切換可能需要約 1 分鐘載入。",
         models: [
           { id: "qwen3:14b", label: "Qwen3 14B（中文）" },
           { id: "gemma4:12b", label: "Gemma 4 12B（看圖）", vision: true },

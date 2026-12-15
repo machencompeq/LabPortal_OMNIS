@@ -2,11 +2,10 @@
 window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
 window.OMNIS_CONTENT["LEARNING-01"] = {
   sample: true,
-  server: { host: "VM-llm（與地端 LLM 共用）", role: "蒸餾排程", url: "http://vm-llm.lab.local:8100", notes: "逐字稿來自 TOOL-02 聲鏈，模型用 TOOL-01 地端 LLM" },
   sections: [
     { kind: "links", label: "後台與入口", items: [
-      { label: "蒸餾佇列", url: "http://vm-llm.lab.local:8100/queue", note: "本週待蒸餾的逐字稿與進度" },
-      { label: "筆記資料夾", url: "file://nas/notedistill", note: "依 學期/課程/週 存放" },
+      { label: "蒸餾佇列", url: "", note: "尚未上線" },
+      { label: "筆記資料夾", url: "", note: "尚未上線" },
     ] },
     { kind: "records", label: "蒸餾筆記", hint: "學期 → 課程 → 週，一週一份；可勾多週打包", pack: true, items: [
       { title: "第 14 週：Transformer 與注意力", date: "2026-12-11", path: ["114-1", "機器學習", "第 14 週"], source: "逐字稿 2026-12-10", tags: ["Transformer"], url: "#", summary: "自注意力把序列中每個位置對其他位置的關聯算成權重；位置編碼補上順序資訊；多頭讓模型同時看不同關係。" },

@@ -5,12 +5,6 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
   const job = (title, when, where, load, project, summary) =>
     ({ title, date: "2026-12-14", path: [where], when, load, project, summary });
   window.OMNIS_CONTENT["SYSTEM-05"] = {
-    server: {
-      host: "主機 DESKTOP-UM87FMH（Windows 工作排程器）＋ VM 140.115.82.165（crontab）",
-      role: "所有專案的定時工作登記在同一張表；指定保留時段時其他資源全部讓路",
-      url: "",
-      notes: "保留時段寫在 專案/Scheduler/保留時段.json：主機馬上生效，VM 在 git push 後 30 分鐘內生效。",
-    },
     sections: [
       { kind: "records", label: "保留時段", hint: "時段內只有主人照常用；其他專案（連主人自己的部署、備份）都等", items: [
         { title: "目前沒有保留時段", date: "2026-12-14", path: ["保留時段"],
