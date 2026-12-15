@@ -1,0 +1,9 @@
+# 生圖（Z-Image-Turbo）執行環境。torch 要用 CUDA 12.8 版（RTX 5060 Ti 是 Blackwell，compute 12.0）：
+#   pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+diffusers==0.43.0
+transformers>=4.57,<6
+accelerate>=1.10
+safetensors>=0.6
+huggingface_hub>=0.35
+pynvml>=12
+pillow>=11

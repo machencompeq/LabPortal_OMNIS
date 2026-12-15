@@ -13,7 +13,9 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import sys
 import threading
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -65,3 +67,42 @@ def gpu_lease(job: str, need_mib: int, wait_s: float = 600):
             _post("/release", {"lease": result["lease"]}, timeout=10)
         except (OSError, ValueError):
             pass   # 歸還失敗：仲裁器 90 秒沒心跳會自動收回
+
+
+@contextlib.contextmanager
+def batch_file_lock():
+    """全主機的大任務檔案鎖 %LOCALAPPDATA%\\ComputeQueue\\gpu-batch.lock（和 VoxLink 的 gpu_batch_lock 同一把）。
+
+    拿不到不等待，yield False。程序結束時作業系統會自動放鎖。
+    """
+    default = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ComputeQueue" / "gpu-batch.lock"
+    path = Path(os.environ.get("COMPUTEQUEUE_LOCK", default))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "a+b")
+    got = False
+    try:
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            got = True
+        except OSError:
+            got = False
+        yield got
+    finally:
+        if got:
+            try:
+                if sys.platform == "win32":
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        f.close()

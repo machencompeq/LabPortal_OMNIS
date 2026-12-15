@@ -63,7 +63,7 @@
 | Qwen3-ASR-1.7B | VoxLink 定稿轉錄 | `Qwen/Qwen3-ASR-1.7B` @ `7278e1e70fe206f11671096ffdd38061171dd6e5` | 和對齊器合計峰值 7.7 GB（60 秒段、2 段一批）；申報 9000 MiB |
 | Qwen3-ForcedAligner-0.6B | VoxLink 時間戳 | `Qwen/Qwen3-ForcedAligner-0.6B` @ `c7cbfc2048c462b0d63a45797104fc9db3ad62b7` | 含在上一列 |
 | Whisper large-v3-turbo | VoxLink 備援（LLM 佔用 GPU 時用 CPU 跑） | `mobiuslabsgmbh/faster-whisper-large-v3-turbo` | CPU |
-| Z-Image-Turbo | 生圖（文字生圖，中英文字都能畫） | `Tongyi-MAI/Z-Image-Turbo` @ `f332072aa78be7aecdf3ee76d5c247082da564a6`，Apache-2.0，diffusers，只收 safetensors | 待實測後填申報值 |
+| Z-Image-Turbo | 生圖（文字生圖，中英文字都能畫） | `Tongyi-MAI/Z-Image-Turbo` @ `f332072aa78be7aecdf3ee76d5c247082da564a6`，Apache-2.0，diffusers，只收 safetensors | 實測峰值 14409 MiB（1024×1024，text encoder 7877 MiB 先載先卸）；申報 14500 MiB。一張約 24 秒 |
 | Whisper small | VoxLink 即時預覽 | `Systran/faster-whisper-small` | CPU |
 
 新增模型要先照第 4 節檢查，再加進這張表。
