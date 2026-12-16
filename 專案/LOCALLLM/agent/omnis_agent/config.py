@@ -1,0 +1,73 @@
+"""設定全部從環境變數與 JSON 檔來，程式裡不寫死網址、模型或路徑。"""
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent          # 專案/LOCALLLM/agent
+LLM_DIR = HERE.parent                                   # 專案/LOCALLLM
+
+LEVELS = ["R0", "R1", "R2", "R3", "R4"]
+EFFECT_LEVEL = {"read": "R0", "propose": "R1", "write": "R2", "exec": "R3", "network": "R4"}
+
+
+def level_min(*levels: str) -> str:
+    return min(levels, key=LEVELS.index)
+
+
+def allows(level: str, effect: str) -> bool:
+    return LEVELS.index(level) >= LEVELS.index(EFFECT_LEVEL[effect])
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default)
+
+
+@dataclass
+class Project:
+    name: str
+    path: Path
+    level_max: str = "R2"
+    industry: bool = False                # 產學：不掛 MCP、不准連外
+    members: list[str] = field(default_factory=lambda: ["*"])
+    checks: dict[str, list[str]] = field(default_factory=dict)   # 准跑的檢查指令
+
+    def visible_to(self, handle: str) -> bool:
+        return "*" in self.members or handle in self.members
+
+
+@dataclass
+class Settings:
+    base_url: str = field(default_factory=lambda: _env("OMNIS_LLM_BASE_URL", "http://127.0.0.1:11436/v1"))
+    api_key: str = field(default_factory=lambda: _env("OMNIS_LLM_API_KEY", "none"))
+    # 走 VM 內部的 llm-bridge 時，Ollama 只收 localhost 的 Host，這裡可以覆寫
+    host_header: str = field(default_factory=lambda: _env("OMNIS_LLM_HOST_HEADER"))
+    data_dir: Path = field(default_factory=lambda: Path(_env("OMNIS_AGENT_DATA", str(HERE / "data"))))
+    projects_file: Path = field(default_factory=lambda: Path(_env("OMNIS_AGENT_PROJECTS", str(HERE / "projects.json"))))
+    mcp_file: Path = field(default_factory=lambda: Path(_env("OMNIS_AGENT_MCP", str(HERE / "mcp.json"))))
+    agents_dir: Path = HERE / "agents"
+    plugins_dir: Path = field(default_factory=lambda: Path(_env("OMNIS_AGENT_PLUGINS", str(HERE / "plugins"))))
+    skills_dir: Path = field(default_factory=lambda: Path(_env("OMNIS_AGENT_SKILLS", str(LLM_DIR / "skills"))))
+    models_file: Path = LLM_DIR / "models.json"
+    web_dir: Path = HERE / "web"
+    context_tokens: int = field(default_factory=lambda: int(_env("OMNIS_LLM_CONTEXT", "16384")))
+    output_tokens: int = field(default_factory=lambda: int(_env("OMNIS_LLM_OUTPUT", "3072")))
+    max_steps: int = field(default_factory=lambda: int(_env("OMNIS_AGENT_MAX_STEPS", "12")))
+    workers: int = field(default_factory=lambda: int(_env("OMNIS_AGENT_WORKERS", "1")))
+    # 正式站一律 https；只有本機用 http 測試時才設成 0
+    secure_cookie: bool = field(default_factory=lambda: _env("OMNIS_AGENT_SECURE_COOKIE", "1") != "0")
+
+    def projects(self) -> dict[str, Project]:
+        if not self.projects_file.exists():
+            return {}
+        raw = json.loads(self.projects_file.read_text(encoding="utf-8"))
+        out = {}
+        for name, p in raw.items():
+            if name.startswith("_"):
+                continue
+            path = (self.projects_file.parent / p["path"]).resolve()
+            level = p.get("level_max", "R2")
+            if p.get("industry"):
+                level = level_min(level, "R2")
+            out[name] = Project(name, path, level, bool(p.get("industry")), p.get("members", ["*"]), p.get("checks", {}))
+        return out

@@ -1,0 +1,87 @@
+"""Skills：一個資料夾一份 SKILL.md。平常只讓模型看到名稱與說明，需要時才載入內文。"""
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+from .tools import Tool
+from .workspace import ToolError, is_secret
+
+S = {"type": "string"}
+
+
+@dataclass
+class Skill:
+    id: str
+    name: str
+    description: str
+    folder: Path
+    body: str
+    source: str
+
+    def files(self) -> list[str]:
+        return [p.relative_to(self.folder).as_posix() for p in sorted(self.folder.rglob("*"))
+                if p.is_file() and p.name != "SKILL.md" and not is_secret(p.name)][:20]
+
+
+def frontmatter(text: str) -> tuple[dict, str]:
+    m = re.match(r"^\ufeff?---\r?\n(.*?)\r?\n---\r?\n?(.*)$", text, re.S)
+    if not m:
+        return {}, text
+    meta = yaml.safe_load(m.group(1))
+    return (meta if isinstance(meta, dict) else {}), m.group(2).strip()
+
+
+def discover(folder: Path, source: str) -> list[Skill]:
+    out = []
+    for file in sorted(folder.glob("*/SKILL.md")) if folder.is_dir() else []:
+        meta, body = frontmatter(file.read_text(encoding="utf-8"))
+        sid = file.parent.name
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", sid) or not meta.get("description"):
+            continue                       # 跟 OpenCode 同一套命名規則，兩邊才能共用
+        out.append(Skill(sid, str(meta.get("name", sid)), str(meta["description"]), file.parent, body, source))
+    return out
+
+
+class SkillBook:
+    def __init__(self):
+        self.all: dict[str, Skill] = {}
+        self.off: set[str] = set()
+
+    def add(self, skills: list[Skill]) -> None:
+        for s in skills:
+            self.all.setdefault(s.id, s)
+
+    def enabled(self) -> list[Skill]:
+        return [s for s in self.all.values() if s.id not in self.off]
+
+    def get(self, sid: str) -> Skill:
+        skill = self.all.get(str(sid).lstrip("/"))
+        if not skill or skill.id in self.off:
+            raise ToolError(f"沒有這個 skill：{sid}。可用的有：{'、'.join(s.id for s in self.enabled()) or '（無）'}")
+        return skill
+
+    def catalog(self) -> str:
+        rows = [f"- {s.id}：{s.description}" for s in self.enabled()]
+        return "可用的 Skills（符合情況時先用 load_skill 讀做法再動手）：\n" + "\n".join(rows) if rows else ""
+
+    def render(self, sid: str) -> str:
+        s = self.get(sid)
+        extra = f"\n\n附檔（用 read_skill_file 讀）：{'、'.join(s.files())}" if s.files() else ""
+        return f"# Skill：{s.name}\n\n{s.body}{extra}"
+
+    def tools(self) -> list[Tool]:
+        def load_skill(ctx, id):
+            return self.render(id)
+
+        def read_skill_file(ctx, id, path):
+            s = self.get(id)
+            if path not in s.files():
+                raise ToolError(f"這個 skill 的附檔只有：{'、'.join(s.files()) or '（無）'}")
+            return (s.folder / path).read_text(encoding="utf-8")
+
+        return [
+            Tool("load_skill", "讀一個 skill 的完整做法。", {"id": S}, ["id"], "read", load_skill, "Skills"),
+            Tool("read_skill_file", "讀 skill 資料夾裡的附檔。", {"id": S, "path": S}, ["id", "path"], "read", read_skill_file, "Skills"),
+        ]

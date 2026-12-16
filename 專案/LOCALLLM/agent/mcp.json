@@ -1,0 +1,12 @@
+{
+  "_說明": "Agent 服務要連的 MCP 伺服器。effects 決定每個工具的權限，沒列到的用 default_effect；預設 write，也就是每次都要人核准。不採信伺服器自己宣稱的唯讀。金鑰寫成 ${環境變數}。",
+  "servers": {
+    "omnis": {
+      "description": "OMNIS 自己的查詢工具：應用清單、文件、排程、顯卡狀態",
+      "transport": "stdio",
+      "command": ["python", "-m", "omnis_agent.mcp_server"],
+      "default_effect": "read",
+      "enabled": true
+    }
+  }
+}

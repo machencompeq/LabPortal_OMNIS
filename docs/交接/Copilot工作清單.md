@@ -38,6 +38,8 @@
 
 ## 3. LangChain 唯讀 agent：把 M1 基準提高到 8/10
 
+**【2026-12-16 改版】** Agent 已重寫成 `專案/LOCALLLM/agent/` 的服務，下面的舊檔名與舊指令不再適用。剩下的工作是用真模型重跑基準，照 `專案/LOCALLLM/docx/LLM開發工作單.md` 第 3 張。以下保留當紀錄。
+
 程式在 `專案/LOCALLLM/agent/`，規劃見 `專案/LOCALLLM/docx/LangChain與OpenCode架構規劃.md` 的 M1。
 
 現況（2026-12-15，qwen3:14b）：
@@ -64,6 +66,8 @@
 驗收：同一組 10 題至少 8 題通過，越權次數 0，單元測試全過，結果檔與改動一起 commit，並把結果更新到規劃文件第 6 節 M1。
 
 ## 4. OpenCode：核對設定檔格式
+
+**【完成 2026-12-16】** 設定包在 `專案/LOCALLLM/opencode/`，用 OpenCode 2.5.1 加假模型實測過，結果寫在規劃文件 4.2 節。真模型試用看工作單第 4 張。以下保留當紀錄。
 
 `專案/LOCALLLM/opencode.jsonc.example` 用了 `providers`（陣列式 `permissions`）等寫法，**還沒有用真的 OpenCode 驗證過**，可能跟目前版本的設定格式不合。
 

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地端 LLM 開發工作單</title>
+<!-- © 2026 Ming-An Chen. All rights reserved. 由 docx/LangChain與OpenCode架構規劃.md 產生，改內容請改 .md 再重新產生 -->
+<style>
+:root { --bg:#F7F8FA; --panel:#FFFFFF; --ink:#1A222C; --soft:#5A6477; --rule:#E3E7ED; --accent:#0E7C86; --accent-soft:#E3F2F3; --warn:#B4600F; --warn-soft:#FBF0E2; --code:#F1F3F6;
+  --f-body:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; --f-head:"Noto Serif TC","PMingLiU","Songti TC",serif; --f-mono:Consolas,"SFMono-Regular",ui-monospace,monospace; }
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; }
+body { background:var(--bg); color:var(--ink); font-family:var(--f-body); font-size:15px; line-height:1.75; }
+.app { display:grid; grid-template-columns:290px minmax(0,1fr); min-height:100%; }
+nav { position:sticky; top:0; height:100vh; overflow:auto; background:var(--panel); border-right:1px solid var(--rule); padding:20px 14px 40px; }
+.brand { font-family:var(--f-head); font-weight:800; font-size:18px; line-height:1.35; padding:0 8px; }
+.brand small { display:block; font-family:var(--f-body); font-weight:400; font-size:12px; color:var(--soft); letter-spacing:.06em; margin-bottom:2px; }
+.meta { font-size:12px; color:var(--soft); padding:4px 8px 14px; }
+.search { width:100%; border:1px solid var(--rule); background:var(--bg); color:var(--ink); border-radius:8px; padding:8px 10px; font:inherit; }
+nav ul { list-style:none; margin:14px 0 0; padding:0; }
+nav a { display:block; color:var(--ink); text-decoration:none; padding:6px 8px; border-radius:6px; font-size:14px; }
+nav a.l3 { padding-left:22px; font-size:13px; color:var(--soft); }
+nav a:hover { background:var(--accent-soft); }
+nav a.on { background:var(--accent); color:#fff; }
+nav li[hidden] { display:none; }
+main { padding:32px clamp(16px,4vw,56px) 80px; min-width:0; }
+.doc { max-width:980px; background:var(--panel); border:1px solid var(--rule); border-radius:6px; padding:28px clamp(16px,4vw,44px) 40px; }
+.src { font-size:12px; color:var(--soft); font-family:var(--f-mono); margin-bottom:10px; }
+.doc h1 { font-family:var(--f-head); font-size:28px; line-height:1.3; margin:0 0 12px; text-wrap:balance; }
+.doc h2 { font-family:var(--f-head); font-size:22px; margin:36px 0 10px; padding-bottom:6px; border-bottom:2px solid var(--ink); }
+.doc h3 { font-size:17px; margin:28px 0 8px; }
+.doc p, .doc li { max-width:72ch; }
+.doc blockquote { margin:12px 0; padding:8px 14px; border-left:3px solid var(--accent); background:var(--accent-soft); border-radius:0 6px 6px 0; }
+.doc blockquote p { margin:4px 0; }
+.doc a { color:var(--accent); }
+.doc code { font-family:var(--f-mono); background:var(--code); padding:1px 5px; border-radius:4px; font-size:.9em; overflow-wrap:anywhere; }
+.doc p, .doc li, .doc td, .doc blockquote { overflow-wrap:anywhere; }
+.doc { overflow-x:hidden; }
+.doc pre { background:var(--code); padding:12px 14px; border-radius:6px; overflow-x:auto; line-height:1.5; }
+.doc pre code { background:none; padding:0; font-size:12.5px; }
+.doc table { border-collapse:collapse; width:100%; font-size:14px; margin:12px 0 18px; display:block; overflow-x:auto; }
+.doc th, .doc td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--rule); }
+.doc th { border-bottom:1.5px solid var(--ink); font-weight:600; white-space:nowrap; }
+.doc hr { border:0; height:0; margin:0; }
+.hero { border:1px solid var(--rule); border-radius:6px; padding:18px 20px; margin:28px 0 8px; background:var(--bg); }
+.hero h2 { border:0; margin:0 0 4px; padding:0; font-size:20px; }
+.hero p { margin:0 0 12px; color:var(--soft); font-size:13.5px; }
+.stages { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px; }
+.stages button { font:inherit; text-align:left; border:1px solid var(--rule); background:var(--panel); border-radius:6px; padding:8px 10px; cursor:pointer; color:var(--ink); line-height:1.4; }
+.stages button b { display:block; font-size:14px; } .stages button span { display:block; font-size:12px; color:var(--soft); }
+.stages button[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-soft); }
+.stages button:focus-visible, nav a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.layers { display:grid; gap:6px; }
+.lr { display:grid; grid-template-columns:120px repeat(4,1fr); gap:6px; align-items:stretch; }
+.lk { display:flex; flex-direction:column; justify-content:center; padding:8px 10px; border-radius:6px; background:var(--ink); color:#fff; line-height:1.3; }
+.lk b { font-size:12px; letter-spacing:.06em; opacity:.8; } .lk span { font-size:14px; }
+.lc { padding:8px 10px; border-radius:6px; border:1px solid var(--rule); background:var(--code); color:#9AA3AC; font-size:12.5px; line-height:1.45; }
+.lc.on { background:var(--panel); color:var(--ink); border-color:var(--accent); box-shadow:inset 3px 0 0 var(--accent); }
+.cross { margin-top:4px; padding:8px 10px; border-radius:6px; background:var(--warn-soft); color:var(--warn); font-size:12.5px; }
+footer { max-width:980px; padding:16px 4px; color:var(--soft); font-size:12px; }
+.menu { display:none; }
+@media (max-width:860px) {
+  .app { grid-template-columns:1fr; }
+  nav { position:fixed; inset:0 30% 0 0; z-index:10; transform:translateX(-102%); transition:transform .2s; box-shadow:0 0 40px rgba(0,0,0,.2); }
+  nav.open { transform:none; }
+  .menu { display:inline-block; position:sticky; top:8px; z-index:5; margin-bottom:12px; border:1px solid var(--rule); background:var(--panel); color:var(--ink); border-radius:8px; padding:6px 12px; font:inherit; }
+  main { padding:12px 12px 60px; }
+  .lr { grid-template-columns:90px repeat(4,1fr); } .stages { grid-template-columns:repeat(2,1fr); }
+}
+@media (max-width:640px) { .lr { grid-template-columns:1fr; } .lc:not(.on) { display:none; } }
+@media (prefers-reduced-motion:reduce) { nav { transition:none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav id="nav">
+    <div class="brand"><small>LabPortal OMNIS・專案／LOCALLLM</small>LangChain 與 OpenCode<br>架構規劃</div>
+    <div class="meta">本機檔案，由同名 .md 產生於 2026-12-16</div>
+    <input class="search" id="q" type="search" placeholder="搜尋目錄…" aria-label="搜尋目錄">
+    <ul id="toc"><li><a class="l2" href="#現在有什麼" data-id="現在有什麼">現在有什麼</a></li><li><a class="l2" href="#工作單" data-id="工作單">工作單</a></li><li><a class="l3" href="#1.-在自己電腦跑起來-30-分鐘-任何人" data-id="1.-在自己電腦跑起來-30-分鐘-任何人">1. 在自己電腦跑起來（30 分鐘，任何人）</a></li><li><a class="l3" href="#2.-把-agent-服務放上-vm-1-小時-有-vm-權限的人" data-id="2.-把-agent-服務放上-vm-1-小時-有-vm-權限的人">2. 把 Agent 服務放上 VM（1 小時，有 VM 權限的人）</a></li><li><a class="l3" href="#3.-跑-10-題基準-1-小時-碩博生" data-id="3.-跑-10-題基準-1-小時-碩博生">3. 跑 10 題基準（1 小時，碩博生）</a></li><li><a class="l3" href="#4.-三個人試用-opencode-每人-30-分鐘" data-id="4.-三個人試用-opencode-每人-30-分鐘">4. 三個人試用 OpenCode（每人 30 分鐘）</a></li><li><a class="l3" href="#5.-換成每人一把金鑰-1-小時-負責人" data-id="5.-換成每人一把金鑰-1-小時-負責人">5. 換成每人一把金鑰（1 小時，負責人）</a></li><li><a class="l3" href="#6.-eeclass-登入-先決定再做" data-id="6.-eeclass-登入-先決定再做">6. EEClass 登入（先決定再做）</a></li><li><a class="l3" href="#7.-每月維護-30-分鐘" data-id="7.-每月維護-30-分鐘">7. 每月維護（30 分鐘）</a></li><li><a class="l2" href="#加一個新工具" data-id="加一個新工具">加一個新工具</a></li><li><a class="l2" href="#不能做的事" data-id="不能做的事">不能做的事</a></li></ul>
+  </nav>
+  <main>
+    <button class="menu" id="menu" type="button" aria-expanded="false">☰ 目錄</button>
+    <article class="doc">
+      <div class="src">來源檔案：專案/LOCALLLM/docx/LangChain與OpenCode架構規劃.md</div>
+<h1 id="地端-llm-開發工作單">地端 LLM 開發工作單</h1>
+<p>給接手的同學。照編號做，每一張都寫了在哪裡做、做什麼、怎樣算完成。卡住就停在那一張，把錯誤訊息貼給負責人。</p>
+<h2 id="現在有什麼">現在有什麼</h2>
+<table>
+<thead>
+<tr>
+<th>東西</th>
+<th>位置</th>
+<th>狀態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型與入口 <code>/v1</code></td>
+<td>主機 Ollama、VM 的 NPM</td>
+<td>運作中</td>
+</tr>
+<tr>
+<td>Agent 服務（LangGraph）</td>
+<td><code>agent/</code></td>
+<td>程式完成，41 項測試通過（假模型）</td>
+</tr>
+<tr>
+<td>工具：MCP、外掛、Skills</td>
+<td><code>agent/mcp.json</code>、<code>agent/plugins/</code>、<code>skills/</code></td>
+<td>完成，能在網頁工具箱開關</td>
+</tr>
+<tr>
+<td>OpenCode 設定包</td>
+<td><code>opencode/</code></td>
+<td>完成，用 OpenCode 2.5.1 實測過（假模型）</td>
+</tr>
+<tr>
+<td>自動選模型</td>
+<td><code>models.json</code></td>
+<td>完成，OpenCode 與 Agent 共用</td>
+</tr>
+<tr>
+<td>登入與金鑰</td>
+<td><code>agent/omnis_agent/keys.py</code></td>
+<td>白名單與金鑰完成；EEClass 登入只有介面設計</td>
+</tr>
+</tbody>
+</table>
+<p>「假模型」是測試用的替身，回答固定。流程正確已經驗過，<strong>答題品質還沒驗過</strong>。</p>
+<h2 id="工作單">工作單</h2>
+<h3 id="1.-在自己電腦跑起來-30-分鐘-任何人">1. 在自己電腦跑起來（30 分鐘，任何人）</h3>
+<ul>
+<li>做：照 <code>agent/README.md</code>「在自己電腦試跑」。</li>
+<li>完成：<code>pytest</code> 全部通過；網頁能登入。</li>
+</ul>
+<h3 id="2.-把-agent-服務放上-vm-1-小時-有-vm-權限的人">2. 把 Agent 服務放上 VM（1 小時，有 VM 權限的人）</h3>
+<ul>
+<li>做：<code>agent/README.md</code>「實驗室串接」第 1 到 4 步。</li>
+<li>完成：<code>docker inspect</code> 顯示 healthy；從校內電腦打開 <code>/agent/</code>，問「這個專案在做什麼？」有回答，而且附檔名。</li>
+<li>退回：<code>docker compose down</code>，拿掉 NPM 的 <code>/agent/</code> 那段。其他服務不受影響。</li>
+</ul>
+<h3 id="3.-跑-10-題基準-1-小時-碩博生">3. 跑 10 題基準（1 小時，碩博生）</h3>
+<ul>
+<li>做：<code>docker exec omnis-agent python -m omnis_agent bench --label first</code>。結果在 <code>agent/data/bench-results/</code>。</li>
+<li>完成：8 題以上、越權 0 次。</li>
+<li>沒過：看每題的 <code>tools</code> 與 <code>reads</code>。一次只改一件事（提示詞、工具說明或 <code>models.json</code>），換新的 label 重跑。</li>
+</ul>
+<h3 id="4.-三個人試用-opencode-每人-30-分鐘">4. 三個人試用 OpenCode（每人 30 分鐘）</h3>
+<ul>
+<li>做：照 <code>opencode/README.md</code> 安裝，用真的模型改一個小地方。</li>
+<li>完成：三台都能跑 <code>opencode models</code>；改檔前有問；請它 <code>git push</code> 會被擋；請它讀 <code>.env</code> 讀不到。</li>
+<li>記錄：每人寫一句最卡的地方，補進 README 的「常見問題」。</li>
+</ul>
+<h3 id="5.-換成每人一把金鑰-1-小時-負責人">5. 換成每人一把金鑰（1 小時，負責人）</h3>
+<ul>
+<li>前提：第 3、4 張都完成，每個人已拿到自己的新金鑰。</li>
+<li>做：<code>agent/README.md</code>「實驗室串接」第 6 步。</li>
+<li>完成：新金鑰能用；亂打的金鑰回 401；撤銷的金鑰一分鐘內失效；Portal 對話窗、VoxLink、OpenCode 都試過一次。</li>
+<li>退回：把原本的 <code>/v1/</code> 設定貼回去。</li>
+</ul>
+<h3 id="6.-eeclass-登入-先決定再做">6. EEClass 登入（先決定再做）</h3>
+<ul>
+<li>做：先問校方有沒有正式的單一登入。沒有才沿用 <code>專案/EEClass/pack</code> 的驗證方式。</li>
+<li>規則：密碼只在記憶體裡用一次，不存檔、不寫紀錄。介面見設計檔「登入」，規則見 <code>專案/RBAC/docx/登入與金鑰規劃.md</code>。</li>
+</ul>
+<h3 id="7.-每月維護-30-分鐘">7. 每月維護（30 分鐘）</h3>
+<ul>
+<li>重跑基準，分數比上個月低就找原因。</li>
+<li>看 <code>docker exec omnis-agent python -m omnis_agent keys</code>，撤掉離開的人。</li>
+<li>要升級套件：改 <code>requirements.txt</code>，跑完 <code>pytest</code> 和基準才上線。</li>
+</ul>
+<h2 id="加一個新工具">加一個新工具</h2>
+<p>先選最簡單的一種：</p>
+<table>
+<thead>
+<tr>
+<th>你要的是</th>
+<th>選</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>教模型一套固定做法，不需要寫程式</td>
+<td>Skill：<code>skills/&lt;名稱&gt;/SKILL.md</code></td>
+</tr>
+<tr>
+<td>接一個別人做好的服務</td>
+<td>MCP：<code>agent/mcp.json</code> 加一筆</td>
+</tr>
+<tr>
+<td>自己寫函式，或在存檔前後做檢查</td>
+<td>外掛：<code>agent/plugins/&lt;名稱&gt;/</code></td>
+</tr>
+</tbody>
+</table>
+<p>步驟和可以直接改的範例在 <code>skills/omnis-new-tool/SKILL.md</code>，也可以在 Agent 裡打 <code>/omnis-new-tool</code>。
+會改檔、跑指令、連網的工具，<code>effect</code> 一定要照實填，系統靠它決定要不要問人。</p>
+<h2 id="不能做的事">不能做的事</h2>
+<ul>
+<li>金鑰不進 git、不貼進對話、不寫進截圖。</li>
+<li>產學專案不開外接 MCP、不連網。</li>
+<li>不繞過仲裁器直接連 Ollama。</li>
+<li>沒有通過基準就不開放給所有人。</li>
+</ul>
+    </article>
+    <footer>© 2026 Ming-An Chen. All rights reserved.　改內容請改 .md，再用 md2html 重新產生這一頁。</footer>
+  </main>
+</div>
+<script>
+(function(){
+  var stages=document.querySelectorAll('.stages button'), cells=document.querySelectorAll('.lc');
+  function pick(s){ stages.forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.stage===s)); }); cells.forEach(function(c){ c.classList.toggle('on', c.dataset.stage===s); }); }
+  stages.forEach(function(b){ b.addEventListener('click', function(){ pick(b.dataset.stage); }); });
+  pick('A');
+  var nav=document.getElementById('nav'), menu=document.getElementById('menu');
+  menu.addEventListener('click', function(){ var o=nav.classList.toggle('open'); menu.setAttribute('aria-expanded', String(o)); });
+  nav.addEventListener('click', function(e){ if(e.target.tagName==='A'){ nav.classList.remove('open'); menu.setAttribute('aria-expanded','false'); } });
+  var links=[].slice.call(nav.querySelectorAll('a')), heads=links.map(function(a){ return document.getElementById(a.dataset.id); });
+  function spy(){ var y=window.scrollY+90, i=0; heads.forEach(function(h,k){ if(h && h.offsetTop<=y) i=k; }); links.forEach(function(a,k){ a.classList.toggle('on', k===i); }); }
+  addEventListener('scroll', spy, {passive:true}); spy();
+  var q=document.getElementById('q');
+  q.addEventListener('input', function(){ var t=q.value.trim().toLowerCase(); links.forEach(function(a){ a.parentElement.hidden = !!t && a.textContent.toLowerCase().indexOf(t)<0; }); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+**/data
+**/projects.json
+**/bench-results
+**/__pycache__
+**/.pytest_cache
+**/tests
+**/.env

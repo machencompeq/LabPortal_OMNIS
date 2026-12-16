@@ -1,0 +1,13 @@
+// 產學專案用：複製到該專案根目錄，改名為 opencode.jsonc。
+// 只准用地端模型，不准連外，也不掛任何 MCP。這些是 policies，個人設定蓋不掉。
+{
+  "$schema": "https://opencode.ai/config.json",
+  "share": "disabled",
+  "policies": [
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "omnis", "effect": "allow" },
+    { "action": "tool.use", "resource": "webfetch:*", "effect": "deny" },
+    { "action": "websearch.use", "resource": "*", "effect": "deny" },
+    { "action": "mcp.use", "resource": "*", "effect": "deny" }
+  ]
+}

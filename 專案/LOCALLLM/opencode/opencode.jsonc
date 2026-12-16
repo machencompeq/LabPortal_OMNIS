@@ -1,0 +1,97 @@
+// OMNIS 地端 LLM 的 OpenCode 設定（OpenCode 2.x，2.5.1 實測）。
+// 安裝：在這個資料夾執行 install.ps1；它會放到 %USERPROFILE%\.config\opencode\
+// 金鑰不寫在這裡，放環境變數 OMNIS_LLM_API_KEY。
+// OpenCode 1.x（npm 的 opencode-ai）讀不懂這個格式，請裝 @opencode/cli。
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "omnis/auto", // 依任務自動選模型，規則在 models.json
+  "share": "disabled", // 分享功能會把對話傳到外部網站
+
+  "providers": {
+    "omnis": {
+      "name": "OMNIS 地端",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "env": ["OMNIS_LLM_API_KEY"],
+      "settings": { "baseURL": "__OMNIS_BASE_URL__/v1" },
+      "compatibility": { "maxTokensField": "max_tokens" },
+      "models": {
+        "auto": {
+          "name": "自動（依任務選模型）",
+          "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 16384, "output": 3072 }
+        },
+        // limit 一定要寫：不寫時 OpenCode 會當成 200K 上下文，實際只有 16K，長對話會被截掉
+        "qwen3:14b": {
+          "name": "Qwen3 14B（中文、程式）",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 16384, "output": 3072 },
+          "body": { "reasoning_effort": "none" }
+        },
+        // 同一個模型、開思考。分成兩個名字，切換時不用重新載入顯卡
+        "qwen3:14b-think": {
+          "modelID": "qwen3:14b",
+          "name": "Qwen3 14B（深思，較慢）",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 16384, "output": 4096 }
+        },
+        "gemma4:12b": {
+          "name": "Gemma 4 12B（看圖）",
+          "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 16384, "output": 3072 }
+        }
+      }
+    }
+  },
+
+  // 標題、摘要也用地端模型，不會另外找雲端模型
+  "agents": {
+    "title": { "model": "omnis/qwen3:14b" },
+    "summary": { "model": "omnis/qwen3:14b" },
+    "compaction": { "model": "omnis/qwen3:14b" }
+  },
+
+  // 一般權限：後面的規則蓋過前面。原生功能都保留，只是會先問。
+  "permissions": [
+    { "action": "edit", "resource": "*", "effect": "ask" },
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "webfetch", "resource": "*", "effect": "ask" },
+    { "action": "websearch", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git push *", "effect": "deny" },
+    { "action": "shell", "resource": "rm -rf *", "effect": "deny" },
+    // OpenCode 會把 ~/.claude/skills 也列進提示，幾十個 skill 就吃掉一大半的 16K。
+    // 預設只公告實驗室的；要用自己的，在最後加一行 allow，例如 "resource": "my-*"
+    { "action": "skill", "resource": "*", "effect": "deny" },
+    { "action": "skill", "resource": "omnis-*", "effect": "allow" }
+  ],
+
+  // 硬規則：專案設定與「一律允許」都蓋不掉
+  "policies": [
+    { "action": "tool.use", "resource": "read:*.env", "effect": "deny" },
+    { "action": "tool.use", "resource": "read:*.env.*", "effect": "deny" },
+    { "action": "tool.use", "resource": "read:*.env.example", "effect": "allow" },
+    { "action": "tool.use", "resource": "read:*_private/*", "effect": "deny" },
+    { "action": "tool.use", "resource": "read:*金鑰*", "effect": "deny" },
+    { "action": "tool.use", "resource": "edit:*.env", "effect": "deny" },
+    { "action": "tool.use", "resource": "edit:*_private/*", "effect": "deny" },
+    // OpenCode 內建的免費雲端模型。要開放雲端模型，先問負責人再拿掉這行。
+    { "action": "provider.use", "resource": "opencode", "effect": "deny" }
+  ],
+
+  // 實驗室共用工具。Agent 服務上線、換成個人金鑰後，把 disabled 改成 false
+  "mcp": {
+    "servers": {
+      "omnis": {
+        "type": "remote",
+        "url": "__OMNIS_BASE_URL__/agent/mcp/",
+        "oauth": false,
+        "codemode": false,
+        "headers": { "Authorization": "Bearer {env:OMNIS_LLM_API_KEY}" },
+        "disabled": true
+      }
+    }
+  }
+}

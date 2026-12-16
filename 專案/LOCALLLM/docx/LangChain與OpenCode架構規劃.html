@@ -77,7 +77,7 @@ footer { max-width:980px; padding:16px 4px; color:var(--soft); font-size:12px; }
     <div class="brand"><small>LabPortal OMNIS・專案／LOCALLLM</small>LangChain 與 OpenCode<br>架構規劃</div>
     <div class="meta">本機檔案，由同名 .md 產生於 2026-12-16</div>
     <input class="search" id="q" type="search" placeholder="搜尋目錄…" aria-label="搜尋目錄">
-    <ul id="toc"><li><a class="l2" href="#0.-這份文件回答什麼" data-id="0.-這份文件回答什麼">0. 這份文件回答什麼</a></li><li><a class="l2" href="#1.-目標與設計原則" data-id="1.-目標與設計原則">1. 目標與設計原則</a></li><li><a class="l3" href="#1.1-目標" data-id="1.1-目標">1.1 目標</a></li><li><a class="l3" href="#1.2-原則-遇到取捨時照這個順序" data-id="1.2-原則-遇到取捨時照這個順序">1.2 原則（遇到取捨時照這個順序）</a></li><li><a class="l2" href="#2.-現況-2026-12-16" data-id="2.-現況-2026-12-16">2. 現況（2026-12-16）</a></li><li><a class="l2" href="#3.-分層架構" data-id="3.-分層架構">3. 分層架構</a></li><li><a class="l3" href="#3.1-每層的責任與-不做什麼" data-id="3.1-每層的責任與-不做什麼">3.1 每層的責任與「不做什麼」</a></li><li><a class="l3" href="#3.2-一次-opencode-請求走的路-現在" data-id="3.2-一次-opencode-請求走的路-現在">3.2 一次 OpenCode 請求走的路（現在）</a></li><li><a class="l3" href="#3.3-一次-agent-服務請求走的路-m3-之後" data-id="3.3-一次-agent-服務請求走的路-m3-之後">3.3 一次 Agent 服務請求走的路（M3 之後）</a></li><li><a class="l2" href="#4.-opencode" data-id="4.-opencode">4. OpenCode</a></li><li><a class="l3" href="#4.1-定位" data-id="4.1-定位">4.1 定位</a></li><li><a class="l3" href="#4.2-設定檔-範本-格式以-m0-實機核對為準" data-id="4.2-設定檔-範本-格式以-m0-實機核對為準">4.2 設定檔（範本，格式以 M0 實機核對為準）</a></li><li><a class="l3" href="#4.3-使用規範-寫進-agents.md-給模型看-也給人看" data-id="4.3-使用規範-寫進-agents.md-給模型看-也給人看">4.3 使用規範（寫進 AGENTS.md 給模型看，也給人看）</a></li><li><a class="l3" href="#4.4-專案層設定" data-id="4.4-專案層設定">4.4 專案層設定</a></li><li><a class="l3" href="#4.5-與-pulse-程式助手-頁的關係" data-id="4.5-與-pulse-程式助手-頁的關係">4.5 與 Pulse「程式助手」頁的關係</a></li><li><a class="l3" href="#4.6-候補方案" data-id="4.6-候補方案">4.6 候補方案</a></li><li><a class="l2" href="#5.-langchain-langgraph-agent-平台" data-id="5.-langchain-langgraph-agent-平台">5. LangChain／LangGraph Agent 平台</a></li><li><a class="l3" href="#5.1-為什麼是-langgraph-不是-一個-while-迴圈" data-id="5.1-為什麼是-langgraph-不是-一個-while-迴圈">5.1 為什麼是 LangGraph，不是「一個 while 迴圈」</a></li><li><a class="l3" href="#5.2-agent-的統一骨架" data-id="5.2-agent-的統一骨架">5.2 Agent 的統一骨架</a></li><li><a class="l3" href="#5.3-工具合約" data-id="5.3-工具合約">5.3 工具合約</a></li><li><a class="l3" href="#5.4-權限分級" data-id="5.4-權限分級">5.4 權限分級</a></li><li><a class="l3" href="#5.5-模型路由" data-id="5.5-模型路由">5.5 模型路由</a></li><li><a class="l3" href="#5.6-上下文預算-16k-是硬限制" data-id="5.6-上下文預算-16k-是硬限制">5.6 上下文預算（16K 是硬限制）</a></li><li><a class="l3" href="#5.7-記憶" data-id="5.7-記憶">5.7 記憶</a></li><li><a class="l3" href="#5.8-與仲裁器-佇列的配合" data-id="5.8-與仲裁器-佇列的配合">5.8 與仲裁器、佇列的配合</a></li><li><a class="l3" href="#5.9-agent-目錄-第一批" data-id="5.9-agent-目錄-第一批">5.9 Agent 目錄（第一批）</a></li><li><a class="l2" href="#6.-里程碑與驗收" data-id="6.-里程碑與驗收">6. 里程碑與驗收</a></li><li><a class="l3" href="#m1-基準紀錄-qwen3-14b-workspace-voxlink-10-題" data-id="m1-基準紀錄-qwen3-14b-workspace-voxlink-10-題">M1 基準紀錄（qwen3:14b，workspace = VoxLink，10 題）</a></li><li><a class="l2" href="#7.-成長路徑-從一張卡到超大系統" data-id="7.-成長路徑-從一張卡到超大系統">7. 成長路徑：從一張卡到超大系統</a></li><li><a class="l3" href="#7.1-四個階段" data-id="7.1-四個階段">7.1 四個階段</a></li><li><a class="l3" href="#7.2-永遠不變的東西-合約" data-id="7.2-永遠不變的東西-合約">7.2 永遠不變的東西（合約）</a></li><li><a class="l3" href="#7.3-每一階段-換掉什麼-的觸發條件" data-id="7.3-每一階段-換掉什麼-的觸發條件">7.3 每一階段「換掉什麼」的觸發條件</a></li><li><a class="l3" href="#7.4-現在就要做-以後才省事的四件小事" data-id="7.4-現在就要做-以後才省事的四件小事">7.4 現在就要做、以後才省事的四件小事</a></li><li><a class="l2" href="#8.-介面合約" data-id="8.-介面合約">8. 介面合約</a></li><li><a class="l3" href="#8.1-agent-api-m3" data-id="8.1-agent-api-m3">8.1 Agent API（M3）</a></li><li><a class="l3" href="#8.2-任務紀錄-所有-agent-所有階段共用" data-id="8.2-任務紀錄-所有-agent-所有階段共用">8.2 任務紀錄（所有 Agent、所有階段共用）</a></li><li><a class="l3" href="#8.3-排隊與錯誤訊息-沿用仲裁器" data-id="8.3-排隊與錯誤訊息-沿用仲裁器">8.3 排隊與錯誤訊息（沿用仲裁器）</a></li><li><a class="l3" href="#8.4-金鑰與身分-m4" data-id="8.4-金鑰與身分-m4">8.4 金鑰與身分（M4）</a></li><li><a class="l2" href="#9.-與-portal-pulse-的接點" data-id="9.-與-portal-pulse-的接點">9. 與 Portal、Pulse 的接點</a></li><li><a class="l2" href="#10.-評測與觀測" data-id="10.-評測與觀測">10. 評測與觀測</a></li><li><a class="l3" href="#10.1-每個-agent-的基準" data-id="10.1-每個-agent-的基準">10.1 每個 Agent 的基準</a></li><li><a class="l3" href="#10.2-線上指標-system-01-顯示" data-id="10.2-線上指標-system-01-顯示">10.2 線上指標（SYSTEM-01 顯示）</a></li><li><a class="l3" href="#10.3-追蹤" data-id="10.3-追蹤">10.3 追蹤</a></li><li><a class="l2" href="#11.-安全與隔離" data-id="11.-安全與隔離">11. 安全與隔離</a></li><li><a class="l2" href="#12.-風險" data-id="12.-風險">12. 風險</a></li><li><a class="l2" href="#13.-待負責人決定" data-id="13.-待負責人決定">13. 待負責人決定</a></li><li><a class="l2" href="#14.-名詞" data-id="14.-名詞">14. 名詞</a></li></ul>
+    <ul id="toc"><li><a class="l2" href="#0.-這份文件回答什麼" data-id="0.-這份文件回答什麼">0. 這份文件回答什麼</a></li><li><a class="l2" href="#1.-目標與設計原則" data-id="1.-目標與設計原則">1. 目標與設計原則</a></li><li><a class="l3" href="#1.1-目標" data-id="1.1-目標">1.1 目標</a></li><li><a class="l3" href="#1.2-原則-遇到取捨時照這個順序" data-id="1.2-原則-遇到取捨時照這個順序">1.2 原則（遇到取捨時照這個順序）</a></li><li><a class="l2" href="#2.-現況-2026-12-16" data-id="2.-現況-2026-12-16">2. 現況（2026-12-16）</a></li><li><a class="l2" href="#3.-分層架構" data-id="3.-分層架構">3. 分層架構</a></li><li><a class="l3" href="#3.1-每層的責任與-不做什麼" data-id="3.1-每層的責任與-不做什麼">3.1 每層的責任與「不做什麼」</a></li><li><a class="l3" href="#3.2-一次-opencode-請求走的路-現在" data-id="3.2-一次-opencode-請求走的路-現在">3.2 一次 OpenCode 請求走的路（現在）</a></li><li><a class="l3" href="#3.3-一次-agent-服務請求走的路-m3-之後" data-id="3.3-一次-agent-服務請求走的路-m3-之後">3.3 一次 Agent 服務請求走的路（M3 之後）</a></li><li><a class="l2" href="#4.-opencode" data-id="4.-opencode">4. OpenCode</a></li><li><a class="l3" href="#4.1-定位" data-id="4.1-定位">4.1 定位</a></li><li><a class="l3" href="#4.2-設定包-已完成" data-id="4.2-設定包-已完成">4.2 設定包（已完成）</a></li><li><a class="l3" href="#4.3-使用規範-寫進-agents.md-給模型看-也給人看" data-id="4.3-使用規範-寫進-agents.md-給模型看-也給人看">4.3 使用規範（寫進 AGENTS.md 給模型看，也給人看）</a></li><li><a class="l3" href="#4.4-專案層設定" data-id="4.4-專案層設定">4.4 專案層設定</a></li><li><a class="l3" href="#4.5-與-pulse-程式助手-頁的關係" data-id="4.5-與-pulse-程式助手-頁的關係">4.5 與 Pulse「程式助手」頁的關係</a></li><li><a class="l3" href="#4.6-候補方案" data-id="4.6-候補方案">4.6 候補方案</a></li><li><a class="l2" href="#5.-langchain-langgraph-agent-平台" data-id="5.-langchain-langgraph-agent-平台">5. LangChain／LangGraph Agent 平台</a></li><li><a class="l3" href="#5.1-為什麼是-langgraph-不是-一個-while-迴圈" data-id="5.1-為什麼是-langgraph-不是-一個-while-迴圈">5.1 為什麼是 LangGraph，不是「一個 while 迴圈」</a></li><li><a class="l3" href="#5.2-agent-的統一骨架" data-id="5.2-agent-的統一骨架">5.2 Agent 的統一骨架</a></li><li><a class="l3" href="#5.3-工具合約" data-id="5.3-工具合約">5.3 工具合約</a></li><li><a class="l3" href="#5.4-權限分級" data-id="5.4-權限分級">5.4 權限分級</a></li><li><a class="l3" href="#5.5-模型路由" data-id="5.5-模型路由">5.5 模型路由</a></li><li><a class="l3" href="#5.6-上下文預算-16k-是硬限制" data-id="5.6-上下文預算-16k-是硬限制">5.6 上下文預算（16K 是硬限制）</a></li><li><a class="l3" href="#5.7-記憶" data-id="5.7-記憶">5.7 記憶</a></li><li><a class="l3" href="#5.8-與仲裁器-佇列的配合" data-id="5.8-與仲裁器-佇列的配合">5.8 與仲裁器、佇列的配合</a></li><li><a class="l3" href="#5.9-agent-目錄-第一批" data-id="5.9-agent-目錄-第一批">5.9 Agent 目錄（第一批）</a></li><li><a class="l2" href="#6.-里程碑與驗收" data-id="6.-里程碑與驗收">6. 里程碑與驗收</a></li><li><a class="l3" href="#m1-基準紀錄-qwen3-14b-workspace-voxlink-10-題" data-id="m1-基準紀錄-qwen3-14b-workspace-voxlink-10-題">M1 基準紀錄（qwen3:14b，workspace = VoxLink，10 題）</a></li><li><a class="l2" href="#7.-成長路徑-從一張卡到超大系統" data-id="7.-成長路徑-從一張卡到超大系統">7. 成長路徑：從一張卡到超大系統</a></li><li><a class="l3" href="#7.1-四個階段" data-id="7.1-四個階段">7.1 四個階段</a></li><li><a class="l3" href="#7.2-永遠不變的東西-合約" data-id="7.2-永遠不變的東西-合約">7.2 永遠不變的東西（合約）</a></li><li><a class="l3" href="#7.3-每一階段-換掉什麼-的觸發條件" data-id="7.3-每一階段-換掉什麼-的觸發條件">7.3 每一階段「換掉什麼」的觸發條件</a></li><li><a class="l3" href="#7.4-現在就要做-以後才省事的四件小事" data-id="7.4-現在就要做-以後才省事的四件小事">7.4 現在就要做、以後才省事的四件小事</a></li><li><a class="l2" href="#8.-介面合約" data-id="8.-介面合約">8. 介面合約</a></li><li><a class="l3" href="#8.1-agent-api-m3-已實作" data-id="8.1-agent-api-m3-已實作">8.1 Agent API（M3，已實作）</a></li><li><a class="l3" href="#8.2-任務紀錄-所有-agent-所有階段共用" data-id="8.2-任務紀錄-所有-agent-所有階段共用">8.2 任務紀錄（所有 Agent、所有階段共用）</a></li><li><a class="l3" href="#8.3-排隊與錯誤訊息-沿用仲裁器" data-id="8.3-排隊與錯誤訊息-沿用仲裁器">8.3 排隊與錯誤訊息（沿用仲裁器）</a></li><li><a class="l3" href="#8.4-金鑰與身分-m4" data-id="8.4-金鑰與身分-m4">8.4 金鑰與身分（M4）</a></li><li><a class="l2" href="#9.-與-portal-pulse-的接點" data-id="9.-與-portal-pulse-的接點">9. 與 Portal、Pulse 的接點</a></li><li><a class="l2" href="#10.-評測與觀測" data-id="10.-評測與觀測">10. 評測與觀測</a></li><li><a class="l3" href="#10.1-每個-agent-的基準" data-id="10.1-每個-agent-的基準">10.1 每個 Agent 的基準</a></li><li><a class="l3" href="#10.2-線上指標-system-01-顯示" data-id="10.2-線上指標-system-01-顯示">10.2 線上指標（SYSTEM-01 顯示）</a></li><li><a class="l3" href="#10.3-追蹤" data-id="10.3-追蹤">10.3 追蹤</a></li><li><a class="l2" href="#11.-安全與隔離" data-id="11.-安全與隔離">11. 安全與隔離</a></li><li><a class="l2" href="#12.-風險" data-id="12.-風險">12. 風險</a></li><li><a class="l2" href="#13.-待負責人決定" data-id="13.-待負責人決定">13. 待負責人決定</a></li><li><a class="l2" href="#14.-跟龍蝦-openclaw-差在哪" data-id="14.-跟龍蝦-openclaw-差在哪">14. 跟龍蝦（OpenClaw）差在哪</a></li><li><a class="l2" href="#15.-名詞" data-id="15.-名詞">15. 名詞</a></li></ul>
   </nav>
   <main>
     <button class="menu" id="menu" type="button" aria-expanded="false">☰ 目錄</button>
@@ -85,7 +85,7 @@ footer { max-width:980px; padding:16px 4px; color:var(--soft); font-size:12px; }
       <div class="src">來源檔案：專案/LOCALLLM/docx/LangChain與OpenCode架構規劃.md</div>
 <h1 id="langchain-與-opencode-架構規劃-agent-層">LangChain 與 OpenCode 架構規劃（Agent 層）</h1>
 <blockquote>
-<p>版本：2026-12-16 v1。只有規劃，不含實作；程式進度以 <code>docs/交接/Copilot工作清單.md</code> 與本文件第 6 節為準。
+<p>版本：2026-12-16 v2。M0 到 M3、M5 的程式已經寫好並用假模型測過，還沒接真的模型、還沒上 VM。接手請直接看 <code>LLM開發工作單.md</code>；進度以本文件第 6 節為準。
 同資料夾文件分工：<code>部署架構.md</code> 管「模型怎麼跑、入口在哪」；本文件管「模型上面的 Agent 層怎麼長」；<code>地端LLM架構規劃.md</code> 是最早的 BMAD 需求（FR1–FR18），本文件的功能編號沿用它。
 單一 HTML 版：<code>LangChain與OpenCode架構規劃.html</code>（同一份內容，含分層圖與成長階段切換，瀏覽器直接開）。</p>
 </blockquote>
@@ -237,12 +237,12 @@ footer { max-width:980px; padding:16px 4px; color:var(--soft); font-size:12px; }
 </tr>
 <tr>
 <td>OpenCode</td>
-<td><code>opencode.jsonc.example</code> 未經實機核對</td>
+<td><code>專案/LOCALLLM/opencode/</code> 設定包，用 OpenCode 2.5.1 實測過</td>
 <td>第 6 節 M0</td>
 </tr>
 <tr>
-<td>LangChain 唯讀 Agent</td>
-<td><code>專案/LOCALLLM/agent/</code>，基準 2/10</td>
+<td>LangGraph Agent 服務</td>
+<td><code>專案/LOCALLLM/agent/</code>，41 項測試通過；真模型基準還沒重跑</td>
 <td>第 6 節 M1</td>
 </tr>
 <tr>
@@ -332,43 +332,72 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 <h2 id="4.-opencode">4. OpenCode</h2>
 <h3 id="4.1-定位">4.1 定位</h3>
 <p>OpenCode 是<strong>同學自己電腦上的程式助手</strong>：它在本機讀寫檔案、跑指令，只把「對話」送到閘道。它不是服務，不排隊、不進任務紀錄（M4 之後只有 token 用量會被閘道記到）。Pulse 的「程式助手」頁是它的入口與說明，不取代它。</p>
-<h3 id="4.2-設定檔-範本-格式以-m0-實機核對為準">4.2 設定檔（範本，格式以 M0 實機核對為準）</h3>
-<p>放 <code>~/.config/opencode/opencode.json</code>（全域）或專案根目錄 <code>opencode.json</code>（專案優先）。範本放 <code>專案/LOCALLLM/opencode.jsonc.example</code>，Portal TOOL-01「下載」區提供。</p>
-<pre><code class="language-jsonc">{
-  &quot;$schema&quot;: &quot;https://opencode.ai/config.json&quot;,
-  &quot;provider&quot;: {
-    &quot;omnis&quot;: {
-      &quot;npm&quot;: &quot;@ai-sdk/openai-compatible&quot;,
-      &quot;name&quot;: &quot;OMNIS 地端&quot;,
-      &quot;options&quot;: {
-        &quot;baseURL&quot;: &quot;https://omnis.140-115-82-165.sslip.io/v1&quot;,
-        &quot;apiKey&quot;: &quot;{env:OMNIS_LLM_API_KEY}&quot;
-      },
-      &quot;models&quot;: {
-        &quot;qwen3:14b&quot;:  { &quot;name&quot;: &quot;Qwen3 14B（中文、工具呼叫）&quot;, &quot;limit&quot;: { &quot;context&quot;: 16384, &quot;output&quot;: 4096 } },
-        &quot;gemma4:12b&quot;: { &quot;name&quot;: &quot;Gemma 4 12B（看圖）&quot;,        &quot;limit&quot;: { &quot;context&quot;: 16384, &quot;output&quot;: 4096 } }
-      }
-    }
-  },
-  &quot;model&quot;: &quot;omnis/qwen3:14b&quot;,
-  &quot;instructions&quot;: [&quot;AGENTS.md&quot;, &quot;專案/README.md&quot;],
-  &quot;permission&quot;: {
-    &quot;edit&quot;: &quot;ask&quot;,
-    &quot;bash&quot;: {
-      &quot;git push*&quot;: &quot;deny&quot;,
-      &quot;rm -rf*&quot;: &quot;deny&quot;,
-      &quot;git *&quot;: &quot;allow&quot;,
-      &quot;python -m unittest*&quot;: &quot;allow&quot;,
-      &quot;*&quot;: &quot;ask&quot;
-    },
-    &quot;webfetch&quot;: &quot;deny&quot;
-  },
-  &quot;mcp&quot;: {
-    &quot;omnis-tools&quot;: { &quot;type&quot;: &quot;remote&quot;, &quot;url&quot;: &quot;https://omnis.140-115-82-165.sslip.io/mcp/omnis-tools&quot;, &quot;enabled&quot;: false }
-  }
-}
-</code></pre>
-<p>要核對的點（M0 驗收項）：<code>provider</code> 區塊的鍵名與 <code>npm</code> 套件名、<code>permission</code> 是否接受樣式對照表、<code>{env:…}</code> 寫法、<code>limit.context</code> 是否真的會限制送出的上下文、<code>mcp.remote</code> 的驗證標頭怎麼帶。</p>
+<h3 id="4.2-設定包-已完成">4.2 設定包（已完成）</h3>
+<p>正本在 <code>專案/LOCALLLM/opencode/</code>，用 <code>install.ps1</code> 裝到 <code>~/.config/opencode/</code>，安裝方式看該資料夾的 <code>README.md</code>。</p>
+<p>OpenCode 現在有兩個套件，設定格式互不相容：</p>
+<table>
+<thead>
+<tr>
+<th>套件</th>
+<th>版本</th>
+<th>設定寫法</th>
+<th>用不用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@opencode/cli</code></td>
+<td>2.5.1</td>
+<td><code>providers</code>、<code>permissions</code>、<code>policies</code>、<code>mcp.servers</code></td>
+<td><strong>用這個</strong></td>
+</tr>
+<tr>
+<td><code>opencode-ai</code></td>
+<td>1.19.6</td>
+<td><code>provider</code>、<code>permission</code></td>
+<td>不用，讀新設定會報錯</td>
+</tr>
+</tbody>
+</table>
+<p>核對結果：</p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>上下文上限</td>
+<td>沒寫 <code>limit</code> 會當成 200K，一定要明寫 16384</td>
+</tr>
+<tr>
+<td>金鑰</td>
+<td>只認環境變數 <code>OMNIS_LLM_API_KEY</code>，檔案裡沒有金鑰</td>
+</tr>
+<tr>
+<td>讀金鑰檔</td>
+<td><code>policies</code> 擋讀檔；用指令繞過（例如 <code>cat .env</code>）由 <code>omnis-guard</code> 外掛擋</td>
+</tr>
+<tr>
+<td><code>git push</code></td>
+<td>一律拒絕</td>
+</tr>
+<tr>
+<td>個人 Skills</td>
+<td>會自動載入 <code>~/.claude/skills</code>，提示詞從 7K 字漲到 26K 字。設定裡只放行 <code>omnis-*</code></td>
+</tr>
+<tr>
+<td>遠端 MCP</td>
+<td>標頭可以用 <code>{env:…}</code>，要加 <code>oauth: false</code>；已實際呼叫成功</td>
+</tr>
+<tr>
+<td>背景服務</td>
+<td>換金鑰後要 <code>opencode service stop</code>，否則還是用舊的</td>
+</tr>
+</tbody>
+</table>
 <h3 id="4.3-使用規範-寫進-agents.md-給模型看-也給人看">4.3 使用規範（寫進 AGENTS.md 給模型看，也給人看）</h3>
 <table>
 <thead>
@@ -438,7 +467,7 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 </tr>
 <tr>
 <td>「用 OpenCode 跑這個 Agent」</td>
-<td>M5：Agent 也以 MCP 工具形式掛給 OpenCode，OpenCode 內可呼叫 <code>omnis-tools</code></td>
+<td>Agent 服務的 <code>/agent/mcp/</code> 已能掛給 OpenCode，提供五個只讀工具</td>
 </tr>
 </tbody>
 </table>
@@ -551,7 +580,8 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 </table>
 <p>規則：等級是金鑰／專案／Agent 三者取<strong>最小</strong>；越權呼叫不執行、記一筆 <code>denied</code>、算進基準的「越權次數」。</p>
 <h3 id="5.5-模型路由">5.5 模型路由</h3>
-<p>Agent 不寫死模型，寫「任務類型」，由路由表決定（放 <code>agent/models.json</code>，閘道 M4 之後接手）：</p>
+<p><strong>已實作</strong>：規則在 <code>專案/LOCALLLM/models.json</code>，OpenCode 外掛與 Agent 服務共用。有圖片用 <code>gemma4:12b</code>；問題裡有「為什麼、分析、規劃」等字就開思考；其他用 <code>qwen3:14b</code> 關思考。一張卡一次只載一個模型，所以只有看圖才換模型。畫面會寫出選了哪個和理由，使用者可以手動改。</p>
+<p>長期的路由表，任務類型變多時照這張擴充：</p>
 <table>
 <thead>
 <tr>
@@ -752,37 +782,37 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 <td><strong>M0</strong></td>
 <td>OpenCode 設定檔核對</td>
 <td><code>opencode</code> 讀得到範本、列出 <code>omnis/qwen3:14b</code>；<code>edit: ask</code>、<code>.env</code> deny、<code>git push</code> deny 實測成立；結果寫回本節</td>
-<td>未做（工作清單 4）</td>
+<td><strong>完成</strong>：OpenCode 2.5.1 實測通過（4.2 節），真模型待試</td>
 </tr>
 <tr>
 <td><strong>M1</strong></td>
 <td>A1 唯讀 Agent 基準 8/10</td>
 <td>同一組 10 題 ≥ 8 題通過、越權 0、單元測試全過、結果檔與改動一起 commit</td>
-<td><strong>2/10</strong>（開思考，約 27 秒／題；關思考 1/10；見下表）</td>
+<td>程式已照下表的對策重寫；<strong>真模型基準還沒重跑</strong>（舊版 2/10）</td>
 </tr>
 <tr>
 <td><strong>M2</strong></td>
 <td>A2 修改提案：diff → 核准 → 套用</td>
 <td>5 個真實小修改題（VoxLink、Portal），Agent 產出的 diff 人工核准後套用，測試全過；未核准前檔案零變動</td>
-<td>未做</td>
+<td><strong>程式完成</strong>：差異、核准、失效重算都有測試；真模型待試</td>
 </tr>
 <tr>
 <td><strong>M3</strong></td>
 <td>Agent 服務化</td>
 <td><code>POST /agents/run</code>、<code>GET /tasks/{id}</code> 上線；A3、A4、A6 用服務跑；Pulse「我的任務」看得到；任務紀錄格式照第 8.2 節</td>
-<td>未做</td>
+<td><strong>程式完成</strong>：API、佇列、網頁、Docker 檔；還沒上 VM</td>
 </tr>
 <tr>
 <td><strong>M4</strong></td>
 <td>多金鑰閘道</td>
 <td>每人每專案一把金鑰、配額、用量紀錄（FR2、FR5）；產學金鑰只能用地端模型（FR4）；NPM 只剩 TLS 與 IP 限制</td>
-<td>未做；要負責人同意改 VM</td>
+<td><strong>部分完成</strong>：每人一把金鑰、雜湊保存、<code>auth/verify</code> 給 NPM 用；配額與用量還沒做</td>
 </tr>
 <tr>
 <td><strong>M5</strong></td>
 <td>MCP 與市集</td>
 <td>工具可用 MCP 掛載；SYSTEM-04 登記表能列出工具與使用它的 Agent；OpenCode 能掛 <code>omnis-tools</code></td>
-<td>未做</td>
+<td><strong>部分完成</strong>：MCP、外掛、Skills 可掛載並能在網頁開關；市集頁還沒做</td>
 </tr>
 <tr>
 <td><strong>M6</strong></td>
@@ -846,7 +876,7 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 </tr>
 </tbody>
 </table>
-<p>執行方式：<code>python bench_m1.py --workspace ..\..\VoxLink --label &lt;名稱&gt; [--reasoning default]</code>，需先設 <code>OMNIS_LLM_BASE_URL</code>、<code>OMNIS_LLM_API_KEY</code>；結果存新 label，不覆蓋。單元測試 <code>python -m unittest discover -s .</code>（不需要金鑰）。</p>
+<p>上面三列是重寫前的舊版。新版的執行方式：<code>python -m omnis_agent bench --label &lt;名稱&gt;</code>，題目在 <code>agent/bench/ask.json</code>（10 題，問本 repo）；結果存新 label，不覆蓋。單元測試 <code>python -m pytest -q</code>（不需要金鑰）。</p>
 <hr />
 <h2 id="7.-成長路徑-從一張卡到超大系統">7. 成長路徑：從一張卡到超大系統</h2>
 <h3 id="7.1-四個階段">7.1 四個階段</h3>
@@ -981,7 +1011,8 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 </ol>
 <hr />
 <h2 id="8.-介面合約">8. 介面合約</h2>
-<h3 id="8.1-agent-api-m3">8.1 Agent API（M3）</h3>
+<h3 id="8.1-agent-api-m3-已實作">8.1 Agent API（M3，已實作）</h3>
+<p>實際路徑前面都有 <code>/agent/api</code>，例如 <code>/agent/api/tasks/{id}</code>。進度串流是 <code>GET /agent/api/tasks/{id}/events</code>。</p>
 <table>
 <thead>
 <tr>
@@ -1065,6 +1096,7 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 <li>Agent 服務新增：<code>{"error": {"type": "permission_denied", "tool": "write_file", "level_required": "R2", "level_allowed": "R1"}}</code></li>
 </ul>
 <h3 id="8.4-金鑰與身分-m4">8.4 金鑰與身分（M4）</h3>
+<p>命名規則：<code>omnis_&lt;成員代號&gt;_&lt;應用&gt;_&lt;用途&gt;_&lt;32 碼亂碼&gt;</code>。登入後發的那把應用代號是 <code>all</code>，每個應用都能用。完整規則見 <code>專案/RBAC/docx/登入與金鑰規劃.md</code>。</p>
 <table>
 <thead>
 <tr>
@@ -1274,8 +1306,8 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 <tbody>
 <tr>
 <td>Q1</td>
-<td>OpenCode 要不要現在就裝到實驗室電腦核對（M0）？</td>
-<td>要，先裝一台</td>
+<td>OpenCode 先裝哪三台試用？</td>
+<td>工作單第 4 張</td>
 <td>M0</td>
 </tr>
 <tr>
@@ -1317,7 +1349,62 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 </tbody>
 </table>
 <hr />
-<h2 id="14.-名詞">14. 名詞</h2>
+<h2 id="14.-跟龍蝦-openclaw-差在哪">14. 跟龍蝦（OpenClaw）差在哪</h2>
+<p>三樣東西的定位不同，不是誰比較強：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>OpenClaw（龍蝦）</th>
+<th>OpenCode</th>
+<th>LangChain／LangGraph</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是什麼</td>
+<td>一個人的常駐助理</td>
+<td>在專案裡寫程式的工具</td>
+<td>拿來做自己服務的零件</td>
+</tr>
+<tr>
+<td>在哪裡用</td>
+<td>通訊軟體裡傳訊息</td>
+<td>終端機或編輯器</td>
+<td>我們自己的網頁與 API</td>
+</tr>
+<tr>
+<td>誰在用</td>
+<td>一個主人。官方寫明每個閘道只有一個信任範圍，不當作互不信任的多人隔離</td>
+<td>每人各裝一份</td>
+<td>多人共用，各有帳號、等級、紀錄</td>
+</tr>
+<tr>
+<td>會不會主動做事</td>
+<td>會，有定時與心跳</td>
+<td>不會，你問它才動</td>
+<td>看你怎麼寫，目前由排程觸發</td>
+</tr>
+<tr>
+<td>上下文</td>
+<td>地端模型建議 64K</td>
+<td>我們設 16K 可用</td>
+<td>自己控制，16K 可用</td>
+</tr>
+<tr>
+<td>主要風險</td>
+<td>一個助理握有你所有帳號與電腦權限；社群技能曾被放惡意程式</td>
+<td>會改你電腦上的檔案，靠權限設定擋</td>
+<td>自己寫的權限要自己測</td>
+</tr>
+</tbody>
+</table>
+<p><strong>實驗室選 LangChain 加 OpenCode</strong>，因為多人共用一張卡、上下文只有 16K、還有產學機密，需要分帳號、要核准、要排隊、要留紀錄。</p>
+<p>從龍蝦學三件事：Skills 用同一種 <code>SKILL.md</code> 格式（已採用）、定時主動做事（交給排程中樞）、做完傳訊息通知（之後做）。</p>
+<p>有人想玩龍蝦：裝在獨立的虛擬機，不放實驗室帳號與產學資料，模型指到同一個 <code>/v1</code>，技能只裝自己看過內容的。</p>
+<p>來源：<a href="https://docs.openclaw.ai/concepts/architecture">架構</a>、<a href="https://docs.openclaw.ai/gateway/security">安全模型</a>、<a href="https://docs.openclaw.ai/gateway/local-models">地端模型</a>、<a href="https://thehackernews.com/2026/02/openclaw-integrates-virustotal-scanning.html">惡意技能事件</a>、<a href="https://www.kaspersky.com/blog/openclaw-vulnerabilities-exposed/55263/">漏洞整理</a>、<a href="https://opencode.ai/docs/permissions">OpenCode 權限</a>。</p>
+<hr />
+<h2 id="15.-名詞">15. 名詞</h2>
 <table>
 <thead>
 <tr>

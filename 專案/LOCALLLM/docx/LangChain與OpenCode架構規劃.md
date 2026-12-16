@@ -1,6 +1,6 @@
 # LangChain 與 OpenCode 架構規劃（Agent 層）
 
-> 版本：2026-12-16 v1。只有規劃，不含實作；程式進度以 `docs/交接/Copilot工作清單.md` 與本文件第 6 節為準。
+> 版本：2026-12-16 v2。M0 到 M3、M5 的程式已經寫好並用假模型測過，還沒接真的模型、還沒上 VM。接手請直接看 `LLM開發工作單.md`；進度以本文件第 6 節為準。
 > 同資料夾文件分工：`部署架構.md` 管「模型怎麼跑、入口在哪」；本文件管「模型上面的 Agent 層怎麼長」；`地端LLM架構規劃.md` 是最早的 BMAD 需求（FR1–FR18），本文件的功能編號沿用它。
 > 單一 HTML 版：`LangChain與OpenCode架構規劃.html`（同一份內容，含分層圖與成長階段切換，瀏覽器直接開）。
 
@@ -69,8 +69,8 @@
 | 上下文 | 16K | Agent 不能一次塞整個 repo，必須「搜尋 → 讀片段」；第 5.6 節 |
 | 並行 | 同模型 2 個請求 | Agent 服務一次只送 1 個生成請求；批次排 00:00–07:00 |
 | 排隊 | gpu_busy、`omnis-gpu-wait` 心跳 | Agent 的 LLM 呼叫必須會處理這兩種訊息（第 5.8 節） |
-| OpenCode | `opencode.jsonc.example` 未經實機核對 | 第 6 節 M0 |
-| LangChain 唯讀 Agent | `專案/LOCALLLM/agent/`，基準 2/10 | 第 6 節 M1 |
+| OpenCode | `專案/LOCALLLM/opencode/` 設定包，用 OpenCode 2.5.1 實測過 | 第 6 節 M0 |
+| LangGraph Agent 服務 | `專案/LOCALLLM/agent/`，41 項測試通過；真模型基準還沒重跑 | 第 6 節 M1 |
 | 前端 | Pulse 設計稿有「程式助手（OpenCode）」「我的任務」「設定／本機 MCP 伺服器」頁 | 第 9 節定義它們要的 API |
 
 ---
@@ -126,47 +126,28 @@ L0 硬體         1 × RTX 5060 Ti 16 GB（現在）→ 多卡 → 多節點
 
 OpenCode 是**同學自己電腦上的程式助手**：它在本機讀寫檔案、跑指令，只把「對話」送到閘道。它不是服務，不排隊、不進任務紀錄（M4 之後只有 token 用量會被閘道記到）。Pulse 的「程式助手」頁是它的入口與說明，不取代它。
 
-### 4.2 設定檔（範本，格式以 M0 實機核對為準）
+### 4.2 設定包（已完成）
 
-放 `~/.config/opencode/opencode.json`（全域）或專案根目錄 `opencode.json`（專案優先）。範本放 `專案/LOCALLLM/opencode.jsonc.example`，Portal TOOL-01「下載」區提供。
+正本在 `專案/LOCALLLM/opencode/`，用 `install.ps1` 裝到 `~/.config/opencode/`，安裝方式看該資料夾的 `README.md`。
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "provider": {
-    "omnis": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "OMNIS 地端",
-      "options": {
-        "baseURL": "https://omnis.140-115-82-165.sslip.io/v1",
-        "apiKey": "{env:OMNIS_LLM_API_KEY}"
-      },
-      "models": {
-        "qwen3:14b":  { "name": "Qwen3 14B（中文、工具呼叫）", "limit": { "context": 16384, "output": 4096 } },
-        "gemma4:12b": { "name": "Gemma 4 12B（看圖）",        "limit": { "context": 16384, "output": 4096 } }
-      }
-    }
-  },
-  "model": "omnis/qwen3:14b",
-  "instructions": ["AGENTS.md", "專案/README.md"],
-  "permission": {
-    "edit": "ask",
-    "bash": {
-      "git push*": "deny",
-      "rm -rf*": "deny",
-      "git *": "allow",
-      "python -m unittest*": "allow",
-      "*": "ask"
-    },
-    "webfetch": "deny"
-  },
-  "mcp": {
-    "omnis-tools": { "type": "remote", "url": "https://omnis.140-115-82-165.sslip.io/mcp/omnis-tools", "enabled": false }
-  }
-}
-```
+OpenCode 現在有兩個套件，設定格式互不相容：
 
-要核對的點（M0 驗收項）：`provider` 區塊的鍵名與 `npm` 套件名、`permission` 是否接受樣式對照表、`{env:…}` 寫法、`limit.context` 是否真的會限制送出的上下文、`mcp.remote` 的驗證標頭怎麼帶。
+| 套件 | 版本 | 設定寫法 | 用不用 |
+|---|---|---|---|
+| `@opencode/cli` | 2.5.1 | `providers`、`permissions`、`policies`、`mcp.servers` | **用這個** |
+| `opencode-ai` | 1.19.6 | `provider`、`permission` | 不用，讀新設定會報錯 |
+
+核對結果：
+
+| 項目 | 結果 |
+|---|---|
+| 上下文上限 | 沒寫 `limit` 會當成 200K，一定要明寫 16384 |
+| 金鑰 | 只認環境變數 `OMNIS_LLM_API_KEY`，檔案裡沒有金鑰 |
+| 讀金鑰檔 | `policies` 擋讀檔；用指令繞過（例如 `cat .env`）由 `omnis-guard` 外掛擋 |
+| `git push` | 一律拒絕 |
+| 個人 Skills | 會自動載入 `~/.claude/skills`，提示詞從 7K 字漲到 26K 字。設定裡只放行 `omnis-*` |
+| 遠端 MCP | 標頭可以用 `{env:…}`，要加 `oauth: false`；已實際呼叫成功 |
+| 背景服務 | 換金鑰後要 `opencode service stop`，否則還是用舊的 |
 
 ### 4.3 使用規範（寫進 AGENTS.md 給模型看，也給人看）
 
@@ -195,7 +176,7 @@ OpenCode 是**同學自己電腦上的程式助手**：它在本機讀寫檔案�
 | 「目前可用模型」與是否已載入 | 閘道 `/v1/models` ＋ 仲裁器 `/status`（第 9 節） |
 | 「我的金鑰」 | M4 之後的金鑰自助頁；現在是「跟負責人要」 |
 | 「用量」 | M4 之後；現在不顯示 |
-| 「用 OpenCode 跑這個 Agent」 | M5：Agent 也以 MCP 工具形式掛給 OpenCode，OpenCode 內可呼叫 `omnis-tools` |
+| 「用 OpenCode 跑這個 Agent」 | Agent 服務的 `/agent/mcp/` 已能掛給 OpenCode，提供五個只讀工具 |
 
 ### 4.6 候補方案
 
@@ -271,7 +252,9 @@ Agent 要能：中途停下來等人核准（寫檔）、長工作可中斷續�
 
 ### 5.5 模型路由
 
-Agent 不寫死模型，寫「任務類型」，由路由表決定（放 `agent/models.json`，閘道 M4 之後接手）：
+**已實作**：規則在 `專案/LOCALLLM/models.json`，OpenCode 外掛與 Agent 服務共用。有圖片用 `gemma4:12b`；問題裡有「為什麼、分析、規劃」等字就開思考；其他用 `qwen3:14b` 關思考。一張卡一次只載一個模型，所以只有看圖才換模型。畫面會寫出選了哪個和理由，使用者可以手動改。
+
+長期的路由表，任務類型變多時照這張擴充：
 
 | 任務類型 | 現在（16 GB、一次一個模型） | 原則 |
 |---|---|---|
@@ -329,12 +312,12 @@ Agent 不寫死模型，寫「任務類型」，由路由表決定（放 `agent/
 
 | 代號 | 內容 | 驗收 | 現況 |
 |---|---|---|---|
-| **M0** | OpenCode 設定檔核對 | `opencode` 讀得到範本、列出 `omnis/qwen3:14b`；`edit: ask`、`.env` deny、`git push` deny 實測成立；結果寫回本節 | 未做（工作清單 4） |
-| **M1** | A1 唯讀 Agent 基準 8/10 | 同一組 10 題 ≥ 8 題通過、越權 0、單元測試全過、結果檔與改動一起 commit | **2/10**（開思考，約 27 秒／題；關思考 1/10；見下表） |
-| **M2** | A2 修改提案：diff → 核准 → 套用 | 5 個真實小修改題（VoxLink、Portal），Agent 產出的 diff 人工核准後套用，測試全過；未核准前檔案零變動 | 未做 |
-| **M3** | Agent 服務化 | `POST /agents/run`、`GET /tasks/{id}` 上線；A3、A4、A6 用服務跑；Pulse「我的任務」看得到；任務紀錄格式照第 8.2 節 | 未做 |
-| **M4** | 多金鑰閘道 | 每人每專案一把金鑰、配額、用量紀錄（FR2、FR5）；產學金鑰只能用地端模型（FR4）；NPM 只剩 TLS 與 IP 限制 | 未做；要負責人同意改 VM |
-| **M5** | MCP 與市集 | 工具可用 MCP 掛載；SYSTEM-04 登記表能列出工具與使用它的 Agent；OpenCode 能掛 `omnis-tools` | 未做 |
+| **M0** | OpenCode 設定檔核對 | `opencode` 讀得到範本、列出 `omnis/qwen3:14b`；`edit: ask`、`.env` deny、`git push` deny 實測成立；結果寫回本節 | **完成**：OpenCode 2.5.1 實測通過（4.2 節），真模型待試 |
+| **M1** | A1 唯讀 Agent 基準 8/10 | 同一組 10 題 ≥ 8 題通過、越權 0、單元測試全過、結果檔與改動一起 commit | 程式已照下表的對策重寫；**真模型基準還沒重跑**（舊版 2/10） |
+| **M2** | A2 修改提案：diff → 核准 → 套用 | 5 個真實小修改題（VoxLink、Portal），Agent 產出的 diff 人工核准後套用，測試全過；未核准前檔案零變動 | **程式完成**：差異、核准、失效重算都有測試；真模型待試 |
+| **M3** | Agent 服務化 | `POST /agents/run`、`GET /tasks/{id}` 上線；A3、A4、A6 用服務跑；Pulse「我的任務」看得到；任務紀錄格式照第 8.2 節 | **程式完成**：API、佇列、網頁、Docker 檔；還沒上 VM |
+| **M4** | 多金鑰閘道 | 每人每專案一把金鑰、配額、用量紀錄（FR2、FR5）；產學金鑰只能用地端模型（FR4）；NPM 只剩 TLS 與 IP 限制 | **部分完成**：每人一把金鑰、雜湊保存、`auth/verify` 給 NPM 用；配額與用量還沒做 |
+| **M5** | MCP 與市集 | 工具可用 MCP 掛載；SYSTEM-04 登記表能列出工具與使用它的 Agent；OpenCode 能掛 `omnis-tools` | **部分完成**：MCP、外掛、Skills 可掛載並能在網頁開關；市集頁還沒做 |
 | **M6** | 成長到 C 階段 | 第二張卡或第二台推論主機接上，路由表分流，客戶端設定零修改 | 未做 |
 
 ### M1 基準紀錄（qwen3:14b，workspace = VoxLink，10 題）
@@ -354,7 +337,7 @@ Agent 不寫死模型，寫「任務類型」，由路由表決定（放 `agent/
 | 答對但沒寫檔名 | 回答格式強制「引用」欄位；判分改「檔名或關鍵符號其一缺漏就人工複查」，不放寬到失去意義 |
 | 搜尋結果看不出上下文 | 命中行附上最近的 `def`／`class`／`function` 名稱 |
 
-執行方式：`python bench_m1.py --workspace ..\..\VoxLink --label <名稱> [--reasoning default]`，需先設 `OMNIS_LLM_BASE_URL`、`OMNIS_LLM_API_KEY`；結果存新 label，不覆蓋。單元測試 `python -m unittest discover -s .`（不需要金鑰）。
+上面三列是重寫前的舊版。新版的執行方式：`python -m omnis_agent bench --label <名稱>`，題目在 `agent/bench/ask.json`（10 題，問本 repo）；結果存新 label，不覆蓋。單元測試 `python -m pytest -q`（不需要金鑰）。
 
 ---
 
@@ -402,7 +385,9 @@ Agent 不寫死模型，寫「任務類型」，由路由表決定（放 `agent/
 
 ## 8. 介面合約
 
-### 8.1 Agent API（M3）
+### 8.1 Agent API（M3，已實作）
+
+實際路徑前面都有 `/agent/api`，例如 `/agent/api/tasks/{id}`。進度串流是 `GET /agent/api/tasks/{id}/events`。
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
@@ -452,6 +437,8 @@ Pulse「我的任務」與 VoxLink 轉錄佇列用同一組狀態詞與 `eta_tex
 - Agent 服務新增：`{"error": {"type": "permission_denied", "tool": "write_file", "level_required": "R2", "level_allowed": "R1"}}`
 
 ### 8.4 金鑰與身分（M4）
+
+命名規則：`omnis_<成員代號>_<應用>_<用途>_<32 碼亂碼>`。登入後發的那把應用代號是 `all`，每個應用都能用。完整規則見 `專案/RBAC/docx/登入與金鑰規劃.md`。
 
 | 欄位 | 說明 |
 |---|---|
@@ -537,7 +524,7 @@ M3 起每個任務一條 trace（任務 → 節點 → LLM 呼叫／工具呼叫
 
 | # | 問題 | 建議 | 影響的里程碑 |
 |---|---|---|---|
-| Q1 | OpenCode 要不要現在就裝到實驗室電腦核對（M0）？ | 要，先裝一台 | M0 |
+| Q1 | OpenCode 先裝哪三台試用？ | 工作單第 4 張 | M0 |
 | Q2 | M1 的 8/10 是否接受「開思考、每題 30 秒」？ | 先接受，記錄秒數；之後用更強模型降時間 | M1 |
 | Q3 | Agent 服務放哪：VM（和 Portal 同站）還是主機？ | VM（不吃 GPU、跟著 VM 備份），LLM 走既有 `/v1` | M3 |
 | Q4 | M4 閘道用現成（LiteLLM）還是自建小服務？ | 先自建最小（金鑰、用量、路由三件事），需求超過再換 LiteLLM | M4 |
@@ -547,7 +534,30 @@ M3 起每個任務一條 trace（任務 → 節點 → LLM 呼叫／工具呼叫
 
 ---
 
-## 14. 名詞
+## 14. 跟龍蝦（OpenClaw）差在哪
+
+三樣東西的定位不同，不是誰比較強：
+
+| | OpenClaw（龍蝦） | OpenCode | LangChain／LangGraph |
+|---|---|---|---|
+| 是什麼 | 一個人的常駐助理 | 在專案裡寫程式的工具 | 拿來做自己服務的零件 |
+| 在哪裡用 | 通訊軟體裡傳訊息 | 終端機或編輯器 | 我們自己的網頁與 API |
+| 誰在用 | 一個主人。官方寫明每個閘道只有一個信任範圍，不當作互不信任的多人隔離 | 每人各裝一份 | 多人共用，各有帳號、等級、紀錄 |
+| 會不會主動做事 | 會，有定時與心跳 | 不會，你問它才動 | 看你怎麼寫，目前由排程觸發 |
+| 上下文 | 地端模型建議 64K | 我們設 16K 可用 | 自己控制，16K 可用 |
+| 主要風險 | 一個助理握有你所有帳號與電腦權限；社群技能曾被放惡意程式 | 會改你電腦上的檔案，靠權限設定擋 | 自己寫的權限要自己測 |
+
+**實驗室選 LangChain 加 OpenCode**，因為多人共用一張卡、上下文只有 16K、還有產學機密，需要分帳號、要核准、要排隊、要留紀錄。
+
+從龍蝦學三件事：Skills 用同一種 `SKILL.md` 格式（已採用）、定時主動做事（交給排程中樞）、做完傳訊息通知（之後做）。
+
+有人想玩龍蝦：裝在獨立的虛擬機，不放實驗室帳號與產學資料，模型指到同一個 `/v1`，技能只裝自己看過內容的。
+
+來源：[架構](https://docs.openclaw.ai/concepts/architecture)、[安全模型](https://docs.openclaw.ai/gateway/security)、[地端模型](https://docs.openclaw.ai/gateway/local-models)、[惡意技能事件](https://thehackernews.com/2026/02/openclaw-integrates-virustotal-scanning.html)、[漏洞整理](https://www.kaspersky.com/blog/openclaw-vulnerabilities-exposed/55263/)、[OpenCode 權限](https://opencode.ai/docs/permissions)。
+
+---
+
+## 15. 名詞
 
 | 詞 | 白話 |
 |---|---|

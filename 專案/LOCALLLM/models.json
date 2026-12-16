@@ -1,0 +1,13 @@
+{
+  "說明": "自動選模型的規則。OpenCode 外掛與 Agent 服務共用這一份。由上往下比對，第一條符合的就用；顯卡一次只載一個模型，所以規則盡量留在同一個模型，只有看圖才換。",
+  "models": {
+    "qwen3:14b": { "label": "Qwen3 14B", "use": "中文、程式、工具呼叫", "vision": false },
+    "gemma4:12b": { "label": "Gemma 4 12B", "use": "看圖", "vision": true }
+  },
+  "routes": [
+    { "id": "看圖", "when": { "image": true }, "model": "gemma4:12b", "think": false, "why": "內容有圖片" },
+    { "id": "深思", "when": { "keywords": ["為什麼", "分析", "規劃", "設計", "除錯", "找出原因", "比較", "重構", "審查", "證明", "debug", "refactor", "review"] }, "model": "qwen3:14b", "think": true, "why": "需要推理的問題，開思考" },
+    { "id": "一般", "when": {}, "model": "qwen3:14b", "think": false, "why": "一般問答，關思考比較快" }
+  ],
+  "fallback": "qwen3:14b"
+}

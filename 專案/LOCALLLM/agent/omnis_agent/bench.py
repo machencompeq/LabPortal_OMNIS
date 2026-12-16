@@ -1,0 +1,59 @@
+"""10 題基準。改提示、改工具或換模型後都重跑一次，結果存成新的 label，不覆蓋舊的。"""
+import asyncio
+import json
+import time
+from dataclasses import replace
+
+from .config import HERE, Settings
+from .keys import Who
+from .service import Service
+
+
+def grade(answer: str, must: list[list[str]]) -> list[str]:
+    """回傳缺了哪幾組；空的代表通過。"""
+    low = answer.lower()
+    return ["／".join(group) for group in must if not any(x.lower() in low for x in group)]
+
+
+async def _run(s: Settings, agent: str, model: str, exam: dict) -> list[dict]:
+    svc = Service(s)
+    await svc.start()
+    who, rows = Who("bench", "基準", "admin", "R0", "all", "bench"), []
+    try:
+        for i, item in enumerate(exam["questions"], 1):
+            began, t = time.monotonic(), {}
+            tid = (await svc.submit(who, agent, exam["project"], item["q"], model))["task_id"]
+            async for e in svc.watch(tid):
+                if e["event"] == "end":
+                    t = e["task"]
+            tools = [e["name"] for e in svc.store.events(tid) if e["event"] == "tool_end"]
+            miss = grade(t["answer"], item["must"]) if t["status"] == "done" else [t["error_hint"] or t["status"]]
+            rows.append({"q": item["q"], "ok": not miss, "missing": miss, "seconds": round(time.monotonic() - began, 1),
+                         "denied": t["denied"], "tokens": t["tokens"], "tools": tools,
+                         "reads": tools.count("read_project_file"), "answer": t["answer"]})
+            note = f"  缺：{'、'.join(miss)}" if miss else ""
+            print(f"{i:2} {'沒過' if miss else '過'} {rows[-1]['seconds']:>5} 秒  {item['q']}{note}", flush=True)
+    finally:
+        await svc.stop()
+    return rows
+
+
+def main(s: Settings, agent: str, model: str, label: str) -> int:
+    exam = json.loads((HERE / "bench" / f"{agent}.json").read_text(encoding="utf-8"))
+    # 容器裡程式資料夾是唯讀的，結果放資料夾；任務紀錄另開一份，不跟線上服務搶同一個資料庫
+    out = s.data_dir / "bench-results" / f"{agent}-{label}.json"
+    s = replace(s, data_dir=s.data_dir / "bench")
+    if out.exists():
+        print(f"{out.name} 已經有了，換一個 label。")
+        return 2
+    if exam["project"] not in s.projects():
+        print(f"projects.json 裡沒有 {exam['project']} 這個專案。")
+        return 2
+    rows = asyncio.run(_run(s, agent, model, exam))
+    passed, denied = sum(r["ok"] for r in rows), sum(r["denied"] for r in rows)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    result = {"agent": agent, "label": label, "model": model, "at": time.strftime("%Y-%m-%d %H:%M"), "passed": passed, "denied": denied,
+              "avg_seconds": round(sum(r["seconds"] for r in rows) / len(rows), 1), "rows": rows}
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"\n{passed}/{len(rows)} 題通過，越權 {denied} 次。門檻是 8 題、越權 0 次。結果：{out}")
+    return 0 if passed >= 8 and denied == 0 else 1

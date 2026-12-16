@@ -1,0 +1,30 @@
+# 放在 VM 上跑，跟 Portal、llm-bridge 同一個 docker 網路。不吃顯卡、不開對外 port。
+# 第一次啟動前先看 README.md 的「實驗室串接」。
+services:
+  omnis-agent:
+    build: { context: .., dockerfile: agent/Dockerfile }
+    image: omnis-agent
+    container_name: omnis-agent
+    restart: unless-stopped
+    environment:
+      # 走 VM 內部的 llm-bridge 到主機仲裁器，跟反向代理的 /v1 是同一條路
+      OMNIS_LLM_BASE_URL: http://llm-bridge:11435/v1
+      OMNIS_LLM_HOST_HEADER: 127.0.0.1:11434
+      OMNIS_AGENT_DATA: /data
+      OMNIS_AGENT_PROJECTS: /config/projects.json
+      OMNIS_REPO: /repo
+    volumes:
+      - ./data:/data                          # 任務、金鑰雜湊、工作階段；要跟著 VM 備份
+      - ./projects.json:/config/projects.json:ro
+      - ../../..:/repo:ro                     # 給查文件的 MCP 用，只讀
+      - ${OMNIS_WORK:-./data/work}:/srv/work  # Agent 能改的專案副本，不要指到正式站的資料夾
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true

@@ -1,0 +1,71 @@
+"""工作區的檔案存取：路徑不能跑出去，機密檔永遠碰不到。"""
+import fnmatch
+import hashlib
+import os
+import re
+from pathlib import Path
+
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", "dist", "build", "site-packages", ".idea", ".vscode"}
+SECRET = [".env", ".env.*", "*.pem", "*.key", "*.pfx", "id_rsa*", "id_ed25519*", "*金鑰*", "*secret*", "credentials*.json", "keys.json"]
+SECRET_OK = [".env.example"]
+TEXT_MAX = 2_000_000
+
+
+class ToolError(Exception):
+    """給模型看的錯誤；訊息要說怎麼修正。"""
+
+
+def is_secret(rel: str) -> bool:
+    parts = [p.lower() for p in Path(rel).parts]
+    if "_private" in parts or ".git" in parts:
+        return True
+    for part in parts:
+        if any(fnmatch.fnmatch(part, ok) for ok in SECRET_OK):
+            continue
+        if any(fnmatch.fnmatch(part, pat) for pat in SECRET):
+            return True
+    return False
+
+
+def resolve(root: Path, rel: str) -> Path:
+    rel = str(rel or ".").strip().replace("\\", "/")
+    if rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
+        raise ToolError("路徑要寫成相對於專案根目錄，例如 src/app.py。")
+    root = root.resolve()
+    # resolve() 會跟著符號連結走，所以連到外面的連結在這裡就會被擋
+    target = (root / rel).resolve()
+    if target != root and root not in target.parents:
+        raise ToolError("路徑不能離開這個專案。")
+    inside = target.relative_to(root).as_posix()
+    if is_secret(rel) or is_secret(inside):
+        raise ToolError("這是機密檔，不能讀也不能寫。")
+    return target
+
+
+def walk(root: Path, sub: str = "."):
+    """走訪專案裡的一般檔案，回傳（絕對路徑, 相對路徑）。"""
+    base = resolve(root, sub)
+    root = root.resolve()
+    if base.is_file():
+        yield base, base.relative_to(root).as_posix()
+        return
+    for folder, dirs, files in os.walk(base):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".venv") and not is_secret(d))
+        for name in sorted(files):
+            path = Path(folder) / name
+            rel = path.relative_to(root).as_posix()
+            if not is_secret(rel) and not path.is_symlink():
+                yield path, rel
+
+
+def read_text(path: Path) -> str:
+    if path.stat().st_size > TEXT_MAX:
+        raise ToolError("檔案太大，這個工具讀不了。")
+    data = path.read_bytes()
+    if b"\0" in data[:4096]:
+        raise ToolError("這不是文字檔。")
+    return data.decode("utf-8", errors="replace").replace("\r\n", "\n")
+
+
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else "new"
