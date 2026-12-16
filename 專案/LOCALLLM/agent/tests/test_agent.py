@@ -197,8 +197,8 @@ async def test_skills(lab):
 
 def test_router():
     r = Router(Settings().models_file)
-    assert (r.pick("auto", "你好", False).model, r.pick("auto", "你好", False).think) == ("qwen3:14b", False)
-    assert r.pick("auto", "為什麼會慢", False).think and r.pick("auto", "這是什麼", True).model == "gemma4:12b"
+    assert (r.pick("auto", "你好", False).model, r.pick("auto", "你好", False).think) == ("huihui_ai/qwen2.5-abliterate:14b", False)
+    assert r.pick("auto", "為什麼會慢", False).model == "huihui_ai/qwen2.5-abliterate:14b" and r.pick("auto", "這是什麼", True).model == "gemma4:12b"
     assert r.pick("qwen3:14b-think", "x", False).think
     with pytest.raises(ValueError):
         r.pick("gpt-9", "x", False)
@@ -206,9 +206,9 @@ def test_router():
 
 async def test_auto_model_on_the_wire(lab):
     await lab.ask("你好")
-    assert fake_llm.SEEN[-1]["model"] == "qwen3:14b" and fake_llm.SEEN[-1]["reasoning_effort"] == "none"
+    assert fake_llm.SEEN[-1]["model"] == "huihui_ai/qwen2.5-abliterate:14b" and fake_llm.SEEN[-1]["reasoning_effort"] == "none"
     await lab.ask("分析這段程式")
-    assert "reasoning_effort" not in fake_llm.SEEN[-1]
+    assert fake_llm.SEEN[-1]["model"] == "huihui_ai/qwen2.5-abliterate:14b"   # 新模型沒有思考模式，深思規則也關思考
     t = await lab.ask("這張圖", images=[PNG])
     assert fake_llm.SEEN[-1]["model"] == "gemma4:12b" and "image_url" in json.dumps(fake_llm.SEEN[-1])
     await lab.ask("左邊那個呢", session=t["session"])               # 追問圖片，繼續用看得懂圖的模型
