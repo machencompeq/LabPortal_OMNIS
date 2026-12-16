@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==9.2.0
+# Starlette 1.x 的 TestClient 改用 httpx2（舊 httpx 會出棄用警告）
+httpx2==2.18.1

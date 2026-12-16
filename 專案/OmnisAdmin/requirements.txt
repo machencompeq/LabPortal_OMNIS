@@ -1,0 +1,4 @@
+# OMNIS 整合後台（VM 上的容器）。版本鎖死；升級時一起跑測試。
+fastapi==0.168.0
+uvicorn==0.56.0
+markdown-it-py==4.3.0

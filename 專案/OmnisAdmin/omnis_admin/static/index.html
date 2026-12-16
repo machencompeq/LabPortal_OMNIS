@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:,">
+  <title>OMNIS 整合後台</title>
+  <link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳到內容</a>
+  <header class="topbar">
+    <a class="brand" href="#/overview">
+      <span class="brand-mark" aria-hidden="true">O</span>
+      <span><strong>OMNIS 整合後台</strong><small>管理者專用</small></span>
+    </a>
+
+    <!-- 依工作分組的選單；手機改用下方可橫向滑動的次級 NAV -->
+    <nav class="menus" aria-label="後台選單">
+      <a class="menu-link" href="#/overview" data-group="overview">總覽</a>
+      <div class="menu" data-group="service">
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="mega-service">服務 <span aria-hidden="true">▾</span></button>
+        <div class="mega" id="mega-service" hidden>
+          <a class="tile" href="#/services"><span class="tile-ico" aria-hidden="true">服</span><span><b>專案與服務</b><small>應用登錄表與即時健康探針</small></span></a>
+          <a class="tile" href="#/system"><span class="tile-ico" aria-hidden="true">容</span><span><b>容器與系統</b><small>事件、日誌與最小權限控制（未接線）</small></span></a>
+          <a class="tile" href="#/ops"><span class="tile-ico" aria-hidden="true">營</span><span><b>主機與營運</b><small>私有營運筆記（掛載檔）</small></span></a>
+        </div>
+      </div>
+      <div class="menu" data-group="compute">
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="mega-compute">算力 <span aria-hidden="true">▾</span></button>
+        <div class="mega" id="mega-compute" hidden>
+          <a class="tile" href="#/compute"><span class="tile-ico" aria-hidden="true">算</span><span><b>算力與佇列</b><small>GPU 仲裁器租約、生圖與轉錄佇列</small></span></a>
+          <a class="tile" href="#/voxlink"><span class="tile-ico" aria-hidden="true">聲</span><span><b>VoxLink 作業</b><small>Worker 心跳、轉錄佇列（唯讀）</small></span></a>
+          <a class="tile" href="#/schedule"><span class="tile-ico" aria-hidden="true">排</span><span><b>排程與通知</b><small>跨主機排程與保留時段（未接線）</small></span></a>
+        </div>
+      </div>
+      <div class="menu" data-group="govern">
+        <button class="menu-btn" type="button" aria-expanded="false" aria-controls="mega-govern">治理 <span aria-hidden="true">▾</span></button>
+        <div class="mega" id="mega-govern" hidden>
+          <a class="tile" href="#/skills"><span class="tile-ico" aria-hidden="true">技</span><span><b>Skill / MCP</b><small>知識包與內部工具治理（未接線）</small></span></a>
+          <a class="tile" href="#/access"><span class="tile-ico" aria-hidden="true">權</span><span><b>權限與稽核</b><small>目前身份、操作稽核紀錄</small></span></a>
+        </div>
+      </div>
+    </nav>
+
+    <div class="top-right">
+      <span class="user-chip"><span class="avatar" aria-hidden="true" id="avatar">A</span><span id="actorName">…</span></span>
+      <a class="btn btn-top hide-narrow" href="/">回 Portal</a>
+      <button class="btn btn-top" type="button" id="logoutBtn">登出</button>
+    </div>
+  </header>
+
+  <nav class="subnav" aria-label="後台模組">
+    <a href="#/overview" data-module="overview">總覽</a>
+    <a href="#/services" data-module="services">專案與服務</a>
+    <a href="#/compute" data-module="compute">算力與佇列</a>
+    <a href="#/schedule" data-module="schedule">排程與通知</a>
+    <a href="#/voxlink" data-module="voxlink">VoxLink 作業</a>
+    <a href="#/skills" data-module="skills">Skill / MCP</a>
+    <a href="#/system" data-module="system">容器與系統</a>
+    <a href="#/ops" data-module="ops">主機與營運</a>
+    <a href="#/access" data-module="access">權限與稽核</a>
+  </nav>
+
+  <main id="main" tabindex="-1">
+    <!-- 每個模組預設 hidden，路由決定顯示哪一個，避免閃一下舊畫面 -->
+    <section id="mod-overview" hidden>
+      <div class="page-heading">
+        <div><div class="eyebrow">OVERVIEW</div><h1>總覽</h1>
+          <p class="subheading">只回答兩件事：哪些服務需要注意、有哪些工作在等。即時狀態都有來源與檢查時間；應用登錄表不是即時健康。</p></div>
+        <div class="heading-actions"><span class="stamp" data-stamp></span><button class="btn" type="button" data-refresh>重新整理</button></div>
+      </div>
+      <div class="grid four" id="ovTiles"></div>
+      <div class="grid two mt">
+        <div class="panel"><div class="panel-head"><h2>需要注意</h2></div><div id="ovAttention"></div></div>
+        <div class="panel"><div class="panel-head"><h2>待處理工作</h2></div><div id="ovWork"></div></div>
+      </div>
+      <div class="grid two mt">
+        <div class="panel"><div class="panel-head"><h2>接線完整度</h2><span class="muted small">模組</span></div><div id="ovModules"></div></div>
+        <div class="panel"><div class="panel-head"><h2>設定</h2><span class="muted small">只顯示已設定／未設定</span></div><div id="ovConfig"></div></div>
+      </div>
+    </section>
+
+    <section id="mod-services" hidden>
+      <div class="page-heading">
+        <div><div class="eyebrow">PROJECTS &amp; SERVICES</div><h1>專案與服務</h1>
+          <p class="subheading">上半部是伺服器端健康探針（有檢查時間）；下半部是 <code>apps.js</code> 應用登錄表，「登錄狀態」只是登記內容，不代表服務正在運作。</p></div>
+        <div class="heading-actions"><span class="stamp" data-stamp></span><button class="btn" type="button" data-refresh>重新整理</button></div>
+      </div>
+      <div class="panel"><div class="panel-head"><h2>即時健康探針</h2><span class="muted small" id="svcFile"></span></div><div id="svcProbes"></div></div>
+      <div class="panel mt">
+        <div class="panel-head"><h2>應用登錄表</h2><span class="tag">登錄狀態（非即時）</span></div>
+        <div class="filters">
+          <label class="field inline"><span>分類</span><select id="regCat"><option value="">全部</option></select></label>
+          <label class="field inline grow"><span>搜尋</span><input id="regQuery" type="search" placeholder="ID、名稱、標籤"></label>
+        </div>
+        <div id="regTable"></div>
+      </div>
+    </section>
+
+    <section id="mod-compute" hidden>
+      <div class="page-heading">
+        <div><div class="eyebrow">COMPUTE &amp; QUEUES</div><h1>算力與佇列</h1>
+          <p class="subheading">GPU 仲裁器（SYSTEM-03）決定誰用顯卡：大任務拿租約時 LLM 生成排隊退讓。這裡只讀，不能搶租約或卸載模型。</p></div>
+        <div class="heading-actions"><span class="stamp" data-stamp></span><button class="btn" type="button" data-refresh>重新整理</button></div>
+      </div>
+      <div class="grid three" id="computePanels"></div>
+    </section>
+
+    <section id="mod-voxlink" hidden>
+      <div class="page-heading">
+        <div><div class="eyebrow">VOXLINK OPS</div><h1>VoxLink 作業</h1>
+          <p class="subheading">管理者檢視轉錄 Worker 與佇列，不重做一般錄音介面。重試、取消要等 RBAC 與雙重確認完成後才會開放。</p></div>
+        <div class="heading-actions"><span class="stamp" data-stamp></span>
+          <button class="btn" type="button" disabled title="尚未開放：需要 RBAC、原因欄與雙重確認">重試／取消（未開放）</button>
+          <button class="btn" type="button" data-refresh>重新整理</button></div>
+      </div>
+      <div id="vxBody"></div>
+    </section>
+
+    <section id="mod-schedule" hidden>
+      <div class="page-heading"><div><div class="eyebrow">SCHEDULES &amp; NOTIFY</div><h1>排程與通知</h1>
+        <p class="subheading">跨主機、VM 與容器的排程治理（SYSTEM-05）。</p></div></div>
+      <div class="unwired" data-unwired="schedule"></div>
+    </section>
+
+    <section id="mod-skills" hidden>
+      <div class="page-heading"><div><div class="eyebrow">SKILL / MCP</div><h1>Skill / MCP</h1>
+        <p class="subheading">知識包與內部工具治理（SYSTEM-04）。</p></div></div>
+      <div class="unwired" data-unwired="skills"></div>
+    </section>
+
+    <section id="mod-system" hidden>
+      <div class="page-heading"><div><div class="eyebrow">CONTAINERS &amp; SYSTEM</div><h1>容器與系統</h1>
+        <p class="subheading">跨環境服務維運（SYSTEM-07）。HTTP 健康探針已在「<a href="#/services">專案與服務</a>」。</p></div></div>
+      <div class="unwired" data-unwired="system"></div>
+    </section>
+
+    <section id="mod-ops" hidden>
+      <div class="page-heading">
+        <div><div class="eyebrow">HOSTS &amp; OPERATIONS</div><h1>主機與營運</h1>
+          <p class="subheading">私有營運筆記，從伺服器掛載的 Markdown 檔讀出；不進 Portal、不進 git。</p></div>
+        <div class="heading-actions"><span class="stamp" id="opsStamp"></span><button class="btn" type="button" data-refresh>重新整理</button></div>
+      </div>
+      <div class="panel"><div id="opsNotes" class="prose"></div></div>
+    </section>
+
+    <section id="mod-access" hidden>
+      <div class="page-heading">
+        <div><div class="eyebrow">ACCESS &amp; AUDIT</div><h1>權限與稽核</h1>
+          <p class="subheading">目前是單一管理者；逐人 RBAC 與校內 SSO 是下一階段。每次登入、登出與非 GET 請求都寫入稽核紀錄。</p></div>
+        <div class="heading-actions"><button class="btn" type="button" data-refresh>重新整理</button></div>
+      </div>
+      <div class="grid two">
+        <div class="panel"><div class="panel-head"><h2>目前身份</h2></div><div id="accIdentity"></div></div>
+        <div class="panel"><div class="panel-head"><h2>角色與授權</h2><span class="tag amber">尚未接線</span></div>
+          <p class="muted small">校內 SSO、角色（管理者／觀察者／專案負責人）、逐專案範圍與權限矩陣還沒接。現在所有 API 都只認單一管理者 session。</p></div>
+      </div>
+      <div class="panel mt"><div class="panel-head"><h2>稽核紀錄</h2><span class="muted small">最新 100 筆，新到舊</span></div><div id="accAudit"></div></div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions"></div>
+  <script src="static/apps.js"></script>
+  <script src="static/app.js"></script>
+</body>
+</html>

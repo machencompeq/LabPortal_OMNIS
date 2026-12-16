@@ -99,6 +99,12 @@ window.OMNIS_APPS = [
     tags: ["計畫", "申請"], deps: [],
     confidential: false, updated: "2026-12-14", note: "" },
 
+  { id: "LEARNING-06", cat: "LEARNING", name: "學習資料庫",
+    brief: "依學期、課程、週次整理自己的筆記、教材、考試、考古題與解答，任意檔案都能上傳並保留版本，聲鏈錄音自動掛到對應週次",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/learn/",
+    tags: ["筆記", "教材", "考古題", "多學期", "版本"], deps: ["TOOL-02", "LEARNING-04"],
+    confidential: false, updated: "2026-12-17", note: "與聲鏈同一帳號；只限校內" },
+
   /* ── WEBAPP ────────────────────────────────────────────────────── */
   { id: "WEBAPP-01", cat: "WEBAPP", name: "SDGS",
     brief: "SDGs 卡牌學習遊戲（CardLearn SDGs 5.0）",
@@ -185,4 +191,10 @@ window.OMNIS_APPS = [
     status: "規劃中", owner: "", url: "",
     tags: ["容器", "健康度", "日誌", "重啟"], deps: ["WEBAPP-01", "WEBAPP-02", "WEBAPP-03", "WEBAPP-04", "WEBAPP-05"],
     confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "SYSTEM-08", cat: "SYSTEM", name: "OMNIS 整合後台",
+    brief: "管理者專用：服務健康、GPU 與轉錄佇列、主機與營運紀錄；需登入",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/admin/",
+    tags: ["後台", "管理", "監控"], deps: ["SYSTEM-03", "TOOL-02"],
+    confidential: false, updated: "2026-12-17", note: "只限管理者；只限校內" },
 ];

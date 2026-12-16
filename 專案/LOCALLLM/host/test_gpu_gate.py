@@ -204,6 +204,34 @@ class GateTests(unittest.TestCase):
         status, _ = call(self.proxy, "POST", "/v1/chat/completions", {"model": "qwen3:14b", "messages": []})
         self.assertEqual(status, 200, "申請失敗後 LLM 要立刻恢復")
 
+    def test_gate_status_on_proxy_port_is_read_only_and_hides_lease_id(self):
+        """代理埠 GET /gate/status 由仲裁器自己回答（不轉 Ollama），不含租約 ID；其他方法回 405。"""
+        self.start()
+        _, lease = self.acquire("生圖", need=12000)
+        status, text = call(self.proxy, "GET", "/gate/status")
+        self.assertEqual(status, 200)
+        data = json.loads(text)
+        self.assertNotIn("/gate/status", self.ollama.paths, "不能轉給 Ollama")
+        self.assertNotIn(lease["lease"], text, "租約 ID 不能外露")
+        self.assertEqual(data["lease"]["job"], "生圖")
+        self.assertEqual(data["lease"]["need_mib"], 12000)
+        self.assertNotIn("id", data["lease"])
+        # 秒數要合理（時鐘來源用錯會差出幾十年）
+        self.assertTrue(0 <= data["lease"]["held_s"] < 60 and 0 <= data["lease"]["beat_age_s"] < 60, data["lease"])
+        self.assertEqual(data["pending"], [])
+        self.assertEqual(data["vram_free_mib"], 15000)
+        self.assertIn("ollama_loaded", data)
+        self.assertEqual(call(self.proxy, "POST", "/gate/status", {})[0], 405)
+        # 排隊中的申請：只看到名稱、MiB 與等候秒數
+        t = threading.Thread(target=self.acquire, args=("轉錄", 8000, 1.5))
+        t.start()
+        time.sleep(0.4)
+        pending = json.loads(call(self.proxy, "GET", "/gate/status")[1])["pending"]
+        self.assertEqual([sorted(p) for p in pending], [["job", "need_mib", "waited_s"]])
+        self.assertEqual(pending[0]["job"], "轉錄")
+        self.assertTrue(0 <= pending[0]["waited_s"] < 60, pending)
+        t.join(5)
+
     def test_metadata_paths_never_wait(self):
         self.start()
         self.acquire()

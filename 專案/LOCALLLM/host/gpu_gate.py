@@ -10,6 +10,7 @@
 
 埠：
 - 127.0.0.1:11436  代理 → Ollama 127.0.0.1:11434（反向 SSH 通道接這裡，不再直接接 Ollama）
+                   例外：GET /gate/status 由仲裁器自己回答（唯讀狀態，不含租約 ID），給 OMNIS 後台
 - 127.0.0.1:11437  控制（/acquire /heartbeat /release /status），只給本機，通道不轉這個埠
 
 只用標準函式庫，主機的 Python 3.12 直接跑：python gpu_gate.py
@@ -30,6 +31,8 @@ OLLAMA = os.environ.get("GATE_OLLAMA", "127.0.0.1:11434")
 # 所以這裡不算 LLM 生成、不擋。
 IMAGES = os.environ.get("GATE_IMAGES", "127.0.0.1:11438")
 IMAGES_PREFIX = "/v1/images/"
+# 代理埠上由仲裁器自己回答的唯讀狀態（給 OMNIS 後台；不含租約 ID）
+STATUS_PATH = "/gate/status"
 PROXY_PORT = int(os.environ.get("GATE_PROXY_PORT", "11436"))
 CONTROL_PORT = int(os.environ.get("GATE_CONTROL_PORT", "11437"))
 HOLD_MAX_S = float(os.environ.get("GATE_HOLD_MAX_S", "540"))        # 比 NPM 的 600 秒短
@@ -88,6 +91,25 @@ class Gate:
                 lease.pop("began", None)
             return {"lease": lease, "pending": [p["job"] for p in self.pending], "llm_inflight": self.inflight,
                     "llm_waiting": self.waiting, "ollama_loaded": self.ollama_loaded(), "vram_free_mib": self.vram()}
+
+    def public_status(self) -> dict:
+        """給代理埠 GET /gate/status 的唯讀狀態（OMNIS 後台讀這個）。
+
+        與控制埠 /status 同一份資料，但拿掉租約 ID（拿到 ID 就能續約或歸還，屬於敏感值）
+        與心跳時間戳；排隊項目只留名稱、需要的 MiB 與已等秒數。
+        """
+        now = time.monotonic()      # began／beat／asked 都是 monotonic（since 是牆上時間，只給人看）
+        with self.cond:
+            lease = ({"job": self.lease["job"], "need_mib": self.lease["need_mib"],
+                      "held_s": round(now - self.lease["began"]), "beat_age_s": round(now - self.lease["beat"])}
+                     if self.lease else None)
+            pending = [{"job": p["job"], "need_mib": p["need_mib"], "waited_s": round(now - p["asked"])}
+                       for p in self.pending]
+            inflight, waiting = self.inflight, self.waiting
+        # 查 Ollama 與 nvidia-smi 可能要幾秒，不要抱著鎖
+        return {"schema_version": 1, "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "lease": lease,
+                "pending": pending, "llm_inflight": inflight, "llm_waiting": waiting,
+                "ollama_loaded": self.ollama_loaded(), "vram_free_mib": self.vram()}
 
     # ── 對 Ollama ──
     def _ollama(self, method: str, path: str, body: dict | None = None, timeout: float = 30):
@@ -260,6 +282,15 @@ def make_proxy_handler(gate: Gate):
         def _handle(self) -> None:
             body = self._body() if self.command in ("POST", "PUT", "PATCH") else None
             path = self.path.split("?", 1)[0]
+            if path == STATUS_PATH:
+                # 仲裁器自己回答，不轉給 Ollama；只開放 GET（唯讀）
+                if self.command == "GET":
+                    self._send_json(200, gate.public_status(), {"Cache-Control": "no-store"})
+                else:
+                    self._send_json(405, {"error": {"message": "只能 GET", "type": "method_not_allowed"}},
+                                    {"Allow": "GET"})
+                self.close_connection = True
+                return
             upstream = gate.images if path.startswith(IMAGES_PREFIX) else gate.ollama
             is_gen = path in GEN_PATHS
             stream = False
@@ -298,6 +329,9 @@ def make_proxy_handler(gate: Gate):
             try:
                 conn = http.client.HTTPConnection(upstream, timeout=None)
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
+                # Ollama 只收 localhost 的 Host（防 DNS rebinding）；VM 內部容器直連時 Host 是容器名，改成上游位址
+                headers = {k: v for k, v in headers.items() if k.lower() != "host"}
+                headers["Host"] = upstream
                 if body is not None:
                     headers["Content-Length"] = str(len(body))
                 conn.request(self.command, self.path, body=body, headers=headers)

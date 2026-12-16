@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:,">
+  <title>登入｜OMNIS 整合後台</title>
+  <link rel="stylesheet" href="static/app.css">
+</head>
+<body class="login-body">
+  <main class="login-card">
+    <div class="brand brand-dark">
+      <span class="brand-mark" aria-hidden="true">O</span>
+      <span><strong>OMNIS 整合後台</strong><small>管理者專用</small></span>
+    </div>
+    <h1>登入</h1>
+    <p class="muted small">只限實驗室管理者。所有登入與操作都會留下稽核紀錄。</p>
+    <form id="loginForm" class="stack" autocomplete="on">
+      <label class="field">
+        <span>管理密碼</span>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256" autofocus>
+      </label>
+      <p id="loginError" class="form-error" role="alert" hidden></p>
+      <button id="loginBtn" class="btn primary" type="submit">登入</button>
+    </form>
+  </main>
+  <script src="static/login.js"></script>
+</body>
+</html>

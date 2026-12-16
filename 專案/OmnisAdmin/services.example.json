@@ -1,0 +1,10 @@
+{
+  "_說明": "範例檔。部署時複製成 services.json 並改成 VM 內部網址；不要放金鑰、帳密或含 token 的網址。expect_status 可填單一狀態碼或陣列；app_id 對應 portal/apps.js 的 ID。id 不可用保留字 voxlink、gpu-gate、imagegen。",
+  "services": [
+    { "id": "portal", "name": "OMNIS Portal", "url": "http://omnis-portal/", "expect_status": 200 },
+    { "id": "voxlink-api", "name": "VoxLink API", "url": "http://voxlink:8000/api/v1/health", "expect_status": 200, "app_id": "TOOL-02" },
+    { "id": "llm", "name": "地端 LLM（經 GPU 仲裁器）", "url": "http://llm-tunnel:11436/v1/models", "expect_status": 200, "app_id": "TOOL-01" },
+    { "id": "eeclass-pack", "name": "EEClass 課程包", "url": "http://eeclass-pack:8000/", "expect_status": [200, 302], "app_id": "LEARNING-04" },
+    { "id": "sdgs", "name": "SDGS CardLearn", "url": "http://cardlearn-app:8000/", "expect_status": [200, 302], "app_id": "WEBAPP-01" }
+  ]
+}

@@ -1,0 +1,33 @@
+# VM 140.115.82.165：建議放 ~/omnis-admin/docker-compose.yml（這份是 repo 範本）
+# 機密只在 ~/omnis-admin/.env（mode 600，不得進 git）：OMNIS_ADMIN_PASSWORD_HASH、OMNIS_VOXLINK_TOKEN
+# 注意：Compose v2 會展開 env_file 裡的 $；雜湊必須用單引號包起來：OMNIS_ADMIN_PASSWORD_HASH='scrypt$...'
+services:
+  omnis-admin:
+    build: ./app                       # 把 專案/OmnisAdmin 複製或 git 拉到 ~/omnis-admin/app
+    image: omnis-admin:latest
+    container_name: omnis-admin
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      OMNIS_ADMIN_PREFIX: /admin
+      OMNIS_ADMIN_SECURE_COOKIE: "1"
+      OMNIS_ADMIN_TRUST_PROXY: "1"     # 只經 NPM 進來，取 NPM 加的 X-Forwarded-For
+      OMNIS_ADMIN_SERVICES: /config/services.json
+      OMNIS_ADMIN_NOTES: /notes/ops.md
+      OMNIS_VOXLINK_URL: http://voxlink:8000
+      OMNIS_GATE_URL: http://CHANGE-ME-tunnel:11436   # VM 連到主機仲裁器代理埠的通道容器
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    volumes:
+      - ./data:/data                                   # 先 sudo chown 10001:10001 ./data
+      - ./services.json:/config/services.json:ro
+      - /CHANGE-ME/私有營運文件.md:/notes/ops.md:ro
+    networks: [proxy]                                  # 不開 port，只給 NPM 轉發
+
+networks:
+  proxy:
+    external: true
