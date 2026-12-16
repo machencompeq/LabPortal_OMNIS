@@ -1,0 +1,25 @@
+# Python 快取與測試暫存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 虛擬環境
+.venv/
+.venv-*/
+
+# 編輯器與作業系統
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 紀錄與暫存
+*.log
+*.tmp
+*.bak
+
+# 金鑰與環境設定（範例檔可提交）
+.env
+.env.*
+!.env.example
