@@ -10,4 +10,4 @@
 
 ## 狀態
 - 對帳表：`portal/apps.js` 的 `SYSTEM-03`
-- 目前：規劃中
+- 目前：開發中，顯卡仲裁器在 `專案/LOCALLLM/host/`

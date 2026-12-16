@@ -23,7 +23,7 @@
      confidential  true 代表機密／地端限定，卡片會多一個紅色標記
      updated    這一列最後修改日 YYYY-MM-DD
      note       備註（只在應用頁顯示）
-     content    應用內容檔路徑，例如 "content/TOOL-02.js"；放下載、後台、紀錄（結構見 docs/應用內容規劃.md）
+     content    應用內容檔路徑，例如 "content/TOOL-02.js"；放下載、後台、紀錄（結構見 docs/內容檔格式.md）
    ===================================================================== */
 
 window.OMNIS_META = {

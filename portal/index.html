@@ -883,7 +883,7 @@ a.rec:hover{border-color:var(--ink-3)}
       </div>
       ${gaps.length ? `<div class="note gap"><b>對帳表還有 ${gaps.length} 個欄位待補</b>${gaps.join("、")}。到 apps.js 找 <code>${esc(a.id)}</code> 填上即可。</div>` : ""}`}
       <div id="content"><p class="hint">${a.content ? "載入應用內容…" : ""}</p></div>
-      ${isTool01 ? "" : `<p class="hint">基本資料在 portal/apps.js 的 ${esc(a.id)}；下載、後台、紀錄在 ${a.content ? esc(a.content) : `portal/content/${esc(a.id)}.js（尚未建立，格式見 docs/應用內容規劃.md）`}。</p>`}`;
+      ${isTool01 ? "" : `<p class="hint">基本資料在 portal/apps.js 的 ${esc(a.id)}；下載、後台、紀錄在 ${a.content ? esc(a.content) : `portal/content/${esc(a.id)}.js（尚未建立，格式見 docs/內容檔格式.md）`}。</p>`}`;
     const actions = $("#actions");
     if (isTool01) {
       actions.innerHTML = `<button class="btn primary" type="button" data-project-scroll="llm-chat">${icon("chat")}<span>開始對話</span></button><a class="btn" href="pulse/">${icon("external")}<span>開啟 Pulse</span></a><a class="btn" href="#/admin">${icon("server")}<span>共用後台預覽</span></a>`;

@@ -12,7 +12,7 @@
 6. **不要放進 `portal/`**：那是網站根目錄，VM 會直接對外提供裡面的檔案。
 7. **用 GPU、LLM 或定時工作的應用**：一律照 [ComputeQueue/docx/GPU使用規則.md](ComputeQueue/docx/GPU使用規則.md)，定時工作先登記在 [Scheduler/docx/排程總表.md](Scheduler/docx/排程總表.md)。只有一張 GPU，各自亂排會互相擠爆。
 
-本機專案的總目錄是 `C:\Users\USER\Desktop\Datacenter\`。
+進度、文件、待辦集中在 [docs/專案總覽.html](../docs/專案總覽.html)。新增或改文件後跑 `python 工具/專案總覽.py` 重新產生。
 
 ## 對照表
 
