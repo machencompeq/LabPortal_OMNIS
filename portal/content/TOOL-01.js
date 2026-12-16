@@ -12,7 +12,7 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
           { id: "gemma4:12b", label: "Gemma 4 12B（看圖）", vision: true },
         ],
         // 專案改由使用者在對話頁自建（名稱、專案指示、參考檔案，存在瀏覽器 IndexedDB）；這裡只放所有對話共用的基本指示
-        system: "你是實驗室的助理，用台灣繁體中文回答。",
+        system: "你是實驗室的助理，用台灣繁體中文回答。你本身不會產生圖片；使用者想生圖時，請他打開輸入框裡的「生圖」開關，再輸入想要的畫面描述送出，由實驗室的地端生圖模型產生。",
         projectBudget: 24000 },
       { kind: "records", label: "模型", hint: "顯卡上同時只放一個，換模型要等幾秒；閒置 5 分鐘自動卸載", items: [
         { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "13–14 GB", status: "故障：CUDA 啟動失敗，已從對話選單移除", tags: ["待修"],
