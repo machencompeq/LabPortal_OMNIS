@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Pulse 地端 LLM</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.app{--bg:#f5f6f8;--panel:#ffffff;--side:#eceef2;--line:#dde1e7;--tx:#15181c;--tx2:#454d57;--tx3:#5c6570;--ac:#0b7558;--onac:#ffffff;--acs:#dff2eb;--warn:#9a4d00;--warns:#fbecd9;--bad:#b42318;--bads:#fde6e3;--code:#eff1f4;--hov:#e2e5ea}
+.app.dark{--bg:#0f1216;--panel:#171b21;--side:#12151a;--line:#2a3039;--tx:#e9ecf0;--tx2:#b7bfc9;--tx3:#9aa4b0;--ac:#3fd0a0;--onac:#0b1512;--acs:#15352b;--warn:#f2a650;--warns:#36250f;--bad:#f2857a;--bads:#3b1915;--code:#1e232a;--hov:#20262e}
+.app button{font:inherit;color:inherit;cursor:pointer}
+.app button:focus-visible,.app a:focus-visible,.app textarea:focus-visible,.app input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+a{color:var(--ac)}a:hover{color:var(--tx)}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.t th,.t td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;font-size:14px;vertical-align:middle}
+.t th[scope=col]{font-size:12px;font-weight:600;color:var(--tx3);background:var(--code)}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="min-height: 920px; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--tx); font-family: Inter, 'Noto Sans TC', system-ui, sans-serif; font-size: 15px; line-height: 1.55">
+
+<nav aria-label="主選單" style="flex: 1 0 {{sideW}}; max-width: 100%; box-sizing: border-box; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; padding: 14px 10px">
+  <div style="display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 0 4px 8px">
+    <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; align-items: center; gap: 10px; min-width: 0">
+        <div aria-hidden="true" style="width: 32px; height: 32px; border-radius: 9px; background: var(--ac); color: var(--onac); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px">P</div>
+        <div style="min-width: 0">
+          <div style="font-weight: 700; font-size: 15px; line-height: 1.2">Pulse</div>
+          <div style="font-size: 12px; color: var(--tx3); line-height: 1.2">地端 LLM</div>
+        </div>
+      </div>
+    </sc-if>
+    <button type="button" onClick="{{toggleSide}}" aria-label="{{sideLabel}}" title="{{sideLabel}}" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--tx2)">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="3"></rect><path d="M9.5 4v16"></path></svg>
+    </button>
+  </div>
+
+  <button type="button" onClick="{{newChat}}" style="display: flex; align-items: center; gap: 10px; justify-content: {{navJustify}}; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-weight: 600; font-size: 14px; margin-bottom: 8px" aria-label="新對話">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+    <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span>新對話</span></sc-if>
+  </button>
+
+  <sc-for list="{{nav}}" as="item" hint-placeholder-count="5">
+    <button type="button" onClick="{{item.go}}" aria-label="{{item.label}}" title="{{item.label}}" style="display: flex; align-items: center; gap: 12px; justify-content: {{item.justify}}; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: {{item.bg}}; color: {{item.fg}}; font-weight: {{item.weight}}; font-size: 14px; text-align: left">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{item.d}}"></path></svg>
+      <sc-if value="{{item.showLabel}}" hint-placeholder-val="{{ true }}"><span style="flex: 1">{{item.label}}</span></sc-if>
+      <sc-if value="{{item.showBadge}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--acs); color: var(--ac)">{{item.badge}}</span></sc-if>
+    </button>
+  </sc-for>
+
+  <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+    <div style="margin-top: 18px; padding: 0 12px 4px; font-size: 12px; font-weight: 500; color: var(--tx3)">已加星號</div>
+    <button type="button" onClick="{{goChat}}" style="display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 7px 12px; font-size: 13.5px; color: var(--tx)">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" style="color: var(--tx3); flex: none"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"></path></svg>
+      <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">VOXLINK 需求整理</span>
+    </button>
+    <div style="margin-top: 14px; padding: 0 12px 4px; font-size: 12px; font-weight: 500; color: var(--tx3)">最近</div>
+    <sc-for list="{{history}}" as="h" hint-placeholder-count="6">
+      <button type="button" onClick="{{goChat}}" style="display: block; width: 100%; text-align: left; border: 0; background: {{h.bg}}; border-radius: 8px; padding: 7px 12px; font-size: 13.5px; color: var(--tx); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{h.title}}</button>
+    </sc-for>
+    <button type="button" onClick="{{goChat}}" style="display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 7px 12px; font-size: 13px; color: var(--tx3)">全部對話 →</button>
+  </sc-if>
+
+  <div style="flex: 1; min-height: 24px"></div>
+
+  <button type="button" onClick="{{goStatus}}" aria-label="服務狀態：全部正常" style="display: flex; align-items: center; gap: 10px; justify-content: {{navJustify}}; border: 0; background: transparent; border-radius: 10px; padding: 8px 12px; min-height: 40px; text-align: left; font-size: 13px; color: var(--tx2)">
+    <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 99px; background: var(--ac); flex: none"></span>
+    <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}"><span>服務正常</span></sc-if>
+  </button>
+
+  <div style="position: relative; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px">
+    <sc-if value="{{accountOpen}}" hint-placeholder-val="{{ false }}">
+      <div role="menu" aria-label="帳號選單" style="position: absolute; left: 0; bottom: 60px; z-index: 6; width: 232px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 6px">
+        <div style="padding: 8px 10px; font-size: 12px; color: var(--tx3)">ming an · 實驗室主機</div>
+        <button type="button" role="menuitem" onClick="{{goSettings}}" style="display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 9px 10px; font-size: 14px">設定</button>
+        <button type="button" role="menuitem" onClick="{{goConnectors}}" style="display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 9px 10px; font-size: 14px">連接器</button>
+        <button type="button" role="menuitem" onClick="{{toggleDark}}" style="display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 9px 10px; font-size: 14px">{{darkLabel}}</button>
+        <div style="height: 1px; background: var(--line); margin: 4px 6px"></div>
+        <button type="button" role="menuitem" style="display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 9px 10px; font-size: 14px">管理後台</button>
+        <button type="button" role="menuitem" style="display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 9px 10px; font-size: 14px">回到 Portal</button>
+      </div>
+    </sc-if>
+    <button type="button" onClick="{{toggleAccount}}" aria-expanded="{{accountOpen}}" aria-label="帳號選單" style="display: flex; align-items: center; gap: 10px; justify-content: {{navJustify}}; width: 100%; border: 0; background: transparent; border-radius: 10px; padding: 8px; min-height: 48px; text-align: left">
+      <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 99px; background: var(--tx); color: var(--bg); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none">陳</span>
+      <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+        <span style="flex: 1; min-width: 0; line-height: 1.3"><span style="display: block; font-weight: 600; font-size: 14px">ming an</span><span style="display: block; font-size: 12px; color: var(--tx3)">實驗室主機</span></span>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--tx3)"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
+      </sc-if>
+    </button>
+  </div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel)">
+    <div style="min-width: 0">
+      <h1 style="margin: 0; font-size: 18px; font-weight: 700; line-height: 1.3">{{pageTitle}}</h1>
+      <div style="font-size: 13px; color: var(--tx3)">{{pageSub}}</div>
+    </div>
+  </header>
+
+  <!-- ===== 對話 ===== -->
+  <sc-if value="{{isChat}}" hint-placeholder-val="{{ true }}">
+    <div style="flex: 1; display: flex; flex-direction: column; min-height: 0">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--line); position: relative">
+        <button type="button" onClick="{{toggleModel}}" aria-expanded="{{modelOpen}}" style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-weight: 600; font-size: 14px">
+          <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 99px; background: {{curDot}}"></span>{{curModel}}
+          <span style="font-weight: 400; color: var(--tx3); font-size: 13px">{{curNote}}</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+        </button>
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tx3)">
+          <span>對話長度</span>
+          <span aria-hidden="true" style="width: 96px; height: 6px; border-radius: 99px; background: var(--code); overflow: hidden"><span style="display: block; width: 19%; height: 100%; background: var(--ac)"></span></span>
+          <span>還能再聊很久（用了 19%）</span>
+        </div>
+        <sc-if value="{{modelOpen}}" hint-placeholder-val="{{ false }}">
+          <div role="dialog" aria-label="選擇模型" style="position: absolute; top: 58px; left: 24px; z-index: 5; width: 360px; max-width: calc(100% - 48px); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.18); padding: 8px">
+            <sc-for list="{{models}}" as="m" hint-placeholder-count="4">
+              <button type="button" onClick="{{m.pick}}" disabled="{{m.disabled}}" style="display: flex; width: 100%; gap: 12px; align-items: flex-start; text-align: left; border: 0; border-radius: 10px; padding: 10px 12px; background: {{m.bg}}; opacity: {{m.op}}">
+                <span aria-hidden="true" style="width: 8px; height: 8px; margin-top: 7px; border-radius: 99px; background: {{m.dot}}; flex: none"></span>
+                <span style="flex: 1; min-width: 0"><span style="display: block; font-weight: 600; font-size: 14px">{{m.name}}</span><span style="display: block; font-size: 13px; color: var(--tx3)">{{m.good}}</span></span>
+                <span style="font-size: 12px; color: var(--tx2); white-space: nowrap">{{m.note}}</span>
+              </button>
+            </sc-for>
+            <div style="border-top: 1px solid var(--line); margin-top: 6px; padding: 10px 12px 4px; font-size: 12px; color: var(--tx3)">綠點＝已在記憶體中，馬上回應；灰點＝需要先載入。</div>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="flex: 1; padding: 28px 24px 12px">
+        <div style="max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px">
+          <div style="align-self: flex-end; max-width: 85%; display: flex; flex-direction: column; align-items: flex-end; gap: 8px">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"></path><path d="M14 3v5h5"></path></svg>
+              <span>12/10 企業電腦網路 · 逐字稿</span><span style="color: var(--tx3)">來自 VOXLINK</span>
+            </div>
+            <div style="background: var(--acs); padding: 12px 16px; border-radius: 16px 16px 4px 16px">幫我把這堂課的逐字稿整理成三個重點，每點附上老師舉的例子。</div>
+          </div>
+
+          <div style="display: flex; gap: 12px">
+            <div aria-hidden="true" style="width: 30px; height: 30px; flex: none; border-radius: 9px; background: var(--ac); color: var(--onac); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">P</div>
+            <div style="flex: 1; min-width: 0">
+              <p style="margin: 2px 0 10px">這堂課的三個重點：</p>
+              <ol style="margin: 0 0 10px; padding-left: 22px; display: flex; flex-direction: column; gap: 8px">
+                <li><b>VLAN 切分</b>：同一台交換器分成多個廣播網域。老師舉的例子是把學生宿舍和行政單位切開，彼此看不到對方的廣播。</li>
+                <li><b>OSPF 區域設計</b>：用 Area 0 當骨幹，其他區域都接回骨幹，路由表才不會無限長大。</li>
+                <li><b>NAT 與 PAT</b>：校內很多私有 IP 共用一個對外 IP，用連接埠區分是哪台電腦的連線。</li>
+              </ol>
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--tx3)">
+                <span>qwen3:14b · 每秒 42 字詞 · 4.1 秒完成</span>
+                <span aria-hidden="true">·</span>
+                <button type="button" style="border: 0; background: transparent; padding: 6px 8px; border-radius: 8px; font-size: 12px; color: var(--tx2)">複製</button>
+                <button type="button" style="border: 0; background: transparent; padding: 6px 8px; border-radius: 8px; font-size: 12px; color: var(--tx2)">重新產生</button>
+                <button type="button" style="border: 0; background: transparent; padding: 6px 8px; border-radius: 8px; font-size: 12px; color: var(--tx2)">存到知識庫</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="align-self: flex-end; max-width: 85%; background: var(--acs); padding: 12px 16px; border-radius: 16px 16px 4px 16px">第二點再講細一點，順便幫我出兩題練習題。</div>
+
+          <div style="display: flex; gap: 12px">
+            <div aria-hidden="true" style="width: 30px; height: 30px; flex: none; border-radius: 9px; background: var(--ac); color: var(--onac); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px">P</div>
+            <div style="flex: 1; min-width: 0; border: 1px dashed var(--line); background: var(--panel); border-radius: 14px; padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+              <span aria-hidden="true" class="pulse" style="width: 10px; height: 10px; border-radius: 99px; background: var(--warn)"></span>
+              <div style="flex: 1; min-width: 220px">
+                <div style="font-weight: 600">排隊中：你是第 2 位</div>
+                <div style="font-size: 13px; color: var(--tx3)">前面有 1 個講義整理、1 個你自己的轉錄。輪到時會自動開始，約 5 分鐘後。完成時會通知你。</div>
+              </div>
+              <button type="button" onClick="{{goStatus}}" style="min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 13px">看佇列</button>
+              <button type="button" style="min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; font-size: 13px; color: var(--tx2)">取消</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="padding: 12px 24px 20px">
+        <div style="max-width: 780px; margin: 0 auto; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: 12px 12px 10px 16px">
+          <label for="composer" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">輸入訊息</label>
+          <textarea id="composer" rows="2" placeholder="問點什麼，或把 VOXLINK 逐字稿、講義拖進來…" style="width: 100%; box-sizing: border-box; border: 0; resize: none; background: transparent; color: var(--tx); font: inherit; outline: none"></textarea>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px">
+            <button type="button" aria-label="加入檔案或逐字稿" title="加入檔案或逐字稿" style="width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 10px; background: transparent; display: flex; align-items: center; justify-content: center; color: var(--tx2)">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+            </button>
+            <div style="position: relative">
+              <button type="button" onClick="{{toggleTools}}" aria-expanded="{{toolsOpen}}" aria-label="搜尋與工具" title="搜尋與工具" style="height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; display: flex; align-items: center; gap: 6px; color: var(--tx2); font-size: 13px">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+                <span>{{toolsCount}}</span>
+              </button>
+              <sc-if value="{{toolsOpen}}" hint-placeholder-val="{{ false }}">
+                <div role="dialog" aria-label="搜尋與工具" style="position: absolute; left: 0; bottom: 46px; z-index: 6; width: 300px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.18); padding: 6px">
+                  <sc-for list="{{tools}}" as="t" hint-placeholder-count="5">
+                    <button type="button" onClick="{{t.toggle}}" aria-pressed="{{t.on}}" style="display: flex; width: 100%; align-items: center; gap: 10px; border: 0; background: transparent; border-radius: 8px; padding: 9px 10px; text-align: left; font-size: 14px">
+                      <span style="flex: 1; min-width: 0"><span style="display: block">{{t.name}}</span><span style="display: block; font-size: 12px; color: var(--tx3)">{{t.sub}}</span></span>
+                      <span aria-hidden="true" style="width: 34px; height: 20px; border-radius: 99px; background: {{t.track}}; padding: 2px; box-sizing: border-box; display: flex; justify-content: {{t.knob}}"><span style="width: 16px; height: 16px; border-radius: 99px; background: #ffffff"></span></span>
+                    </button>
+                  </sc-for>
+                  <div style="height: 1px; background: var(--line); margin: 4px 6px"></div>
+                  <button type="button" onClick="{{goConnectors}}" style="display: block; width: 100%; border: 0; background: transparent; border-radius: 8px; padding: 9px 10px; text-align: left; font-size: 14px; color: var(--tx2)">管理連接器</button>
+                </div>
+              </sc-if>
+            </div>
+            <span style="flex: 1; min-width: 8px"></span>
+            <span style="font-size: 12px; color: var(--tx3)">只在實驗室主機上執行，資料不會外流</span>
+            <button type="button" aria-label="送出" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: var(--ac); color: var(--onac); display: flex; align-items: center; justify-content: center">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===== 程式助手 ===== -->
+  <sc-if value="{{isCode}}" hint-placeholder-val="{{ false }}">
+    <div style="padding: 24px; display: flex; flex-direction: column; gap: 20px">
+      <sc-if value="{{notInstalled}}" hint-placeholder-val="{{ true }}">
+        <section style="max-width: 760px; width: 100%; margin: 24px auto 0; display: flex; flex-direction: column; gap: 18px">
+          <div style="text-align: center">
+            <h2 style="margin: 0 0 6px; font-size: 26px">要它幫你改什麼？</h2>
+            <p style="margin: 0; color: var(--tx2)">選一個專案，用一句話說要做的事。它會讀檔、改檔、跑測試，每一步都先問你。</p>
+          </div>
+          <div style="border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: 14px 14px 12px 16px; display: flex; flex-direction: column; gap: 10px">
+            <label for="codeStart" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">要做的事</label>
+            <textarea id="codeStart" rows="2" placeholder="例如：幫 VOXLINK 的上傳 API 加上檔案大小檢查" style="width: 100%; box-sizing: border-box; border: 0; resize: none; background: transparent; color: var(--tx); font: inherit; outline: none"></textarea>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+              <button type="button" style="height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-size: 13px; display: flex; align-items: center; gap: 6px">
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2h8.5A1.5 1.5 0 0121 8.5v9a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 17.5z"></path></svg>voxlink
+              </button>
+              <span style="font-size: 13px; color: var(--tx3)">qwen2.5-coder:14b · 每一步先問我</span>
+              <span style="flex: 1"></span>
+              <button type="button" onClick="{{install}}" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--ac); color: var(--onac); font-weight: 600; font-size: 14px">開始</button>
+            </div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center">
+            <button type="button" onClick="{{install}}" style="min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: transparent; font-size: 13px; color: var(--tx2)">幫我修這個錯誤訊息</button>
+            <button type="button" onClick="{{install}}" style="min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: transparent; font-size: 13px; color: var(--tx2)">幫這個專案寫測試</button>
+            <button type="button" onClick="{{install}}" style="min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: transparent; font-size: 13px; color: var(--tx2)">解釋這個專案的架構</button>
+          </div>
+          <p style="margin: 0; text-align: center; font-size: 13px; color: var(--tx3)">第一次按開始會自動安裝 Open Code。想換成其他程式代理，可以到 設定 › 外掛。</p>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{codeInstalled}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+          <aside style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 6px">
+            <div style="font-size: 12px; font-weight: 600; color: var(--tx3); padding: 0 10px 4px">專案</div>
+            <button type="button" style="text-align: left; border: 0; border-radius: 10px; padding: 10px 12px; background: var(--hov); font-weight: 600; font-size: 14px">voxlink<span style="display: block; font-weight: 400; font-size: 12px; color: var(--tx3)">~/projects/voxlink</span></button>
+            <button type="button" style="text-align: left; border: 0; border-radius: 10px; padding: 10px 12px; background: transparent; font-size: 14px">portal<span style="display: block; font-size: 12px; color: var(--tx3)">~/projects/portal</span></button>
+            <button type="button" style="text-align: left; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; background: transparent; font-size: 13px; color: var(--tx2)">＋ 開啟資料夾</button>
+          </aside>
+          <section style="flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+            <div style="align-self: flex-end; max-width: 85%; background: var(--acs); padding: 12px 16px; border-radius: 16px 16px 4px 16px">幫上傳 API 加上檔案大小檢查，超過 500 MB 就拒絕。</div>
+            <div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--tx2); display: flex; flex-direction: column; gap: 4px">
+              <div>✓ 讀取 api/upload.py</div>
+              <div>✓ 讀取 config.py</div>
+            </div>
+            <p style="margin: 0">我會在上傳處理一開始先看檔案大小，超過上限就回傳 413，上限放在 config.py 方便之後調整。</p>
+            <div style="border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel)">
+              <div style="display: flex; justify-content: space-between; padding: 8px 12px; background: var(--code); font-size: 13px"><span style="font-family: 'JetBrains Mono', monospace">api/upload.py</span><span><span style="color: var(--ac)">+6</span> <span style="color: var(--bad)">−1</span></span></div>
+              <pre style="margin: 0; padding: 10px 12px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.6; overflow-x: auto"><span style="color: var(--bad)">-    data = await file.read()</span>
+<span style="color: var(--ac)">+    size = request.headers.get("content-length", 0)</span>
+<span style="color: var(--ac)">+    if int(size) &gt; settings.MAX_UPLOAD_BYTES:</span>
+<span style="color: var(--ac)">+        raise HTTPException(413, "檔案超過 500 MB")</span>
+<span style="color: var(--ac)">+    data = await file.read()</span></pre>
+            </div>
+            <sc-if value="{{notApproved}}" hint-placeholder-val="{{ true }}">
+              <div style="border: 1px solid var(--warn); background: var(--warns); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+                <div style="font-weight: 600">要執行這個指令嗎？</div>
+                <code style="font-family: 'JetBrains Mono', monospace; font-size: 13px; background: var(--panel); padding: 8px 10px; border-radius: 8px">pytest tests/test_upload.py</code>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                  <button type="button" onClick="{{approve}}" style="min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--ac); color: var(--onac); font-weight: 600; font-size: 13px">允許這一次</button>
+                  <button type="button" onClick="{{approve}}" style="min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px">這個專案都允許 pytest</button>
+                  <button type="button" style="min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; font-size: 13px">不要</button>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{approved}}" hint-placeholder-val="{{ false }}">
+              <div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; background: var(--code); border-radius: 10px; padding: 10px 12px"><span style="color: var(--ac)">✓ 4 passed</span> in 1.8s</div>
+              <p style="margin: 0">測試都過了。要不要我順便把前端的錯誤訊息也改成中文？</p>
+            </sc-if>
+            <div style="border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+              <label for="codeInput" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">給程式助手的指示</label>
+              <input id="codeInput" placeholder="告訴它要改什麼…" style="flex: 1 1 240px; min-height: 40px; border: 0; background: transparent; color: var(--tx); font: inherit; outline: none">
+              <span style="font-size: 12px; color: var(--tx3)">qwen2.5-coder:14b · 每一步先問我</span>
+              <button type="button" aria-label="送出" style="width: 40px; height: 40px; border: 0; border-radius: 10px; background: var(--ac); color: var(--onac); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+            </div>
+          </section>
+        </div>
+      </sc-if>
+
+      <section style="max-width: 760px; width: 100%; margin: 12px auto 0; border-top: 1px solid var(--line); padding-top: 12px">
+        <button type="button" onClick="{{toggleDeploy}}" aria-expanded="{{deployOpen}}" style="display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 8px 0; font-size: 13px; color: var(--tx3); text-align: left">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{deployChevron}}"></path></svg>
+          手動安裝與部署（進階）
+        </button>
+        <sc-if value="{{deployOpen}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 10px; padding: 6px 0 4px 22px; font-size: 14px">
+            <div style="display: flex; gap: 10px"><span style="color: var(--ac)" aria-hidden="true">✓</span><span>Node.js 20 以上已安裝</span></div>
+            <div style="display: flex; gap: 10px"><span style="color: var(--ac)" aria-hidden="true">✓</span><span>本機模型服務可以連線</span></div>
+            <div style="display: flex; gap: 10px"><span style="color: var(--warn)" aria-hidden="true">!</span><span>qwen2.5-coder:14b 還沒下載，第一次開始時會一起下載（約 9 GB）</span></div>
+            <pre style="margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--code); font-family: 'JetBrains Mono', monospace; font-size: 13px; overflow-x: auto">npm i -g opencode-ai
+opencode --model ollama/qwen2.5-coder:14b</pre>
+          </div>
+        </sc-if>
+      </section>
+    </div>
+  </sc-if>
+
+  <!-- ===== 我的任務 ===== -->
+  <sc-if value="{{isTasks}}" hint-placeholder-val="{{ false }}">
+    <div style="padding: 24px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-wrap: wrap; gap: 14px">
+        <div style="flex: 1 1 180px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: var(--tx3)">排隊中</div><div style="font-size: 28px; font-weight: 700">2</div><div style="font-size: 13px; color: var(--tx2)">最快的約 3 分鐘後開始</div></div>
+        <div style="flex: 1 1 180px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: var(--tx3)">今天完成</div><div style="font-size: 28px; font-weight: 700">9</div><div style="font-size: 13px; color: var(--tx2)">6 個對話、3 個轉錄</div></div>
+        <div style="flex: 1 1 180px; background: var(--bads); border: 1px solid var(--line); border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: var(--bad)">需要你處理</div><div style="font-size: 28px; font-weight: 700">1</div><div style="font-size: 13px; color: var(--tx2)">一個轉錄檔案格式不支援</div></div>
+      </div>
+      <div style="overflow-x: auto">
+        <table class="t" style="min-width: 680px">
+          <thead><tr><th scope="col" style="width: 12%">任務編號</th><th scope="col" style="width: 14%">類型</th><th scope="col" style="width: 36%">內容</th><th scope="col" style="width: 22%">狀態</th><th scope="col" style="width: 16%"><br></th></tr></thead>
+          <tbody>
+            <tr><th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 500">T-1043</th><td>轉錄 · VOXLINK</td><td>12/15 商業智慧.m4a</td><td><span style="padding: 2px 10px; border-radius: 99px; background: var(--warns); color: var(--warn); font-size: 13px; font-weight: 600">排隊第 1 位</span></td><td><button type="button" style="min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--tx2); font-size: 13px">取消</button></td></tr>
+            <tr><th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 500">T-1044</th><td>對話</td><td>第二點再講細一點，順便出兩題練習題</td><td><span style="padding: 2px 10px; border-radius: 99px; background: var(--warns); color: var(--warn); font-size: 13px; font-weight: 600">排隊第 2 位</span></td><td><button type="button" style="min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--tx2); font-size: 13px">取消</button></td></tr>
+            <tr><th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 500">T-1039</th><td>轉錄 · VOXLINK</td><td>12/12 專題會議.wma</td><td><span style="padding: 2px 10px; border-radius: 99px; background: var(--bads); color: var(--bad); font-size: 13px; font-weight: 600">檔案格式不支援</span></td><td><button type="button" style="min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px">轉成 mp3 再試</button></td></tr>
+            <tr><th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 500">T-1038</th><td>對話</td><td>企業網路三個重點</td><td><span style="padding: 2px 10px; border-radius: 99px; background: var(--acs); color: var(--ac); font-size: 13px; font-weight: 600">完成</span></td><td><button type="button" onClick="{{goChat}}" style="min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--ac); font-size: 13px">打開</button></td></tr>
+            <tr><th scope="row" style="font-family: 'JetBrains Mono', monospace; font-weight: 500">T-1036</th><td>轉錄 · VOXLINK</td><td>12/10 企業電腦網路.m4a</td><td><span style="padding: 2px 10px; border-radius: 99px; background: var(--acs); color: var(--ac); font-size: 13px; font-weight: 600">完成</span></td><td><button type="button" style="min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--ac); font-size: 13px">看逐字稿</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===== 模型 ===== -->
+  <sc-if value="{{isModels}}" hint-placeholder-val="{{ false }}">
+    <div style="padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <p style="margin: 0; color: var(--tx2); max-width: 720px">挑一個適合這件事的模型就好。已載入的模型會馬上回應；其他的第一次用要等它載入，約 20 秒。</p>
+      <div style="overflow-x: auto">
+        <table class="t" style="min-width: 720px">
+          <thead><tr><th scope="col" style="width: 24%">模型</th><th scope="col" style="width: 30%">擅長</th><th scope="col" style="width: 14%">速度</th><th scope="col" style="width: 16%">現在狀態</th><th scope="col" style="width: 16%"><br></th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><div style="font-weight: 600">qwen3:14b</div><div style="font-size: 12px; color: var(--tx3); font-weight: 400">你的預設</div></th><td>中文對話、整理筆記、摘要</td><td>快</td><td><span style="padding: 2px 10px; border-radius: 99px; background: var(--acs); color: var(--ac); font-size: 13px; font-weight: 600">已載入</span></td><td><button type="button" onClick="{{goChat}}" style="min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px">開始對話</button></td></tr>
+            <tr><th scope="row"><div style="font-weight: 600">deepseek-r1:14b</div></th><td>需要推理的題目、數學、證明</td><td>中等，會先思考</td><td><span style="font-size: 13px; color: var(--tx2)">可用，需載入</span></td><td><button type="button" style="min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px">設為預設</button></td></tr>
+            <tr><th scope="row"><div style="font-weight: 600">gemma3:12b</div></th><td>英文寫作、讀圖片</td><td>快</td><td><span style="font-size: 13px; color: var(--tx2)">可用，需載入</span></td><td><button type="button" style="min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px">設為預設</button></td></tr>
+            <tr><th scope="row"><div style="font-weight: 600">qwen2.5-coder:14b</div></th><td>寫程式，程式助手專用</td><td>快</td><td><span style="font-size: 13px; color: var(--tx2)">可用，需載入</span></td><td><button type="button" onClick="{{goCode}}" style="min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px">到程式助手</button></td></tr>
+            <tr><th scope="row"><div style="font-weight: 600">whisper-large-v3</div></th><td>語音轉文字，VOXLINK 使用</td><td>一小時錄音約 6 分鐘</td><td><span style="padding: 2px 10px; border-radius: 99px; background: var(--acs); color: var(--ac); font-size: 13px; font-weight: 600">已載入</span></td><td><br></td></tr>
+            <tr><th scope="row"><div style="font-weight: 600">llama3.3:70b</div></th><td>最強但很大</td><td><br></td><td><span style="font-size: 13px; color: var(--tx3)">這台主機跑不動</span></td><td><br></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin: 0; font-size: 13px; color: var(--tx3)">想加新模型？請在管理後台下載，這裡只列出大家都能用的。</p>
+    </div>
+  </sc-if>
+
+  <!-- ===== 服務狀態 ===== -->
+  <sc-if value="{{isStatus}}" hint-placeholder-val="{{ false }}">
+    <div style="padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 20px; max-width: 1000px">
+      <div role="tablist" aria-label="服務狀態分類" style="display: flex; gap: 4px; border-bottom: 1px solid var(--line)">
+        <sc-for list="{{statusTabs}}" as="t" hint-placeholder-count="3">
+          <button type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.go}}" style="min-height: 40px; padding: 0 14px; border: 0; background: transparent; border-bottom: 2px solid {{t.line}}; margin-bottom: -1px; font-size: 14px; font-weight: {{t.weight}}; color: {{t.fg}}">{{t.label}}</button>
+        </sc-for>
+      </div>
+
+      <sc-if value="{{stOverview}}" hint-placeholder-val="{{ true }}">
+        <section style="background: var(--acs); border-radius: 16px; padding: 18px 22px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center">
+          <span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 99px; background: var(--ac)"></span>
+          <div style="flex: 1 1 320px">
+            <h2 style="margin: 0; font-size: 20px">大部分服務正常，語音轉文字比較慢</h2>
+            <div style="color: var(--tx2)">新的對話約 5 分鐘後開始；長錄音建議晚上 10 點後再送。</div>
+          </div>
+        </section>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px">
+          <button type="button" onClick="{{tabOverview}}" style="text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px"><div style="font-size: 13px; color: var(--tx3)">服務</div><div style="font-size: 26px; font-weight: 700; line-height: 1.3">18</div><div style="font-size: 13px; color: var(--tx2)">16 正常 · 1 變慢 · 1 規劃中</div></button>
+          <button type="button" onClick="{{tabQueue}}" style="text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px"><div style="font-size: 13px; color: var(--tx3)">佇列</div><div style="font-size: 26px; font-weight: 700; line-height: 1.3">6 條</div><div style="font-size: 13px; color: var(--tx2)">共 11 個任務在等</div></button>
+          <button type="button" onClick="{{tabQueue}}" style="text-align: left; background: var(--acs); border: 1px solid var(--ac); border-radius: 14px; padding: 14px 16px"><div style="font-size: 13px; color: var(--ac)">你的任務</div><div style="font-size: 26px; font-weight: 700; line-height: 1.3">2</div><div style="font-size: 13px; color: var(--tx2)">最快約 3 分鐘後開始</div></button>
+          <button type="button" onClick="{{tabSchedule}}" style="text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px"><div style="font-size: 13px; color: var(--tx3)">接下來的排程</div><div style="font-size: 26px; font-weight: 700; line-height: 1.3">22:00</div><div style="font-size: 13px; color: var(--tx2)">講義批次整理，佔用 LLM</div></button>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+          <sc-for list="{{svcFilters}}" as="f" hint-placeholder-count="3"><button type="button" onClick="{{f.go}}" aria-pressed="{{f.on}}" style="min-height: 34px; padding: 0 12px; border-radius: 99px; border: 1px solid {{f.border}}; background: {{f.bg}}; color: {{f.fg}}; font-size: 13px">{{f.label}}</button></sc-for>
+          <span style="flex: 1"></span>
+          <label for="svcSearch" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">搜尋服務</label>
+          <input id="svcSearch" placeholder="搜尋服務" style="min-height: 36px; width: 200px; max-width: 100%; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--tx); font: inherit; font-size: 13px">
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start">
+          <sc-for list="{{svcGroups}}" as="g" hint-placeholder-count="5">
+            <section style="background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px 4px">
+              <div style="display: flex; align-items: baseline; gap: 8px; padding-bottom: 6px"><h3 style="margin: 0; font-size: 14px; flex: 1">{{g.name}}</h3><span style="font-size: 12px; color: var(--tx3)">{{g.summary}}</span></div>
+              <sc-for list="{{g.items}}" as="v" hint-placeholder-count="3">
+                <div style="display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line)">
+                  <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 99px; background: {{v.dot}}; flex: none"></span>
+                  <div style="flex: 1; min-width: 0"><div style="font-size: 14px">{{v.name}}</div><sc-if value="{{v.hasNote}}" hint-placeholder-val="{{ false }}"><div style="font-size: 12px; color: var(--tx3)">{{v.note}}</div></sc-if></div>
+                  <span style="font-size: 12px; font-weight: 600; color: {{v.fg}}">{{v.state}}</span>
+                </div>
+              </sc-for>
+              <sc-if value="{{g.empty}}" hint-placeholder-val="{{ false }}"><div style="font-size: 13px; color: var(--tx3); padding: 10px 0; border-top: 1px solid var(--line)">這組沒有符合篩選的服務</div></sc-if>
+            </section>
+          </sc-for>
+        </div>
+
+        <section style="border: 1px dashed var(--line); border-radius: 16px; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+          <div style="flex: 1 1 320px"><div style="font-weight: 600">GPU、記憶體和各節點的原始數據在管理後台</div><div style="font-size: 13px; color: var(--tx3)">這頁只放會影響你使用的資訊。</div></div>
+          <button type="button" style="min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-weight: 600; font-size: 14px">開啟管理後台</button>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{stQueue}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+          <p style="margin: 0; flex: 1 1 360px; color: var(--tx2)">每種工作有自己的佇列，互不卡住。點一條佇列看裡面的任務。</p>
+          <button type="button" onClick="{{toggleNotify}}" aria-pressed="{{notify}}" style="min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid {{nBorder}}; background: {{nBg}}; color: {{nFg}}; font-size: 13px">我的任務完成時通知我</button>
+        </div>
+        <div style="overflow-x: auto">
+          <table class="t" style="min-width: 680px">
+            <thead><tr><th scope="col" style="width: 30%">佇列</th><th scope="col" style="width: 16%">在哪跑</th><th scope="col" style="width: 14%">處理中</th><th scope="col" style="width: 12%">在等</th><th scope="col" style="width: 16%">新任務要等</th><th scope="col" style="width: 12%">你的</th></tr></thead>
+            <tbody>
+              <sc-for list="{{lanes}}" as="l" hint-placeholder-count="6">
+                <tr style="background: {{l.rowBg}}">
+                  <th scope="row"><button type="button" onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="border: 0; background: transparent; padding: 4px 0; text-align: left; font-size: 14px; font-weight: 600; color: var(--tx)"><span aria-hidden="true" style="display: inline-block; width: 8px; height: 8px; border-radius: 99px; background: {{l.dot}}; margin-right: 8px"></span>{{l.name}}</button></th>
+                  <td style="color: var(--tx2)">{{l.where}}</td>
+                  <td>{{l.running}}</td>
+                  <td>{{l.waiting}}</td>
+                  <td style="color: {{l.waitFg}}">{{l.wait}}</td>
+                  <td style="font-weight: 600; color: var(--ac)">{{l.mine}}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+        <section style="background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; align-items: baseline; gap: 8px"><h3 style="margin: 0; font-size: 16px; flex: 1">{{lane.name}}</h3><span style="font-size: 13px; color: var(--tx3)">{{lane.where}}</span></div>
+          <sc-for list="{{lane.items}}" as="q" hint-placeholder-count="3">
+            <div style="border: 1px solid {{q.border}}; background: {{q.bg}}; border-radius: 12px; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--tx3); width: 56px">{{q.id}}</span>
+              <div style="flex: 1 1 220px; min-width: 0"><div style="font-weight: 600; font-size: 14px">{{q.title}}</div><div style="font-size: 12px; color: var(--tx3)">{{q.who}} · {{q.app}}</div></div>
+              <sc-if value="{{q.running}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 120px; height: 6px; border-radius: 99px; background: var(--code); overflow: hidden"><span style="display: block; width: {{q.prog}}; height: 100%; background: var(--ac)"></span></span></sc-if>
+              <span style="font-size: 13px; font-weight: 600; color: {{q.stateFg}}; min-width: 72px">{{q.state}}</span>
+              <span style="font-size: 12px; color: var(--tx3); min-width: 96px; text-align: right">{{q.eta}}</span>
+            </div>
+          </sc-for>
+          <sc-if value="{{lane.empty}}" hint-placeholder-val="{{ false }}"><div style="font-size: 13px; color: var(--tx3); padding: 8px 0">這條佇列現在是空的，送進來會馬上開始。</div></sc-if>
+          <div style="font-size: 12px; color: var(--tx3)">別人的任務只顯示類型，不顯示內容。</div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{stSchedule}}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+          <sc-for list="{{schFilters}}" as="f" hint-placeholder-count="5"><button type="button" onClick="{{f.go}}" aria-pressed="{{f.on}}" style="min-height: 34px; padding: 0 12px; border-radius: 99px; border: 1px solid {{f.border}}; background: {{f.bg}}; color: {{f.fg}}; font-size: 13px">{{f.label}}</button></sc-for>
+          <span style="flex: 1"></span>
+          <span style="font-size: 13px; color: var(--tx3)">未來 7 天</span>
+        </div>
+        <sc-for list="{{schedule}}" as="d" hint-placeholder-count="3">
+          <section style="display: flex; flex-direction: column; gap: 8px">
+            <h3 style="margin: 0; font-size: 14px; color: var(--tx3); font-weight: 600">{{d.day}}</h3>
+            <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 0 16px">
+              <sc-for list="{{d.items}}" as="e" hint-placeholder-count="2">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line)">
+                  <span style="width: 108px; flex: none; font-family: 'JetBrains Mono', monospace; font-size: 13px">{{e.time}}</span>
+                  <span style="padding: 1px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: {{e.tagBg}}; color: {{e.tagFg}}">{{e.tag}}</span>
+                  <div style="flex: 1 1 240px; min-width: 0"><div style="font-weight: 600">{{e.title}}</div><div style="font-size: 13px; color: var(--tx3)">{{e.impact}}</div></div>
+                  <span style="font-size: 12px; color: var(--tx3)">{{e.lane}}</span>
+                </div>
+              </sc-for>
+            </div>
+          </section>
+        </sc-for>
+        <sc-if value="{{schEmpty}}" hint-placeholder-val="{{ false }}"><div style="font-size: 14px; color: var(--tx3)">這個分類在未來 7 天沒有排程。</div></sc-if>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <!-- ===== 設定 ===== -->
+  <sc-if value="{{isSettings}}" hint-placeholder-val="{{ false }}">
+    <div style="padding: 24px; display: flex; flex-wrap: wrap; gap: 28px; max-width: 1040px">
+      <nav aria-label="設定分類" style="flex: 1 1 180px; max-width: 220px; display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{setTabs}}" as="t" hint-placeholder-count="4">
+          <button type="button" onClick="{{t.go}}" aria-current="{{t.current}}" style="text-align: left; border: 0; border-radius: 8px; padding: 9px 12px; background: {{t.bg}}; font-size: 14px; font-weight: {{t.weight}}; color: {{t.fg}}">{{t.label}}</button>
+        </sc-for>
+      </nav>
+      <div style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+
+        <sc-if value="{{setGeneral}}" hint-placeholder-val="{{ false }}">
+          <h2 style="margin: 0; font-size: 20px">一般</h2>
+          <div style="display: flex; flex-direction: column; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><div style="flex: 1 1 220px"><div style="font-weight: 600">外觀</div><div style="font-size: 13px; color: var(--tx3)">淺色或深色</div></div>
+              <button type="button" onClick="{{toggleDark}}" style="min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-size: 14px">{{darkLabel}}</button></div>
+            <div style="height: 1px; background: var(--line)"></div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><div style="flex: 1 1 220px"><div style="font-weight: 600">預設模型</div><div style="font-size: 13px; color: var(--tx3)">開新對話時先用這個</div></div>
+              <span style="min-height: 40px; display: flex; align-items: center; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px">qwen3:14b</span></div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{setConnectors}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px">
+            <div style="flex: 1 1 300px"><h2 style="margin: 0 0 4px; font-size: 20px">連接器</h2><p style="margin: 0; font-size: 14px; color: var(--tx2)">讓模型讀取其他 App 和服務的內容，回答時就有更多脈絡。</p></div>
+            <button type="button" style="min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 14px">瀏覽連接器</button>
+          </div>
+          <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 0 18px">
+            <sc-for list="{{connectors}}" as="c" hint-placeholder-count="5">
+              <div style="display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line)">
+                <span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 10px; background: var(--code); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; flex: none">{{c.mark}}</span>
+                <div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{c.name}}</div><div style="font-size: 13px; color: var(--tx3)">{{c.sub}}</div></div>
+                <button type="button" onClick="{{c.toggle}}" style="min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid {{c.btnBorder}}; background: {{c.btnBg}}; color: {{c.btnFg}}; font-size: 13px; font-weight: 600">{{c.btn}}</button>
+              </div>
+            </sc-for>
+            <button type="button" style="display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 14px 0; font-size: 14px; color: var(--tx2)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>新增自訂連接器（遠端 MCP 網址）</button>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{setPlugins}}" hint-placeholder-val="{{ false }}">
+          <div><h2 style="margin: 0 0 4px; font-size: 20px">外掛</h2><p style="margin: 0; font-size: 14px; color: var(--tx2)">裝在這台主機上、會用到模型的工具。停用後不會再送任務進佇列。</p></div>
+          <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 0 18px">
+            <sc-for list="{{plugins}}" as="g" hint-placeholder-count="4">
+              <div style="display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line)">
+                <span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 10px; background: var(--code); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; flex: none">{{g.mark}}</span>
+                <div style="flex: 1; min-width: 0"><div style="font-weight: 600">{{g.name}}</div><div style="font-size: 13px; color: var(--tx3)">{{g.sub}}</div></div>
+                <sc-if value="{{g.planned}}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; color: var(--tx3)">規劃中</span></sc-if>
+                <sc-if value="{{g.ready}}" hint-placeholder-val="{{ true }}">
+                  <button type="button" onClick="{{g.toggle}}" role="switch" aria-checked="{{g.on}}" aria-label="{{g.name}}" style="width: 44px; height: 26px; border: 0; border-radius: 99px; background: {{g.track}}; padding: 3px; display: flex; justify-content: {{g.knob}}"><span style="width: 20px; height: 20px; border-radius: 99px; background: #ffffff"></span></button>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{setMcp}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px">
+            <div style="flex: 1 1 300px"><h2 style="margin: 0 0 4px; font-size: 20px">本機 MCP 伺服器</h2><p style="margin: 0; font-size: 14px; color: var(--tx2)">跑在這台主機上的工具，模型可以呼叫它們讀檔、查資料庫。</p></div>
+            <button type="button" style="min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 14px">新增伺服器</button>
+          </div>
+          <div style="background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 0 18px">
+            <sc-for list="{{mcps}}" as="m" hint-placeholder-count="3">
+              <div style="display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line)">
+                <span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 99px; background: {{m.dot}}; flex: none"></span>
+                <div style="flex: 1; min-width: 0"><div style="font-weight: 600; font-family: 'JetBrains Mono', monospace; font-size: 14px">{{m.name}}</div><div style="font-size: 13px; color: var(--tx3)">{{m.sub}}</div></div>
+                <span style="font-size: 13px; color: var(--tx2)">{{m.tools}}</span>
+                <button type="button" style="min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font-size: 13px">設定</button>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===== 完成通知 ===== -->
+  <sc-if value="{{showToast}}" hint-placeholder-val="{{ true }}">
+    <div role="status" style="position: absolute; right: 20px; top: 84px; z-index: 9; width: 340px; max-width: calc(100% - 40px); background: var(--tx); color: var(--bg); border-radius: 14px; padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; box-shadow: 0 16px 40px rgba(0,0,0,.25)">
+      <span aria-hidden="true" style="margin-top: 6px; width: 9px; height: 9px; border-radius: 99px; background: var(--ac); flex: none"></span>
+      <div style="flex: 1; font-size: 14px"><div style="font-weight: 600">轉錄完成：12/10 企業電腦網路</div><div style="opacity: .8; font-size: 13px">T-1036 · 你在哪個 App 都會收到這個通知</div></div>
+      <button type="button" onClick="{{dismissToast}}" aria-label="關閉通知" style="width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </div>
+  </sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { page: 'chat', collapsed: false, dark: null, accountOpen: false, modelOpen: false, toolsOpen: false, model: 'qwen3:14b',
+      tools: { think: false, notes: true, vox: true, drive: false, web: false }, installed: false, approved: false, deployOpen: false,
+      notify: true, toast: true, statusTab: 'overview', svcFilter: 'all', lane: 'llm', schFilter: 'all', setTab: 'connectors',
+      conn: { vox: true, notes: true, drive: false, github: false, notion: false }, plug: { opencode: true, aider: false, cont: false } };
+  }
+  renderVals() {
+    const s = this.state;
+    const set = (o) => () => this.setState(o);
+    const dark = s.dark === null ? !!this.props.dark : s.dark;
+    const ex = !s.collapsed;
+    const closeAll = { accountOpen: false, modelOpen: false, toolsOpen: false };
+    const go = (p, extra) => () => this.setState(Object.assign({ page: p }, closeAll, extra || {}));
+    const P = {
+      chat: ['對話', '在本機執行的聊天，問什麼都留在實驗室'],
+      code: ['程式助手', 'Open Code：讓本機模型讀寫你的專案'],
+      tasks: ['我的任務', '你送出的所有工作'],
+      models: ['模型', '現在可以用的本機模型'],
+      status: ['服務狀態', '服務、佇列和排程，一頁看懂能不能用'],
+      settings: ['設定', '外觀、連接器、外掛和 MCP 伺服器']
+    };
+    const navDef = [
+      ['chat', '對話', 'M4 5h16v11H9l-5 4z'],
+      ['code', '程式助手', 'M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14'],
+      ['tasks', '我的任務', 'M4 6h16M4 12h16M4 18h10', '2'],
+      ['models', '模型', 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5'],
+      ['status', '服務狀態', 'M3 12h4l3-8 4 16 3-8h4']
+    ];
+    const nav = navDef.map(([id, label, d, badge]) => {
+      const on = s.page === id;
+      return { label, d, go: go(id), bg: on ? 'var(--hov)' : 'transparent', fg: on ? 'var(--tx)' : 'var(--tx2)', weight: on ? 600 : 500, justify: ex ? 'flex-start' : 'center', showLabel: ex, showBadge: ex && !!badge, badge };
+    });
+    const mdef = [
+      ['qwen3:14b', '中文對話、整理筆記', '已載入', true, false],
+      ['deepseek-r1:14b', '推理、數學', '需載入 約 20 秒', false, false],
+      ['gemma3:12b', '英文寫作、讀圖片', '需載入 約 20 秒', false, false],
+      ['llama3.3:70b', '這台主機跑不動', '無法使用', false, true]
+    ];
+    const cur = mdef.find((m) => m[0] === s.model) || mdef[0];
+    const models = mdef.map(([name, good, note, loaded, dis]) => ({
+      name, good, note, disabled: dis, op: dis ? 0.55 : 1, dot: loaded ? 'var(--ac)' : 'var(--tx3)',
+      bg: name === s.model ? 'var(--hov)' : 'transparent', pick: () => this.setState({ model: name, modelOpen: false })
+    }));
+    const chip = (on) => on ? ['var(--ac)', 'var(--acs)', 'var(--ac)'] : ['var(--line)', 'transparent', 'var(--tx2)'];
+    const sw = (on) => ({ track: on ? 'var(--ac)' : 'var(--line)', knob: on ? 'flex-end' : 'flex-start' });
+    const [nBorder, nBg, nFg] = chip(s.notify);
+    const toolDef = [
+      ['think', '深入思考', '回答前先想久一點'],
+      ['notes', '我的課程筆記', '知識蒸餾整理好的講義'],
+      ['vox', 'VOXLINK 逐字稿', '上課錄音的文字稿'],
+      ['drive', 'Google Drive', s.conn.drive ? '已連接' : '尚未連接，先到設定連接'],
+      ['web', '網路搜尋', '會把問題送到外部，預設關閉']
+    ];
+    const tools = toolDef.map(([k, name, sub]) => Object.assign({ name, sub, on: s.tools[k], toggle: () => this.setState({ tools: Object.assign({}, s.tools, { [k]: !s.tools[k] }) }) }, sw(s.tools[k])));
+    const toolsOn = toolDef.filter(([k]) => s.tools[k]).length;
+    const pill = (label, key, cur, field) => { const on = cur === key; const [border, bg, fg] = chip(on); return { label, on, border, bg, fg, go: () => this.setState({ [field]: key }) }; };
+    // status: services
+    const groupsDef = [
+      ['推論', [['對話 API', '正常', ''], ['Embedding 向量化', '正常', ''], ['推理模型', '正常', '第一次用要載入約 20 秒']]],
+      ['語音', [['語音轉文字（VOXLINK）', '變慢', '排隊較長，新檔案約 3 分鐘後開始'], ['說話者辨識', '正常', '']]],
+      ['資料處理', [['講義整理（知識蒸餾）', '正常', ''], ['PDF / PPT 解析', '正常', ''], ['課程筆記搜尋', '正常', '']]],
+      ['開發工具', [['程式助手（Open Code）', '正常', ''], ['本機 MCP 伺服器', '正常', '3 個在線'], ['工作流（LangChain）', '規劃中', '']]],
+      ['平台與節點', [['Portal 入口', '正常', ''], ['登入與權限', '正常', ''], ['通知服務', '正常', ''], ['檔案儲存', '正常', ''], ['實驗室主機', '正常', ''], ['Jetson 邊緣節點', '規劃中', '接上後分擔小模型'], ['備份', '正常', '']]]
+    ];
+    const tone = { '正常': ['var(--ac)', 'var(--ac)'], '變慢': ['var(--warn)', 'var(--warn)'], '中斷': ['var(--bad)', 'var(--bad)'], '規劃中': ['var(--tx3)', 'var(--tx3)'] };
+    const mineSvc = ['對話 API', '語音轉文字（VOXLINK）', '講義整理（知識蒸餾）', '程式助手（Open Code）'];
+    const svcGroups = groupsDef.map(([name, list]) => {
+      const ok = list.filter((x) => x[1] === '正常').length;
+      const items = list.filter((x) => s.svcFilter === 'all' || (s.svcFilter === 'issues' && x[1] !== '正常') || (s.svcFilter === 'mine' && mineSvc.includes(x[0])))
+        .map(([n, st, note]) => ({ name: n, state: st, note, hasNote: !!note, dot: tone[st][0], fg: tone[st][1] }));
+      return { name, summary: ok + ' / ' + list.length + ' 正常', items, empty: items.length === 0 };
+    });
+    const svcFilters = [pill('全部', 'all', s.svcFilter, 'svcFilter'), pill('有狀況的', 'issues', s.svcFilter, 'svcFilter'), pill('我常用的', 'mine', s.svcFilter, 'svcFilter')];
+    // queues
+    const mk = (x) => Object.assign({}, x, { bg: x.mine ? 'var(--acs)' : 'var(--panel)', border: x.mine ? 'var(--ac)' : 'var(--line)', stateFg: x.running ? 'var(--ac)' : 'var(--tx2)' });
+    const lanesDef = [
+      { id: 'llm', name: 'LLM 推論', where: '主機 GPU', running: 1, waiting: 3, wait: '約 5 分鐘', mine: '1', dot: 'var(--warn)', items: [
+        { id: 'T-1042', title: '講義整理', who: '其他人', app: '知識蒸餾', state: '處理中 64%', eta: '約 2 分鐘完成', running: true, prog: '64%' },
+        { id: 'T-1044', title: '第二點再講細一點…', who: '你', app: '對話', state: '第 1 位', eta: '約 2 分鐘後開始', mine: true },
+        { id: 'T-1045', title: '程式任務', who: '其他人', app: 'Open Code', state: '第 2 位', eta: '約 4 分鐘後開始' },
+        { id: 'T-1047', title: '對話', who: '其他人', app: '對話', state: '第 3 位', eta: '約 5 分鐘後開始' }] },
+      { id: 'asr', name: '語音轉文字', where: '主機 GPU', running: 1, waiting: 4, wait: '約 12 分鐘', mine: '1', dot: 'var(--warn)', items: [
+        { id: 'T-1040', title: '轉錄', who: '其他人', app: 'VOXLINK', state: '處理中 30%', eta: '約 6 分鐘完成', running: true, prog: '30%' },
+        { id: 'T-1043', title: '12/15 商業智慧.m4a', who: '你', app: 'VOXLINK', state: '第 1 位', eta: '約 3 分鐘後開始', mine: true },
+        { id: 'T-1046', title: '轉錄', who: '其他人', app: 'VOXLINK', state: '第 2 位', eta: '約 8 分鐘後開始' }] },
+      { id: 'embed', name: '文件解析與向量化', where: '主機 CPU', running: 1, waiting: 2, wait: '約 1 分鐘', mine: '—', dot: 'var(--ac)', items: [
+        { id: 'T-1048', title: 'PPT 解析', who: '其他人', app: '知識蒸餾', state: '處理中 80%', eta: '快好了', running: true, prog: '80%' }] },
+      { id: 'batch', name: '夜間批次', where: '主機 GPU', running: 0, waiting: 2, wait: '22:00 開始', mine: '—', dot: 'var(--tx3)', items: [
+        { id: 'B-22', title: '本週講義整理', who: '排程', app: '知識蒸餾', state: '等待排程', eta: '今晚 22:00' }] },
+      { id: 'agent', name: '程式代理工具呼叫', where: '主機 CPU', running: 0, waiting: 0, wait: '馬上開始', mine: '—', dot: 'var(--ac)', items: [] },
+      { id: 'edge', name: '邊緣節點（小模型）', where: 'Jetson', running: '—', waiting: '—', wait: '規劃中', mine: '—', dot: 'var(--tx3)', items: [] }
+    ];
+    const lanes = lanesDef.map((l) => Object.assign({}, l, { on: s.lane === l.id, rowBg: s.lane === l.id ? 'var(--hov)' : 'transparent', waitFg: l.dot === 'var(--warn)' ? 'var(--warn)' : 'var(--tx2)', pick: () => this.setState({ lane: l.id }) }));
+    const L = lanesDef.find((l) => l.id === s.lane) || lanesDef[0];
+    const lane = { name: L.name, where: L.where + ' · 新任務要等 ' + L.wait, items: L.items.map(mk), empty: L.items.length === 0 };
+    // schedule
+    const tag = { '維護': ['var(--bads)', 'var(--bad)'], '批次': ['var(--code)', 'var(--tx2)'], '預約': ['var(--warns)', 'var(--warn)'], '你的': ['var(--acs)', 'var(--ac)'], '更新': ['var(--code)', 'var(--tx2)'] };
+    const schDef = [
+      ['今天 12/15（一）', [['22:00–23:30', '批次', '本週講義整理', 'LLM 推論期間較慢', 'LLM 推論'], ['23:00', '你的', '自動轉錄：新上傳的錄音', '你設定的每日排程', '語音轉文字']]],
+      ['明天 12/16（二）', [['02:00–02:20', '更新', '模型更新：qwen3:14b', '期間對話改用 gemma3:12b', 'LLM 推論'], ['14:00–16:00', '預約', 'GPU 預約：實驗室成員訓練模型', '期間只能用小模型，轉錄暫停', '主機 GPU']]],
+      ['12/20（六）', [['08:00–09:00', '維護', '主機例行維護', '所有服務暫停，排隊中的任務會保留', '全部'], ['10:00', '批次', '每週備份', '不影響使用', '檔案儲存']]]
+    ];
+    const schedule = schDef.map(([day, list]) => ({ day, items: list.filter((x) => s.schFilter === 'all' || x[1] === s.schFilter).map(([time, t, title, impact, ln]) => ({ time, tag: t, title, impact, lane: ln, tagBg: tag[t][0], tagFg: tag[t][1] })) })).filter((d) => d.items.length > 0);
+    const schFilters = [pill('全部', 'all', s.schFilter, 'schFilter'), pill('你的', '你的', s.schFilter, 'schFilter'), pill('維護', '維護', s.schFilter, 'schFilter'), pill('預約', '預約', s.schFilter, 'schFilter'), pill('批次', '批次', s.schFilter, 'schFilter')];
+    const stabs = [['overview', '總覽'], ['queue', '佇列'], ['schedule', '排程']].map(([k, label]) => { const on = s.statusTab === k; return { label, on, go: () => this.setState({ statusTab: k }), line: on ? 'var(--ac)' : 'transparent', weight: on ? 600 : 500, fg: on ? 'var(--tx)' : 'var(--tx2)' }; });
+    // settings
+    const setTabs = [['general', '一般'], ['connectors', '連接器'], ['plugins', '外掛'], ['mcp', '本機 MCP 伺服器']].map(([k, label]) => { const on = s.setTab === k; return { label, current: on ? 'page' : 'false', go: () => this.setState({ setTab: k }), bg: on ? 'var(--hov)' : 'transparent', weight: on ? 600 : 400, fg: on ? 'var(--tx)' : 'var(--tx2)' }; });
+    const connDef = [['vox', 'V', 'VOXLINK 逐字稿', '上課錄音轉成的文字稿'], ['notes', '知', '課程筆記（知識蒸餾）', '整理好的講義與重點'], ['drive', 'G', 'Google Drive', '讀取你的文件與簡報'], ['github', 'GH', 'GitHub', '讀取程式庫與議題'], ['notion', 'N', 'Notion', '讀取筆記頁面']];
+    const connectors = connDef.map(([k, mark, name, sub]) => { const on = s.conn[k]; return { mark, name, sub: on ? sub + ' · 已連接' : sub, btn: on ? '中斷連接' : '連接', btnBorder: on ? 'var(--line)' : 'var(--ac)', btnBg: on ? 'transparent' : 'var(--ac)', btnFg: on ? 'var(--tx2)' : 'var(--onac)', toggle: () => this.setState({ conn: Object.assign({}, s.conn, { [k]: !on }) }) }; });
+    const plugDef = [['opencode', 'OC', 'Open Code', '程式助手，在終端機或這裡使用'], ['aider', 'A', 'Aider', '另一個終端機程式代理'], ['cont', 'C', 'Continue', '在 VS Code 裡用本機模型'], ['lc', 'LC', 'LangChain 工作流', '把多個步驟串成自動流程']];
+    const plugins = plugDef.map(([k, mark, name, sub]) => { const planned = k === 'lc'; const on = !!s.plug[k]; return Object.assign({ mark, name, sub, planned, ready: !planned, on, toggle: () => this.setState({ plug: Object.assign({}, s.plug, { [k]: !on }) }) }, sw(on)); });
+    const mcps = [
+      { name: 'filesystem', sub: '~/projects，程式助手和對話可讀', tools: '11 個工具', dot: 'var(--ac)' },
+      { name: 'sqlite-lab', sub: '實驗室感測資料庫，唯讀', tools: '6 個工具', dot: 'var(--ac)' },
+      { name: 'voxlink-mcp', sub: '查詢與下載逐字稿', tools: '4 個工具', dot: 'var(--ac)' }
+    ];
+    const hist = ['企業網路三個重點', '商業智慧考前複習', 'OSPF 練習題', 'MQTT 論文摘要修改', '多益單字測驗', 'Jetson 跑模型的記憶體'];
+    return {
+      themeClass: dark ? 'app dark' : 'app',
+      expanded: ex, sideW: ex ? '260px' : '68px', navJustify: ex ? 'flex-start' : 'center',
+      sideLabel: ex ? '收合側邊欄' : '展開側邊欄',
+      toggleSide: set({ collapsed: !s.collapsed, accountOpen: false }),
+      toggleDark: set({ dark: !dark, accountOpen: false }),
+      darkLabel: dark ? '切換成淺色' : '切換成深色',
+      accountOpen: s.accountOpen, toggleAccount: set({ accountOpen: !s.accountOpen }),
+      nav, history: hist.map((t, i) => ({ title: t, bg: i === 0 && s.page === 'chat' ? 'var(--hov)' : 'transparent' })),
+      newChat: go('chat'), goChat: go('chat'), goCode: go('code'), goTasks: go('tasks'),
+      goStatus: go('status', { statusTab: 'queue' }),
+      goSettings: go('settings', { setTab: 'general' }), goConnectors: go('settings', { setTab: 'connectors' }),
+      pageTitle: P[s.page][0], pageSub: P[s.page][1],
+      isChat: s.page === 'chat', isCode: s.page === 'code', isTasks: s.page === 'tasks', isModels: s.page === 'models', isStatus: s.page === 'status', isSettings: s.page === 'settings',
+      notify: s.notify, toggleNotify: set({ notify: !s.notify }), nBorder, nBg, nFg,
+      showToast: s.toast, dismissToast: set({ toast: false }),
+      modelOpen: s.modelOpen, toggleModel: set({ modelOpen: !s.modelOpen, toolsOpen: false }), models,
+      curModel: cur[0], curNote: cur[2], curDot: cur[3] ? 'var(--ac)' : 'var(--tx3)',
+      toolsOpen: s.toolsOpen, toggleTools: set({ toolsOpen: !s.toolsOpen, modelOpen: false }), tools, toolsCount: toolsOn ? '工具 · ' + toolsOn : '工具',
+      notInstalled: !s.installed, codeInstalled: s.installed, install: set({ installed: true }),
+      approved: s.approved, notApproved: !s.approved, approve: set({ approved: true }),
+      deployOpen: s.deployOpen, toggleDeploy: set({ deployOpen: !s.deployOpen }), deployChevron: s.deployOpen ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6',
+      statusTabs: stabs, stOverview: s.statusTab === 'overview', stQueue: s.statusTab === 'queue', stSchedule: s.statusTab === 'schedule',
+      tabOverview: set({ statusTab: 'overview' }), tabQueue: set({ statusTab: 'queue' }), tabSchedule: set({ statusTab: 'schedule' }),
+      svcGroups, svcFilters, lanes, lane, schedule, schFilters, schEmpty: schedule.length === 0,
+      setTabs, setGeneral: s.setTab === 'general', setConnectors: s.setTab === 'connectors', setPlugins: s.setTab === 'plugins', setMcp: s.setTab === 'mcp',
+      connectors, plugins, mcps
+    };
+  }
+}
+</script>
+</body>
+</html>
