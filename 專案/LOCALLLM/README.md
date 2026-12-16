@@ -18,7 +18,7 @@
 
 ## 文件（docx/）
 - `LangChain與OpenCode架構規劃.md`：Agent 層規劃（OpenCode 設定與規範、LangGraph Agent 骨架、工具合約、權限分級 R0–R4、里程碑 M0–M6、成長路徑 A→D、介面合約）。
-- `Pulse介面實作說明.md`：使用者前台 `portal/pulse/` 的位置、資料來源、還缺哪些後端與測試方式。
+- `Pulse介面實作說明.md`：原 Pulse 前台的說明；2026-12-17 已併入 Portal 的 OMNIS 對話（`portal/chat.js`）。
 - `部署架構.md`：**現行方案**（2026-12-14）。模型跑在主機的 Windows Ollama，入口走 VM 的 NPM。
 
 ## 狀態

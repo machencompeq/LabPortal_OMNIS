@@ -396,3 +396,42 @@ body.chat-mode .site-foot{display:none}
   .cx-chipgrp .cx-chip:first-child span{display:none}
   .cx-model select{max-width:96px}
 }
+
+/* ── 2026-12-17 併入 Pulse：對話長度、附加文字檔、存到專案、完成通知 ── */
+.cx-ctx{display:flex; align-items:center; gap:8px; flex:none; font-size:12px; color:var(--ink-3); padding:0 4px; cursor:default}
+.cx-ctx[hidden]{display:none}
+.cx-ctx-bar{width:64px; height:5px; border-radius:99px; background:var(--line); overflow:hidden}
+.cx-ctx-bar i{display:block; height:100%; background:var(--ok); border-radius:inherit; transition:width var(--t)}
+.cx-ctx.warn .cx-ctx-bar i{background:var(--warn)} .cx-ctx.warn{color:var(--warn)}
+.cx-ctx.bad .cx-ctx-bar i{background:var(--danger)} .cx-ctx.bad{color:var(--danger)}
+.cx-fchip{display:inline-flex; align-items:center; gap:6px; max-width:100%; min-width:0; padding:6px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface); font-size:12.5px; color:var(--ink-2)}
+.cx-fchip > svg{width:15px; height:15px; flex:none; color:var(--accent)}
+.cx-fchip b{font-weight:500; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; max-width:240px}
+.cx-fchip small{color:var(--ink-3); white-space:nowrap; font-size:11.5px}
+.cx-fchip button{width:20px; height:20px; border-radius:50%; display:grid; place-items:center; color:var(--ink-3); flex:none}
+.cx-fchip button:hover{background:var(--hover); color:var(--ink)}
+.cx-fchip button svg{width:12px; height:12px}
+.cx-pics .cx-fchip{align-self:center}
+.cx-fatt{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; margin-bottom:6px; max-width:min(85%, 600px)}
+.cx-note.warn{color:var(--warn)}
+.cx-pick{width:min(520px, 100%)}
+.cx-pick-list{display:flex; flex-direction:column; gap:4px; max-height:min(56vh, 420px); overflow:auto; margin:6px 0 14px}
+.cx-pick-list > button{display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:9px 12px; border-radius:10px; border:1px solid var(--line)}
+.cx-pick-list > button:hover, .cx-pick-list > button:focus-visible{background:var(--hover)}
+.cx-pick-list b{font-weight:500; font-size:14px; overflow-wrap:anywhere}
+.cx-pick-list small{font-size:12px; color:var(--ink-3)}
+.cx-pick-list p{margin:0 0 10px}
+.cx-notes{position:fixed; right:16px; bottom:16px; z-index:60; display:flex; flex-direction:column; gap:8px; width:min(340px, calc(100vw - 32px))}
+.cx-notice{display:flex; align-items:flex-start; gap:10px; padding:12px 12px 12px 14px; border-radius:12px; background:var(--ink); color:#fff; box-shadow:0 12px 32px -12px rgba(26,34,44,.5); font-size:13.5px}
+.cx-notice .dot{width:8px; height:8px; border-radius:50%; background:var(--ok); margin-top:6px; flex:none}
+.cx-notice.bad .dot{background:var(--danger)}
+.cx-notice > div{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.cx-notice > div span{opacity:.85; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cx-notice a{color:#fff; text-decoration:underline; text-underline-offset:2px; width:max-content; margin-top:4px}
+.cx-notice button{width:26px; height:26px; border-radius:7px; display:grid; place-items:center; color:#fff; opacity:.8; flex:none}
+.cx-notice button:hover{opacity:1; background:rgba(255,255,255,.12)}
+.cx-notice button svg{width:14px; height:14px}
+@media (max-width:760px){
+  .cx-ctx-t{display:none}
+  .cx-fchip b{max-width:150px}
+}

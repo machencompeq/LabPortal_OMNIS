@@ -4,6 +4,8 @@
    - 對話文字：localStorage  omnis.chat.<應用>.convs（清單）與 omnis.chat.<應用>.c.<對話 id>（訊息）
    - 專案（名稱、專案指示、參考檔案文字）：IndexedDB  omnis-chat / projects
    - 產生的圖片：IndexedDB  omnis-chat / images（key = 對話|訊息|序號）；刪對話或專案會一併刪圖
+   2026-12-17 併入原 Pulse 前台（portal/pulse/）的對話功能：回答下方的速度與耗時、對話長度、附加文字檔與
+   VOXLINK 逐字稿、星號、回答完成通知、把回答存成專案參考檔；Pulse 的舊對話第一次載入時搬過來（見 migratePulse）。
    設定（endpoint、模型、基本指示）來自內容檔 content/TOOL-01.js 的 chat 區塊。 */
 (function () {
   "use strict";
@@ -17,6 +19,13 @@
   ];
   const PROMPT_MAX = 1000, JOB_TTL = 60 * 60 * 1000, LIVE_JOB = ["submitting", "queued", "waiting_gpu", "running"];
   const FILE_RE = /\.(txt|md|markdown|csv|tsv|json|log)$/i, FILE_MAX = 1024 * 1024, FILE_COUNT = 20, INST_MAX = 8000;
+  // 附加到訊息的文字檔（含 VOXLINK 逐字稿）；整份放進這則訊息，太長就只帶前面能放下的部分
+  const ATT_RE = /\.(txt|md|markdown|srt|vtt|csv|tsv|json|log|py|js|ts|html|css|java|c|cpp|h|sql|ya?ml|toml|ini|sh|ps1|tex)$/i, ATT_MAX = 2e6;
+  const ATT_ACCEPT = "image/*,text/*,.txt,.md,.markdown,.srt,.vtt,.csv,.tsv,.json,.log,.py,.js,.ts,.html,.css,.java,.c,.cpp,.h,.sql,.yml,.yaml,.toml,.ini,.sh,.ps1,.tex";
+  const VOX = "/voxlink/api/v1";
+  // 模型一次能讀的長度（主機上下文 16K，內容檔 chat.ctx 可改）與留給回答的空間
+  let CTX = 16384;
+  const REPLY_ROOM = 4096;
   // 舊版寫死的專案（每個專案一串紀錄）；只用來搬家，搬完刪掉舊的 localStorage key
   const LEGACY = [
     ["general", "一般", ""],
@@ -54,6 +63,10 @@
     file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
     gear: '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/>',
     keyboard: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M7 16h10"/>',
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>',
+    save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
   };
   const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -69,7 +82,7 @@
 
   /* ── 狀態 ── */
   let U = null, APP = "", CFG = {}, MODELS = [], ENDPOINT = "", JOBS = "", BUDGET = 24000, readyP = null, mountTok = 0, pendingRoute = null;
-  const S = { convs: [], projects: [], cur: null, msgs: [], view: "chat", projId: null, newProj: null, search: "", openProj: new Set(), live: null, err: null, pics: [], gen: false, think: false, model: "", genOpts: { n: 1, size: "1024x1024", seed: "" }, sideOff: false, composing: false, editInst: false };
+  const S = { convs: [], projects: [], cur: null, msgs: [], view: "chat", projId: null, newProj: null, search: "", openProj: new Set(), live: null, err: null, pics: [], files: [], gen: false, think: false, model: "", genOpts: { n: 1, size: "1024x1024", seed: "", model: "zimage" }, sideOff: false, composing: false, editInst: false };
   let V = {};
   const pollers = {};   // 訊息 id → { conv, timer, fails }
   const URLS = {}, MEM = {}, REFETCH = {};
@@ -231,6 +244,32 @@
     return { content: content.slice(m[0].length).trim(), reasoning: ((reasoning || "") + m[1]).trim() };
   }
 
+  /* ── 長度估計（沿用 Pulse）：中日韓字約 1 字 1 token，其他約 4 字元 1 token，寧可多估 ── */
+  const isCJK = c => /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(c);
+  const tokens = s => { let n = 0; for (const c of String(s ?? "")) n += isCJK(c) ? 1 : 0.25; return Math.ceil(n); };
+  function cutTo(text, max) {
+    let n = 0, i = 0;
+    for (const c of text) { n += isCJK(c) ? 1 : 0.25; if (n > max) return text.slice(0, i); i += c.length; }
+    return text;
+  }
+  // 送給模型的訊息文字：附加檔案的全文在前，使用者打的字在後
+  const msgText = x => (x.files || []).map(f => `【附件：${f.name}】\n${f.text}\n【附件結束】\n\n`).join("") + (x.content || "");
+  // 目前對話用掉多少：有模型回報的實際用量就用它，再加上之後新增的訊息
+  function usedOf(conv, msgs) {
+    let extra = 0;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const x = msgs[i];
+      if (x.stats && x.stats.ctx) return x.stats.ctx + extra;
+      if (x.kind !== "image" && !x.gen) extra += tokens(x.role === "assistant" ? splitThink(x.content).content : msgText(x));
+    }
+    return extra + tokens(systemFor(conv));
+  }
+  function lengthInfo(n) {
+    const pct = Math.min(100, Math.round(n / CTX * 100));
+    const say = pct < 50 ? "還能再聊很久" : pct < 75 ? "還可以再聊一陣子" : pct < 95 ? "快滿了，可以準備開新對話" : "滿了，前面的內容會被忘記，建議開新對話";
+    return { pct, say, tone: pct < 75 ? "ok" : pct < 95 ? "warn" : "bad" };
+  }
+
   /* ── 專案：指示＋參考檔案 ── */
   const projById = id => (id ? S.projects.find(p => p.id === id) : null);
   const projOfConv = conv => projById((convOf(conv) || {}).project);
@@ -272,6 +311,7 @@
 
   /* ── 小工具 ── */
   const modelLabel = id => (MODELS.find(m => m.id === id) || {}).label || id;
+  const GMODELS = [["zimage", "Z-Image（快）"], ["realvis", "RealVisXL 寫實人像"]];
   const sizeLabel = v => { const s = SIZES.find(x => x[0] === v); return (v || "").replace("x", "×") + (s ? ` ${s[1]}` : ""); };
   const titleFrom = s => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t ? (t.length > 32 ? t.slice(0, 32) + "…" : t) : "新對話"; };
   const hdrs = () => ({ "Content-Type": "application/json", ...(pref("key") ? { Authorization: `Bearer ${pref("key")}` } : {}) });
@@ -346,6 +386,8 @@
           <button class="cx-ibtn cx-open" type="button" data-a="side-open" aria-label="開啟側欄" title="開啟側欄">${ic("panel")}</button>
           <button class="cx-ibtn cx-open" type="button" data-a="new" aria-label="新對話" title="新對話">${ic("compose")}</button>
           <div class="cx-title"><a class="cx-ptag" data-ptag hidden></a><span class="cx-sep" data-psep hidden>/</span><button type="button" data-a="title-menu" data-title-btn><span data-title>新對話</span>${ic("caret")}</button></div>
+          <span class="cx-sp"></span>
+          <div class="cx-ctx" data-ctx hidden><span class="cx-ctx-bar" aria-hidden="true"><i></i></span><span class="cx-ctx-t"></span></div>
         </header>
         <div class="cx-banner" data-banner hidden></div>
         <div class="cx-scroll" data-scroll><div class="cx-thread" data-thread aria-live="polite"></div></div>
@@ -364,7 +406,7 @@
           </div>
         </div>
         <div class="cx-dock"><div data-slot-dock></div><p class="cx-fine">模型可能出錯，重要內容請自行查證。紀錄只存在這台瀏覽器。</p></div>
-        <div class="cx-dropzone" aria-hidden="true">${ic("image")}<span data-droptext>放開以附加圖片</span></div>
+        <div class="cx-dropzone" aria-hidden="true">${ic("image")}<span data-droptext>放開以附加檔案</span></div>
       </section>
       <form class="cx-composer" data-composer novalidate>
         <div class="cx-pics" data-pics></div>
@@ -372,8 +414,8 @@
         <label class="sr-only" for="cx-input">訊息</label>
         <textarea id="cx-input" rows="1" data-ta></textarea>
         <div class="cx-tools">
-          <button type="button" class="cx-ibtn cx-attach" data-a="attach" aria-label="附加圖片" title="附加圖片（也可以貼上或拖曳）">${ic("plus")}</button>
-          <input type="file" accept="image/*" multiple hidden data-file>
+          <button type="button" class="cx-ibtn cx-attach" data-a="attach" aria-label="加入圖片、文字檔或逐字稿" aria-haspopup="menu" title="加入圖片、文字檔或 VOXLINK 逐字稿（也可以貼上或拖曳）">${ic("plus")}</button>
+          <input type="file" accept="${ATT_ACCEPT}" multiple hidden data-file>
           ${CFG.think ? `<button type="button" class="cx-chip" data-a="think" aria-pressed="false" aria-label="深入思考" title="深入思考：模型先推理再回答，較準但慢">${ic("bulb")}<span>深入思考</span></button>` : ""}
           ${gen ? `<span class="cx-chipgrp"><button type="button" class="cx-chip" data-a="gen" aria-pressed="false" title="打開後，送出的文字當作圖片描述">${ic("image")}<span>生圖</span></button><button type="button" class="cx-chip cx-caret" data-a="genopts" aria-label="生圖選項" aria-expanded="false" aria-haspopup="dialog">${ic("caret")}</button></span>` : ""}
           <span class="cx-sp"></span>
@@ -384,6 +426,8 @@
         </div>
         ${gen ? `<div class="cx-pop" data-pop role="dialog" aria-label="生圖選項" hidden>
           <h3>生圖選項</h3>
+          <span class="k">模型</span>
+          <div class="cx-ns">${GMODELS.map(([v, l]) => `<button type="button" data-gmodel="${v}" aria-pressed="false">${l}</button>`).join("")}</div>
           <span class="k">尺寸</span>
           <div class="cx-sizes">${SIZES.map(([v, l]) => { const [w, h] = v.split("x").map(Number); return `<button type="button" data-size="${v}" aria-pressed="false"><i style="width:${Math.round(20 * w / h)}px"></i><span>${l}</span><small>${v.replace("x", "×")}</small></button>`; }).join("")}</div>
           <span class="k">張數</span>
@@ -399,7 +443,7 @@
 
   function bind(page) {
     const r = page.querySelector(".cx"), q = s => r.querySelector(s);
-    V = { root: r, side: q(".cx-side"), list: q("[data-list]"), search: q("[data-search]"), main: q("[data-main]"), title: q("[data-title]"), titleBtn: q("[data-title-btn]"), ptag: q("[data-ptag]"), psep: q("[data-psep]"), banner: q("[data-banner]"), scroll: q("[data-scroll]"), thread: q("[data-thread]"), heroSlot: q("[data-slot-hero]"), dockSlot: q("[data-slot-dock]"), projSlot: q("[data-slot-proj]"), projView: q("[data-projview]"), phead: q("[data-phead]"), pbody: q("[data-pbody]"), pfile: q("[data-pfile]"), composer: q("[data-composer]"), ta: q("[data-ta]"), pics: q("[data-pics]"), warn: q("[data-warn]"), send: q("[data-send]"), model: q("[data-model]"), modelWrap: q("[data-modelwrap]"), genInfo: q("[data-geninfo]"), genBtn: q('[data-a="gen"]'), caret: q(".cx-caret"), thinkBtn: q('[data-a="think"]'), pop: q("[data-pop]"), file: q("[data-file]"), keytip: q("[data-keytip]"), keystate: q("[data-keystate]"), count: q("[data-count]"), droptext: q("[data-droptext]") };
+    V = { root: r, side: q(".cx-side"), list: q("[data-list]"), search: q("[data-search]"), main: q("[data-main]"), title: q("[data-title]"), titleBtn: q("[data-title-btn]"), ptag: q("[data-ptag]"), psep: q("[data-psep]"), banner: q("[data-banner]"), scroll: q("[data-scroll]"), thread: q("[data-thread]"), heroSlot: q("[data-slot-hero]"), dockSlot: q("[data-slot-dock]"), projSlot: q("[data-slot-proj]"), projView: q("[data-projview]"), phead: q("[data-phead]"), pbody: q("[data-pbody]"), pfile: q("[data-pfile]"), composer: q("[data-composer]"), ta: q("[data-ta]"), pics: q("[data-pics]"), warn: q("[data-warn]"), send: q("[data-send]"), model: q("[data-model]"), modelWrap: q("[data-modelwrap]"), genInfo: q("[data-geninfo]"), genBtn: q('[data-a="gen"]'), caret: q(".cx-caret"), thinkBtn: q('[data-a="think"]'), pop: q("[data-pop]"), file: q("[data-file]"), keytip: q("[data-keytip]"), keystate: q("[data-keystate]"), count: q("[data-count]"), droptext: q("[data-droptext]"), ctx: q("[data-ctx]") };
     r.addEventListener("click", onClick);
     V.search.addEventListener("input", () => { S.search = V.search.value; drawList(); });
     V.search.addEventListener("keydown", e => { if (e.key === "Escape" && V.search.value) { e.stopPropagation(); V.search.value = ""; S.search = ""; drawList(); } });
@@ -415,26 +459,27 @@
       if (coarse() && !e.ctrlKey && !e.metaKey) return;                // 手機鍵盤：Enter 換行，用送出鈕送
       e.preventDefault(); submit();
     });
-    ta.addEventListener("paste", e => { const f = [...((e.clipboardData && e.clipboardData.files) || [])]; if (f.some(x => x.type.startsWith("image/"))) { e.preventDefault(); addPics(f); } });
-    V.file.onchange = () => { addPics(V.file.files); V.file.value = ""; };
+    ta.addEventListener("paste", e => { const f = [...((e.clipboardData && e.clipboardData.files) || [])]; if (f.length) { e.preventDefault(); addFiles(f); } });
+    V.file.onchange = () => { addFiles(V.file.files); V.file.value = ""; };
     V.pfile.onchange = () => { addProjFiles(V.pfile.files); V.pfile.value = ""; };
     V.composer.addEventListener("submit", e => { e.preventDefault(); submit(); });
     V.send.onclick = () => { if (V.send.classList.contains("stop")) stop(); else submit(); };
-    // 拖放：對話頁拖圖片＝附圖；專案頁拖文字檔＝加入參考檔案
+    // 拖放：對話頁拖圖片或文字檔＝附加到這則訊息；專案頁拖文字檔＝加入參考檔案
     let depth = 0;
     const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes("Files");
-    V.main.addEventListener("dragenter", e => { if (!hasFiles(e)) return; depth++; V.droptext.textContent = S.view === "project" && !e.target.closest(".cx-composer") ? "放開以加入參考檔案" : "放開以附加圖片"; V.main.classList.add("dragging"); });
+    V.main.addEventListener("dragenter", e => { if (!hasFiles(e)) return; depth++; V.droptext.textContent = S.view === "project" && !e.target.closest(".cx-composer") ? "放開以加入參考檔案" : "放開以附加圖片或文字檔"; V.main.classList.add("dragging"); });
     V.main.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
     V.main.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; V.main.classList.remove("dragging"); } });
     V.main.addEventListener("drop", e => {
       if (!hasFiles(e)) return; e.preventDefault(); depth = 0; V.main.classList.remove("dragging");
       const files = [...e.dataTransfer.files];
-      if (S.view === "project" && !files.every(f => f.type.startsWith("image/"))) addProjFiles(files); else addPics(files);
+      if (S.view === "project" && !files.every(f => f.type.startsWith("image/")) && !e.target.closest(".cx-composer")) addProjFiles(files); else addFiles(files);
     });
     if (V.pop) {
       V.pop.addEventListener("click", e => {
         const b = e.target.closest("button"); if (!b) return;
-        if (b.dataset.size) S.genOpts.size = b.dataset.size;
+        if (b.dataset.gmodel) { if (GMODELS.some(m => m[0] === b.dataset.gmodel)) S.genOpts.model = b.dataset.gmodel; }
+        else if (b.dataset.size) S.genOpts.size = b.dataset.size;
         else if (b.dataset.n) S.genOpts.n = +b.dataset.n;
         else if (b.hasAttribute("data-seed-clear")) { S.genOpts.seed = ""; V.pop.querySelector("[data-seed]").value = ""; }
         saveGenOpts(); drawPop(); syncComposer();
@@ -467,12 +512,17 @@
       case "proj-inst-save": saveInst(); break;
       case "proj-addfile": V.pfile.click(); break;
       case "proj-rmfile": rmProjFile(b.dataset.fid); break;
-      case "attach": V.file.click(); break;
+      case "attach": openMenu(b, [
+        { icon: "image", label: "從這台電腦選圖片或文字檔", run: () => V.file.click() },
+        { icon: "mic", label: "VOXLINK 逐字稿", run: pickVox },
+      ], true); break;
+      case "rm-file": S.files.splice(+b.dataset.i, 1); drawPics(); syncSend(); drawCtx(); break;
+      case "saveproj": if (x) saveToProject(x); break;
       case "think": S.think = !S.think; setPref("think", S.think ? "1" : ""); syncComposer(); break;
       case "gen": S.gen = !S.gen; if (!S.gen) { togglePop(false); if (S.pics.length) ensureVision(); } syncComposer(); V.ta.focus(); break;
       case "genopts": if (!S.gen) { S.gen = true; syncComposer(); } togglePop(); break;
       case "rm-pic": S.pics.splice(+b.dataset.i, 1); drawPics(); syncSend(); break;
-      case "copy": if (x) copyText(x.kind === "image" ? x.prompt : splitThink(x.content).content); break;
+      case "copy": if (x) copyText(x.kind === "image" ? x.prompt : x.role === "user" ? x.content : splitThink(x.content).content); break;
       case "copyprompt": if (x) copyText(x.prompt, "已複製提示詞"); break;
       case "code-copy": { const pre = b.closest(".cx-code").querySelector("pre"); copyText(pre.textContent, "已複製程式碼").then(ok => { if (!ok) return; const s = b.querySelector("span"); s.textContent = "已複製"; setTimeout(() => { s.textContent = "複製"; }, 1500); }); break; }
       case "regen": regen(mid); break;
@@ -510,6 +560,7 @@
     const first = m.querySelector("button"); if (first) first.focus();
   }
   const convMenu = (btn, id) => openMenu(btn, [
+    { icon: "star", label: (convOf(id) || {}).star ? "取消星號" : "加上星號", run: () => toggleStar(id) },
     { icon: "edit", label: "重新命名", run: () => renameConv(id) },
     ...(S.projects.length ? [{ icon: "folder", label: "移到專案…", run: () => moveConv(id) }] : []),
     { icon: "trash", label: "刪除", danger: true, run: () => confirmDeleteConv(id) },
@@ -523,10 +574,16 @@
     openMenu(btn, [
       ...(CFG.auth ? [{ icon: "key", label: "API 金鑰", badge: has ? "已設定" : "未設定", badgeOk: has, run: askKey }] : []),
       ...(CFG.backHref ? [{ icon: "book", label: "模型與文件", run: () => { location.hash = CFG.backHref; } }] : []),
+      { icon: "bell", label: "回答完成時通知我", badge: pref("mute") ? "關" : "開", badgeOk: !pref("mute"), run: () => { setPref("mute", pref("mute") ? "" : "1"); U.toast(pref("mute") ? "已關閉完成通知" : "已開啟完成通知：你在別的對話或分頁時，回答好了會提醒你"); } },
       { icon: "keyboard", label: "鍵盤快捷鍵", run: () => modal({ title: "鍵盤快捷鍵", text: `${MOD}K 搜尋對話　${MOD}Shift+O 新對話　Enter 送出　Shift+Enter 換行　Esc 關閉浮動視窗`, ok: "知道了", noCancel: true }) },
       { sep: true },
       { info: "紀錄、專案與產生的圖片只存在這台瀏覽器。" },
     ], true);
+  }
+  function toggleStar(id) {
+    const c = convOf(id); if (!c) return;
+    c.star = !c.star; saveIndex(); drawList();
+    U.toast(c.star ? "已加上星號" : "已取消星號");
   }
   async function renameConv(id) {
     const c = convOf(id); if (!c) return;
@@ -680,7 +737,18 @@
     const b = p && S.view === "chat" ? budgetOf(p) : null;
     V.banner.hidden = !(b && b.over);
     if (b && b.over) V.banner.innerHTML = `${ic("alert")}<span>專案參考資料超過 ${num(BUDGET)} 字，部分檔案被截斷或沒有送出。</span><a href="#/chat/p/${esc(p.id)}">查看專案</a>`;
-    drawKeyState();
+    drawKeyState(); drawCtx();
+  }
+  // 對話長度：模型一次讀得到的範圍用了幾成（沿用 Pulse 的說法）
+  function drawCtx() {
+    if (!mounted() || !V.ctx) return;
+    const show = S.view === "chat" && (S.msgs.length > 0 || S.files.length > 0);
+    V.ctx.hidden = !show; if (!show) return;
+    const n = (S.cur ? usedOf(S.cur, S.msgs) : tokens(CFG.system || "")) + S.files.reduce((a, f) => a + tokens(f.text), 0), L = lengthInfo(n);
+    V.ctx.className = "cx-ctx " + L.tone;
+    V.ctx.title = `對話長度：${L.say}（用了 ${L.pct}%，模型一次約讀 ${num(CTX)} 字詞）`;
+    V.ctx.querySelector("i").style.width = L.pct + "%";
+    V.ctx.querySelector(".cx-ctx-t").textContent = `對話長度 ${L.pct}%`;
   }
   function drawKeyState() {
     if (!mounted()) return;
@@ -705,9 +773,11 @@
         (open && mine.length ? `<div class="cx-sub">${mine.map(convItem).join("")}</div>` : "");
     }).join("");
     html += projRows || (q ? "" : `<p class="none">把指示和參考檔案放在一起，專案裡的對話都會帶著它們。<button type="button" data-a="proj-new">建立專案</button></p>`);
-    const loose = convs.filter(c => !projById(c.project));
+    const starred = convs.filter(c => c.star);
+    if (starred.length) html += `<div class="cx-sec"><h4>已加星號</h4></div>` + starred.map(convItem).join("");
+    const loose = convs.filter(c => !projById(c.project) && !c.star);
     html += `<div class="cx-sec"><h4>最近對話</h4></div>`;
-    if (!loose.length) html += `<p class="none">${q ? "沒有符合的對話" : "還沒有對話，按「新對話」開始。"}</p>`;
+    if (!loose.length) html += `<p class="none">${q ? "沒有符合的對話" : starred.length ? "其他對話都加了星號或在專案裡。" : "還沒有對話，按「新對話」開始。"}</p>`;
     else {
       const groups = {};
       loose.forEach(c => (groups[groupOf(c.updated)] = groups[groupOf(c.updated)] || []).push(c));
@@ -761,14 +831,15 @@
     V.thread.innerHTML = m.map((x, i) => turnHtml(x, i === m.length - 1 && !live)).join("") + (live ? `<div class="cx-turn assistant" data-live>${liveInner(live)}</div>` : "") + (err ? errHtml(err) : "");
     hydrate(V.thread);
     toBottom();
-    syncComposer();
+    syncComposer(); drawCtx();
   }
   function turnHtml(x, isLast) {
     if (x.role === "user") {
       const imgs = (x.images || []).filter(u => /^data:image\//.test(u));
       return `<div class="cx-turn user" data-mid="${esc(x.id)}">
         ${imgs.length ? `<div class="cx-att">${imgs.map(u => `<img src="${esc(u)}" alt="附圖">`).join("")}</div>` : ""}
-        <div class="cx-bubble">${x.gen ? `<span class="cx-gtag">${ic("image")}生圖</span>` : ""}${esc(x.content)}${x.lostImages ? `<span class="cx-lost">（附圖未保存）</span>` : ""}</div>
+        ${x.files && x.files.length ? `<div class="cx-fatt">${x.files.map(f => fileChip(f)).join("")}</div>` : ""}
+        ${x.content || x.gen || x.lostImages ? `<div class="cx-bubble">${x.gen ? `<span class="cx-gtag">${ic("image")}生圖</span>` : ""}${esc(x.content)}${x.lostImages ? `<span class="cx-lost">（附圖未保存）</span>` : ""}</div>` : ""}
         <div class="cx-actions"><button type="button" data-a="copy" aria-label="複製">${ic("copy")}<span>複製</span></button></div>
       </div>`;
     }
@@ -777,16 +848,22 @@
     return `<div class="cx-turn assistant" data-mid="${esc(x.id)}">
       ${t.reasoning ? `<details class="cx-thought"><summary>思考過程（${t.reasoning.length} 字）</summary><div>${esc(t.reasoning)}</div></details>` : ""}
       <div class="cx-md">${md(t.content)}</div>
-      ${x.stopped ? `<p class="cx-note">已停止產生</p>` : ""}
-      <div class="cx-actions"><button type="button" data-a="copy">${ic("copy")}<span>複製</span></button>${isLast ? `<button type="button" data-a="regen">${ic("redo")}<span>重新產生</span></button>` : ""}${x.model ? `<span class="cx-meta">${esc(modelLabel(x.model))}</span>` : ""}</div>
+      ${x.stopped ? `<p class="cx-note">已停止產生</p>` : ""}${x.stats && x.stats.fail ? `<p class="cx-note warn">${esc(x.stats.fail)}</p>` : ""}
+      <div class="cx-actions"><button type="button" data-a="copy">${ic("copy")}<span>複製</span></button>${isLast ? `<button type="button" data-a="regen">${ic("redo")}<span>重新產生</span></button>` : ""}<button type="button" data-a="saveproj" title="把這則回答存成專案的參考檔案（只存在這台瀏覽器，不是伺服器上的知識庫）">${ic("save")}<span>存到專案</span></button>${metaLine(x)}</div>
     </div>`;
   }
+  // 回答下方的一行：模型 · 每秒 N 字詞 · N 秒完成（速度要伺服器回報用量才有）
+  function metaLine(x) {
+    const st = x.stats || {}, info = [x.model ? modelLabel(x.model) : "", st.tps ? `每秒 ${st.tps} 字詞` : "", !x.stopped && st.secs != null ? `${st.secs} 秒完成` : ""].filter(Boolean).join(" · ");
+    return info ? `<span class="cx-meta">${esc(info)}</span>` : "";
+  }
+  const fileChip = (f, i, rm) => `<span class="cx-fchip">${ic(f.src === "VOXLINK" ? "mic" : "file")}<b title="${esc(f.name)}">${esc(f.name)}</b><small>${f.src ? `來自 ${esc(f.src)}` : ""}${f.cut ? `，只帶前 ${f.cut}%` : ""}</small>${rm ? `<button type="button" data-a="rm-file" data-i="${i}" aria-label="移除 ${esc(f.name)}">${ic("x")}</button>` : ""}</span>`;
   function liveInner(L) {
     const label = L.gpu || (L.thought ? "思考中" : now() - L.t0 > 4000 ? "模型載入中，第一次約需 10–50 秒" : "回應中");
     const th = L.thought ? `<details class="cx-thought"${L.reply ? "" : " open"}><summary>${L.reply ? `思考過程（${L.thought.length} 字）` : "思考中…"}</summary><div>${esc(L.reply ? L.thought : L.thought.slice(-800))}</div></details>` : "";
     return th + (L.reply ? `<div class="cx-md streaming">${md(L.reply)}</div>` : `<div class="cx-wait"><span class="cx-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(label)}</span><span class="cx-secs">${fmtDur(now() - L.t0)}</span></div>`);
   }
-  const errHtml = er => `<div class="cx-turn assistant"><div class="cx-err" role="alert">${ic("alert")}<div>${esc(er.text)}</div>${er.retry ? `<button type="button" class="btn" data-a="retry">${ic("redo")}<span>重試</span></button>` : ""}</div></div>`;
+  const errHtml = er => `<div class="cx-turn assistant"><div class="cx-err" role="alert">${ic("alert")}<div>${esc(er.text)}</div>${er.key ? `<button type="button" class="btn" data-a="key">${ic("key")}<span>重新輸入金鑰</span></button>` : ""}${er.retry ? `<button type="button" class="btn" data-a="retry">${ic("redo")}<span>重試</span></button>` : ""}</div></div>`;
   function paintLive() {
     if (!liveHere() || !mounted()) return;
     const el = V.thread.querySelector("[data-live]"); if (!el) return drawThread();
@@ -820,16 +897,18 @@
     V.send.innerHTML = ic(stopMode ? "stop" : "up");
     V.send.setAttribute("aria-label", stopMode ? "停止產生" : S.gen ? "產生圖片" : "送出");
     V.send.title = stopMode ? "停止產生" : S.gen ? "產生圖片" : "送出（Enter）";
-    V.send.disabled = !stopMode && !(len || (!S.gen && S.pics.length)) || (S.gen && len > PROMPT_MAX);
+    V.send.disabled = !stopMode && !(len || (!S.gen && (S.pics.length || S.files.length))) || (S.gen && len > PROMPT_MAX);
     V.count.hidden = !(S.gen && len > PROMPT_MAX - 200);
     V.count.textContent = `${len} / ${PROMPT_MAX}`; V.count.classList.toggle("over", len > PROMPT_MAX);
   }
   function drawPics() {
-    V.pics.innerHTML = S.pics.map((u, i) => `<div class="pic"><img src="${esc(u)}" alt="待送出的圖片 ${i + 1}"><button type="button" data-a="rm-pic" data-i="${i}" aria-label="移除第 ${i + 1} 張圖">${ic("x")}</button></div>`).join("");
+    V.pics.innerHTML = S.pics.map((u, i) => `<div class="pic"><img src="${esc(u)}" alt="待送出的圖片 ${i + 1}"><button type="button" data-a="rm-pic" data-i="${i}" aria-label="移除第 ${i + 1} 張圖">${ic("x")}</button></div>`).join("")
+      + (S.gen ? "" : S.files.map((f, i) => fileChip(f, i, true)).join(""));
     V.warn.hidden = !(S.gen && S.pics.length && !editOn());
   }
   function drawPop() {
     if (!V.pop) return;
+    V.pop.querySelectorAll("[data-gmodel]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gmodel === S.genOpts.model)));
     V.pop.querySelectorAll("[data-size]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.size === S.genOpts.size)));
     V.pop.querySelectorAll("[data-n]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.n === S.genOpts.n)));
     const sd = V.pop.querySelector("[data-seed]"); if (document.activeElement !== sd) sd.value = S.genOpts.seed;
@@ -840,7 +919,7 @@
     V.pop.hidden = !show; if (V.caret) V.caret.setAttribute("aria-expanded", String(show));
     if (show) { drawPop(); (V.pop.querySelector('[data-size][aria-pressed="true"]') || V.pop.querySelector("button")).focus(); }
   }
-  function clearComposer() { V.ta.value = ""; grow(); S.pics = []; drawPics(); syncSend(); }
+  function clearComposer() { V.ta.value = ""; grow(); S.pics = []; S.files = []; drawPics(); syncSend(); }
   const shrink = async file => {
     const bmp = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
     const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
@@ -856,6 +935,59 @@
     if (!S.gen) ensureVision();
     drawPics(); syncSend(); V.ta.focus();
   }
+  // 附加：圖片走看圖模型；文字檔整份放進這則訊息（太長只帶前面放得下的部分）
+  async function addFiles(files) {
+    const list = [...(files || [])]; if (!list.length) return;
+    const imgs = list.filter(f => f.type.startsWith("image/")), rest = list.filter(f => !f.type.startsWith("image/"));
+    if (imgs.length) await addPics(imgs);
+    for (const f of rest.slice(0, 8)) {
+      if (S.gen) { U.toast("生圖模式只用文字描述，文字檔沒有附上"); break; }
+      if (!(ATT_RE.test(f.name) || f.type.startsWith("text/"))) { U.toast(`${f.name}：目前支援文字檔和圖片，PDF、PPT 請先轉成文字`); continue; }
+      if (f.size > ATT_MAX) { U.toast(`${f.name} 太大，文字檔上限 2 MB`); continue; }
+      let text; try { text = await f.text(); } catch { U.toast(`${f.name} 讀不出來`); continue; }
+      addText(f.name, "這台電腦", text);
+    }
+  }
+  const roomLeft = () => CTX - REPLY_ROOM - (S.cur ? usedOf(S.cur, S.msgs) : tokens(systemFor(null))) - S.files.reduce((n, f) => n + tokens(f.text), 0) - 300;
+  function addText(name, src, text) {
+    text = String(text || "").replace(/\u0000/g, "");
+    const max = roomLeft();
+    if (max < 500) { U.toast("這個對話已經放不下新檔案，開一個新對話再加入"); return; }
+    const t = cutTo(text, max), short = t.length < text.length;
+    S.files.push({ name: String(name).slice(0, 120), src, text: t, ...(short ? { cut: Math.max(1, Math.round(t.length / text.length * 100)) } : {}) });
+    if (short) U.toast(`${name} 太長，只帶入前面的部分（模型一次讀不完整份，可以分段問）`);
+    drawPics(); syncSend(); drawCtx(); if (mounted()) V.ta.focus();
+  }
+  // VOXLINK 逐字稿：要先在同一個瀏覽器登入 VoxLink（同站 cookie）
+  async function pickVox() {
+    if (S.gen) { U.toast("生圖模式只用文字描述，先關掉「生圖」再加入逐字稿"); return; }
+    const w = document.createElement("div"); w.className = "cx-modal";
+    w.innerHTML = `<div class="cx-dialog cx-pick" role="dialog" aria-modal="true" aria-labelledby="cx-vox-t"><h2 id="cx-vox-t">加入 VOXLINK 逐字稿</h2><div class="cx-pick-list" data-voxlist><p>讀取中…</p></div><div class="cx-dlg-btns"><button type="button" class="btn" data-x>關閉</button></div></div>`;
+    document.body.appendChild(w);
+    const prev = document.activeElement;
+    const close = () => { w.remove(); document.removeEventListener("keydown", onKey, true); if (prev && prev.isConnected) prev.focus(); };
+    const onKey = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+    document.addEventListener("keydown", onKey, true);
+    w.addEventListener("pointerdown", e => { if (e.target === w) close(); });
+    w.querySelector("[data-x]").onclick = close; w.querySelector("[data-x]").focus();
+    const el = w.querySelector("[data-voxlist]");
+    let r = null, d = null;
+    try { r = await fetch(`${VOX}/recordings?limit=100`, { signal: AbortSignal.timeout(12000) }); d = r.ok ? await r.json() : null; } catch {}
+    if (!w.isConnected) return;
+    if (!d || !Array.isArray(d.recordings)) {
+      el.innerHTML = r && r.status === 401 ? `<p>要先登入 VoxLink 才讀得到你的逐字稿。登入後回到這裡再選一次。</p><p><a class="btn primary" href="/voxlink/" target="_blank" rel="noopener">到 VoxLink 登入</a></p>` : `<p>VoxLink 沒有回應，請稍後再試。</p>`;
+      return;
+    }
+    const l = d.recordings.filter(x => x && x.transcript_version);
+    el.innerHTML = l.length ? l.map(x => `<button type="button" data-rec="${+x.id}" data-name="${esc(x.filename)}"><b>${esc(x.filename)}</b><small>${esc([x.course_name, x.topic, x.duration_s ? Math.round(x.duration_s / 60) + " 分鐘" : ""].filter(Boolean).join(" · "))}</small></button>`).join("") : `<p>還沒有轉好的逐字稿。</p>`;
+    el.onclick = async e => {
+      const b = e.target.closest("[data-rec]"); if (!b) return;
+      const name = b.dataset.name; close();
+      let t = null; try { const tr = await fetch(`${VOX}/recordings/${+b.dataset.rec}/transcript?format=txt`); if (tr.ok) t = await tr.text(); } catch {}
+      if (t == null) { U.toast(`逐字稿讀不到：${name}`); return; }
+      addText(name, "VOXLINK", t);
+    };
+  }
   function ensureVision() {
     const cur = MODELS.find(m => m.id === S.model); if (cur && cur.vision) return;
     const v = MODELS.find(m => m.vision); if (!v) return;
@@ -868,11 +1000,11 @@
     if (!mounted()) return;
     const text = V.ta.value.trim();
     if (S.gen) return sendImage(text);
-    if (!text && !S.pics.length) return;
+    if (!text && !S.pics.length && !S.files.length) return;
     if (S.live) { U.toast(liveHere() ? "還在回應中，可以先按停止" : "另一個對話還在回應，請稍候"); return; }
-    const pics = S.pics.slice();
-    ensureConv(text || "看圖");
-    S.msgs.push({ id: uid(), role: "user", content: text || "（請看圖）", ...(pics.length ? { images: pics } : {}), t: now() });
+    const pics = S.pics.slice(), files = S.files.slice();
+    ensureConv(text || (files[0] && files[0].name) || "看圖");
+    S.msgs.push({ id: uid(), role: "user", content: text || (pics.length ? "（請看圖）" : ""), ...(pics.length ? { images: pics } : {}), ...(files.length ? { files } : {}), t: now() });
     S.err = null; commit(S.cur, S.msgs); clearComposer(); togglePop(false);
     runChat(S.cur);
   }
@@ -894,19 +1026,21 @@
     if (S.live) return;
     const sys = systemFor(conv), hist = msgsOf(conv).filter(x => !x.gen && x.kind !== "image");
     const withImg = hist.map((x, i) => (x.images && x.images.length ? i : -1)).filter(i => i >= 0).slice(-2);
-    const body = { model: S.model, stream: true, messages: [...(sys ? [{ role: "system", content: sys }] : []), ...hist.map((x, i) => ({ role: x.role, content: withImg.includes(i) ? [{ type: "text", text: x.content }, ...x.images.map(u => ({ type: "image_url", image_url: { url: u } }))] : (x.role === "assistant" ? splitThink(x.content).content : x.content) }))] };
+    // include_usage：伺服器回報字詞數，才算得出「每秒 N 字詞」和對話長度
+    const body = { model: S.model, stream: true, stream_options: { include_usage: true }, messages: [...(sys ? [{ role: "system", content: sys }] : []), ...hist.map((x, i) => ({ role: x.role, content: withImg.includes(i) ? [{ type: "text", text: msgText(x) || "請看圖" }, ...x.images.map(u => ({ type: "image_url", image_url: { url: u } }))] : (x.role === "assistant" ? splitThink(x.content).content : msgText(x) || "（附圖）") }))] };
     // 深入思考關閉：請模型跳過推理直接回答（各模型可在 models[].fast 指定等級）
     if (CFG.think && !S.think) { const mm = MODELS.find(x => x.id === S.model); body.reasoning_effort = (mm && mm.fast) || "none"; }
-    const L = S.live = { conv, reply: "", thought: "", gpu: "", t0: now(), ctrl: new AbortController(), model: S.model, stopped: false };
+    const L = S.live = { conv, reply: "", thought: "", gpu: "", t0: now(), t1: 0, usage: null, finish: "", ctrl: new AbortController(), model: S.model, stopped: false };
     S.err = null;
     if (conv === S.cur) drawThread();
     drawList();
     const tick = setInterval(() => { if (!L.reply) paintLive(); }, 1000);
-    let fail = "";
+    let fail = "", badKey = false;
     try {
       const r = await fetch(ENDPOINT, { method: "POST", headers: hdrs(), body: JSON.stringify(body), signal: L.ctrl.signal });
       if (!r.ok) {
         let d = null; try { d = await r.clone().json(); } catch {}
+        badKey = !gpuBusy(d) && (r.status === 401 || r.status === 403);
         fail = gpuBusy(d) || (r.status === 401 || r.status === 403 ? "金鑰不對或沒有權限（校外連線也會被擋）。到左下角「設定」重新輸入 API 金鑰。"
           : r.status >= 502 && r.status <= 504 ? `模型主機沒有回應（HTTP ${r.status}）。可能在保留時段、重開機中，或還沒接上。`
           : `伺服器回應錯誤（HTTP ${r.status}）${apiMsg(d)}`);
@@ -927,9 +1061,11 @@
             try {
               const data = JSON.parse(d), busy = gpuBusy(data);
               if (busy) { fail = busy; continue; }
-              const dl = (data.choices && data.choices[0] && data.choices[0].delta) || {};
+              const ch = (data.choices && data.choices[0]) || {}, dl = ch.delta || {};
+              if (data.usage) L.usage = data.usage;
+              if (ch.finish_reason) L.finish = ch.finish_reason;
               L.reply += dl.content || ""; L.thought += dl.reasoning || dl.reasoning_content || "";
-              if (dl.content || dl.reasoning || dl.reasoning_content) L.gpu = "";
+              if (dl.content || dl.reasoning || dl.reasoning_content) { L.gpu = ""; if (!L.t1) L.t1 = now(); }
             } catch {}
           }
           if (now() - last > 60) { last = now(); paintLive(); }
@@ -937,23 +1073,64 @@
       } else {
         const data = await r.json(), msg = (data.choices && data.choices[0] && data.choices[0].message) || {};
         fail = gpuBusy(data); L.reply = msg.content || ""; L.thought = msg.reasoning || msg.reasoning_content || "";
+        L.usage = data.usage || null; L.finish = (data.choices && data.choices[0] && data.choices[0].finish_reason) || "";
       }
     } catch (err) {
       if (!L.stopped) fail = `連不到模型（${err.message}）。確認是在校內網路，稍後再試。`;
     } finally { clearInterval(tick); }
     S.live = null;
     if (exists(conv)) {
-      if (fail && !L.reply) setErr(conv, fail, true, false);
+      if (fail && !L.reply) setErr(conv, fail, true, false, badKey);
       else if (L.reply || L.thought || !L.stopped) {
+        // 速度＝輸出字詞數 ÷ 從第一個字到結束的時間；耗時＝從送出到結束（含排隊與載入）
+        const end = now(), out = L.usage && L.usage.completion_tokens, gen = L.t1 ? (end - L.t1) / 1000 : 0;
+        const tps = out && gen > 0.3 && !L.stopped ? Math.round(out / gen) : 0;
+        const note = L.finish === "length" ? "到達長度上限，回答在這裡停下來。" : fail && L.reply ? (L.stopped ? "" : "連線中斷，回答沒有寫完。") : "";
+        const stats = { secs: +((end - L.t0) / 1000).toFixed(1), ...(tps ? { tps } : {}), ...(L.usage && L.usage.total_tokens ? { ctx: L.usage.total_tokens } : {}), ...(note ? { fail: note } : {}) };
         const m = msgsOf(conv);
-        m.push({ id: uid(), role: "assistant", content: L.reply || (L.stopped ? "" : L.thought ? "（模型只產生了思考內容，沒有給出回答）" : "（模型沒有回應內容）"), ...(L.thought ? { reasoning: L.thought } : {}), model: L.model, ...(L.stopped ? { stopped: true } : {}), t: now() });
+        m.push({ id: uid(), role: "assistant", content: L.reply || (L.stopped ? "" : L.thought ? "（模型只產生了思考內容，沒有給出回答）" : "（模型沒有回應內容）"), ...(L.thought ? { reasoning: L.thought } : {}), model: L.model, ...(L.stopped ? { stopped: true } : {}), stats, t: end });
         commit(conv, m);
       }
+      if (!L.stopped) notifyDone(conv, !!(fail && !L.reply));
     }
     if (conv === S.cur) drawThread(); else syncSend();
     drawList();
   }
-  function setErr(conv, text, retry, draw = true) { S.err = { conv, text, retry: !!retry }; if (draw && conv === S.cur) drawThread(); }
+  function setErr(conv, text, retry, draw = true, key = false) { S.err = { conv, text, retry: !!retry, key: !!key }; if (draw && conv === S.cur) drawThread(); }
+
+  /* ── 回答完成通知：人在別的對話、別的頁面或別的分頁時才跳（設定裡可關） ── */
+  const notes = [];
+  function notifyDone(conv, failed) {
+    if (pref("mute")) return;
+    if (!document.hidden && mounted() && S.view === "chat" && S.cur === conv) return;
+    const c = convOf(conv); if (!c) return;
+    let box = document.querySelector(".cx-notes");
+    if (!box) { box = document.createElement("div"); box.className = "cx-notes"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); document.body.appendChild(box); }
+    const n = document.createElement("div"); n.className = "cx-notice" + (failed ? " bad" : "");
+    n.innerHTML = `<span class="dot" aria-hidden="true"></span><div><b>${failed ? "對話沒有完成" : "回答好了"}</b><span>${esc(c.title)}</span><a href="#/chat/${esc(conv)}" data-n="go">看結果</a></div><button type="button" data-n="x" aria-label="關閉通知">${ic("x")}</button>`;
+    n.onclick = e => { const b = e.target.closest("[data-n]"); if (b) n.remove(); };
+    box.appendChild(n); notes.push(n);
+    while (notes.length > 3) notes.shift().remove();
+  }
+
+  /* ── 把回答存成專案參考檔（Pulse 的「存到知識庫」：伺服器端知識庫還沒接上，先存在這台瀏覽器的專案裡） ── */
+  async function saveToProject(x) {
+    const text = splitThink(x.content).content.trim();
+    if (!text) { U.toast("這則回答沒有內容可以存"); return; }
+    const conv = convOf(S.cur), cur = projById(conv && conv.project);
+    const names = S.projects.map(p => p.name);
+    const v = await modal({ title: "存到專案", text: `這則回答會存成專案的參考檔案，之後專案裡的對話都會帶著它。只存在這台瀏覽器。${names.length ? `現有專案：${names.join("、")}。` : ""}輸入新名稱會建立新專案。`, input: true, value: cur ? cur.name : names[0] || "", placeholder: "專案名稱", ok: "存入", max: 60 });
+    if (v === null || !v.trim()) return;
+    const name = v.trim().slice(0, 60);
+    const p = S.projects.find(y => y.name === name) || (await createProject(name)); if (!p) return;
+    if (p.files.length >= FILE_COUNT) { U.toast(`每個專案最多 ${FILE_COUNT} 個檔案`); return; }
+    const fname = `${titleFrom(conv ? conv.title : "回答").replace(/[\\/:*?"<>|…]/g, "").slice(0, 40)}-回答-${stamp(x.t)}.md`;
+    p.files.push({ id: uid(), name: fname, size: new Blob([text]).size, text, added: now() });
+    if (!(await saveProj(p))) { p.files.pop(); return; }
+    S.openProj.add(p.id);
+    const b = budgetOf(p);
+    U.toast(`已存到「${p.name}」的參考檔案${b.over ? "（已超過字數上限，部分不會送出）" : ""}`);
+  }
   function retry() {
     S.err = null;
     const last = S.msgs[S.msgs.length - 1];
@@ -997,7 +1174,7 @@
     const x = findMsg(conv, mid); if (!x) return;
     if (!JOBS) return failJob(conv, mid, "內容檔沒有設定生圖服務。");
     if (CFG.auth && !pref("key")) { const ok = await askKey(); if (!ok) return failJob(conv, mid, "需要 API 金鑰才能生圖。到左下角「設定」輸入。"); }
-    const o = x.opts || {}, body = { prompt: x.prompt, n: o.n || 1, size: o.size || "1024x1024", mode: x.mode || "generate" };
+    const o = x.opts || {}, body = { prompt: x.prompt, n: o.n || 1, size: o.size || "1024x1024", mode: x.mode || "generate", model: GMODELS.some(m => m[0] === o.model) ? o.model : "zimage" };
     if (o.seed !== "" && o.seed != null && Number.isFinite(+o.seed)) body.seed = Math.trunc(+o.seed);
     if (pic) body.image = pic;   // 修圖開放時依後端實際欄位名稱調整
     try {
@@ -1196,6 +1373,61 @@
     if (added) { S.convs.sort((a, b) => b.updated - a.updated); saveIndex(); }
     setPref("v2", "1");
   }
+  /* Pulse（portal/pulse/，2026-12-17 併進這裡）的舊資料：第一次載入時搬過來。
+     來源：IndexedDB「pulse」/ convs，localStorage pulse.model、pulse.think、pulse.mute。
+     舊資料一律不動，先保留一個版本（使用者出問題還能回頭找）；下一版確認沒問題後再刪 pulse 資料庫與 pulse.* key。
+     搬過的對話 id 是「pulse-<原 id>」，重跑不會重複；全部搬成功才記 pulse-migrated，沒搬完（例如空間不足）下次載入再試。 */
+  function readPulse() {
+    return new Promise(res => {
+      if (!window.indexedDB) return res(null);
+      let r; try { r = indexedDB.open("pulse"); } catch { return res(null); }
+      // 沒有這個資料庫時 open 會新建一個空的：中止建立，當作沒有舊資料
+      r.onupgradeneeded = () => { try { r.transaction.abort(); } catch {} };
+      r.onerror = () => res(null);              // 包含上面中止建立的情況
+      r.onblocked = () => res(undefined);       // undefined＝這次讀不到，下次再試
+      r.onsuccess = () => {
+        const d = r.result;
+        if (!d.objectStoreNames.contains("convs")) { d.close(); return res(null); }
+        const q = d.transaction("convs", "readonly").objectStore("convs").getAll();
+        q.onsuccess = () => { d.close(); res(q.result || []); };
+        q.onerror = () => { d.close(); res(null); };
+      };
+      setTimeout(() => res(undefined), 4000);
+    });
+  }
+  async function migratePulse() {
+    if (pref("pulse-migrated")) return;
+    const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+    if (!pref("model") && MODELS.some(m => m.id === lsGet("pulse.model"))) setPref("model", lsGet("pulse.model"));
+    if (!pref("think") && lsGet("pulse.think") === "1") setPref("think", "1");
+    if (!pref("mute") && lsGet("pulse.mute") === "1") setPref("mute", "1");
+    const old = await readPulse();
+    if (old === undefined) return;
+    if (!old) { setPref("pulse-migrated", "1"); return; }
+    let moved = 0, failed = 0;
+    for (const c of old) {
+      if (!c || !c.id || !Array.isArray(c.msgs)) continue;
+      const id = "pulse-" + c.id; if (exists(id)) continue;
+      const msgs = c.msgs.filter(x => x && (x.role === "user" || x.role === "assistant")).map((x, i) => {
+        const base = { id: `m${i}${id}`, role: x.role, content: String(x.content || ""), t: x.at || c.updated || now() };
+        if (x.role === "user") return { ...base, ...(Array.isArray(x.images) && x.images.length ? { images: x.images } : {}), ...(Array.isArray(x.files) && x.files.length ? { files: x.files.map(f => ({ name: String(f.name || "附件"), src: f.src || "", text: String(f.text || ""), ...(f.cut ? { cut: f.cut } : {}) })) } : {}) };
+        const m = x.meta || {};
+        return { ...base, ...(x.reasoning ? { reasoning: x.reasoning } : {}), ...(m.model ? { model: m.model } : {}), ...(m.stopped ? { stopped: true } : {}),
+          stats: { ...(m.secs ? { secs: m.secs } : {}), ...(m.tps ? { tps: m.tps } : {}), ...(m.ctx ? { ctx: m.ctx } : {}), ...(m.fail ? { fail: m.fail } : {}) } };
+      });
+      if (!msgs.length) continue;
+      // 先存訊息，存得下才加進清單；附圖太大就去圖再試一次
+      let ok = setPref("c." + id, JSON.stringify(msgs));
+      if (!ok) ok = setPref("c." + id, JSON.stringify(msgs.map(x => (x.images ? { ...x, images: undefined, lostImages: true } : x))));
+      if (!ok) { failed++; continue; }
+      const t = c.updated || c.created || now();
+      S.convs.push({ id, title: String(c.title || titleFrom((msgs.find(x => x.role === "user") || {}).content)).slice(0, 80), project: null, created: c.created || t, updated: t, ...(c.star ? { star: true } : {}) });
+      moved++;
+    }
+    if (moved) { S.convs.sort((a, b) => b.updated - a.updated); saveIndex(); }
+    if (failed) U.toast(`有 ${failed} 個 Pulse 舊對話太大，瀏覽器放不下，下次開啟會再試`);
+    else { setPref("pulse-migrated", "1"); if (moved) U.toast(`已把 ${moved} 個 Pulse 對話搬到這裡`); }
+  }
   // 重新整理後接回還沒完成的生圖工作
   function resumeJobs() {
     for (const c of S.convs) {
@@ -1215,6 +1447,7 @@
     const base = ENDPOINT.replace(/\/chat\/completions\/?$/, "");
     JOBS = CFG.imageEndpoint || (base && base !== ENDPOINT ? base + "/images/jobs" : "");
     BUDGET = +CFG.projectBudget > 0 ? +CFG.projectBudget : 24000;
+    CTX = +CFG.ctx > 0 ? +CFG.ctx : 16384;
   }
   async function boot() {
     const c = jpref("convs", []); S.convs = Array.isArray(c) ? c.filter(x => x && x.id) : [];
@@ -1222,11 +1455,12 @@
     catch { S.projects = []; }
     S.projects.sort((a, b) => (b.updated || 0) - (a.updated || 0));
     await migrate();
+    await migratePulse();
     S.convs.sort((a, b) => (b.updated || 0) - (a.updated || 0));
     S.model = MODELS.some(m => m.id === pref("model")) ? pref("model") : MODELS[0] ? MODELS[0].id : "default";
     S.think = !!pref("think");
     const g = jpref("genopts", null);
-    if (g && typeof g === "object") S.genOpts = { n: [1, 2, 3, 4].includes(+g.n) ? +g.n : 1, size: SIZES.some(s => s[0] === g.size) ? g.size : "1024x1024", seed: /^\d{1,10}$/.test(String(g.seed)) ? String(g.seed) : "" };
+    if (g && typeof g === "object") S.genOpts = { n: [1, 2, 3, 4].includes(+g.n) ? +g.n : 1, size: SIZES.some(s => s[0] === g.size) ? g.size : "1024x1024", seed: /^\d{1,10}$/.test(String(g.seed)) ? String(g.seed) : "", model: GMODELS.some(m => m[0] === g.model) ? g.model : "zimage" };
     S.sideOff = pref("side") === "off";
     const op = jpref("openproj", []); S.openProj = new Set(Array.isArray(op) ? op : []);
     resumeJobs();

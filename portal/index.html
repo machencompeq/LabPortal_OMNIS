@@ -892,7 +892,7 @@ a.rec:hover{border-color:var(--ink-3)}
       ${isTool01 ? "" : `<p class="hint">基本資料在 portal/apps.js 的 ${esc(a.id)}；下載、後台、紀錄在 ${a.content ? esc(a.content) : `portal/content/${esc(a.id)}.js（尚未建立，格式見 docs/內容檔格式.md）`}。</p>`}`;
     const actions = $("#actions");
     if (isTool01) {
-      actions.innerHTML = `<a class="btn primary" href="#/chat">${icon("chat")}<span>開始對話</span></a><a class="btn" href="pulse/">${icon("external")}<span>開啟 Pulse</span></a><a class="btn" href="#/admin">${icon("server")}<span>共用後台預覽</span></a>`;
+      actions.innerHTML = `<a class="btn primary" href="#/chat">${icon("chat")}<span>開始對話</span></a><a class="btn" href="#/admin">${icon("server")}<span>共用後台預覽</span></a>`;
     } else {
       actions.innerHTML = a.url ? `<a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener">${icon("external")}<span>開啟應用</span></a>` : "";
     }
@@ -993,7 +993,7 @@ a.rec:hover{border-color:var(--ink-3)}
     const recent = window.OMNIS_CHAT ? window.OMNIS_CHAT.recent("TOOL-01", 4) : [];
     const when = t => { const d = new Date(t); return isNaN(d) ? "" : `${d.getMonth() + 1}/${d.getDate()}`; };
     el.innerHTML = `<div class="cx-entry">
-      <div class="cx-entry-top"><div class="ico">${icon("chat")}</div><div><h3>OMNIS 對話</h3><p>全頁對話介面：側欄管理對話與自建專案（指示＋參考檔案），可附圖給看圖模型、切換深入思考，也能用「生圖」從文字產生圖片。紀錄只存在這台瀏覽器。</p></div><a class="btn primary" href="#/chat">${icon("chat")}<span>開始新對話</span></a></div>
+      <div class="cx-entry-top"><div class="ico">${icon("chat")}</div><div><h3>OMNIS 對話</h3><p>全頁對話介面：側欄管理對話與自建專案（指示＋參考檔案），可附圖給看圖模型、附加文字檔或 VOXLINK 逐字稿、切換深入思考，也能用「生圖」從文字產生圖片。回答下方會標出速度與耗時。紀錄只存在這台瀏覽器。</p></div><a class="btn primary" href="#/chat">${icon("chat")}<span>開始新對話</span></a></div>
       ${recent.length ? `<div class="cx-entry-recent"><span class="k">最近的對話</span>${recent.map(x => `<a href="#/chat/${encodeURIComponent(x.id)}"><span>${esc(x.title)}</span><small>${when(x.updated)}</small></a>`).join("")}</div>` : ""}
     </div>`;
   }

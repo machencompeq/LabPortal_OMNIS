@@ -1,5 +1,14 @@
 # Pulse 介面實作說明（2026-12-16）
 
+> **2026-12-17：Pulse 已併入 Portal 的「OMNIS 對話」（`#/chat`，程式在 `portal/chat.js`），只剩一個對話入口。**
+> `/pulse/` 現在只會轉到 `../#/chat`；`app.js`、`demo.js`、`pulse.css` 已刪除，`lib.js` 留給 `pulse-tests/` 用。
+> 搬過去的功能：回答下方「模型 · 每秒 N 字詞 · N 秒完成」、對話長度、附加文字檔與 VOXLINK 逐字稿、星號、回答完成通知（設定可關）、
+> 「存到專案」（取代還沒接上的「存到知識庫」，存成專案參考檔，只在這台瀏覽器）、金鑰錯誤時的「重新輸入金鑰」。
+> 沒搬的：我的任務、服務狀態／佇列／排程（共用後台「算力與佇列」「VoxLink 作業」負責）、模型頁（TOOL-01 頁的「模型」）、
+> 程式助手（只有貼上指令，見 `LOCALLLM/opencode.jsonc.example`）、設定裡的連接器／外掛／MCP（都還沒接上）、示範模式。
+> 舊資料：第一次開 OMNIS 對話時，IndexedDB `pulse` 的對話和 `pulse.model`／`pulse.think`／`pulse.mute` 會搬過去；舊資料先保留一個版本，下一版再刪。
+> 以下是合併前的說明，留作紀錄。
+
 設計來源：`designs/pulse-llm-ui/`（規格 .md 與可點擊原型）。網頁在 `portal/pulse/`，跟 Portal 一樣是靜態檔，不用編譯。
 
 - 正式畫面：`/pulse/`
