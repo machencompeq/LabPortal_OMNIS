@@ -58,7 +58,10 @@ def import_schedule(s, owner_id: int, schedule: dict, source_name: str, tz_name:
                           payload={"notices": schedule.get("notices", [])[:200],
                                    "source_last_run": schedule.get("source_last_run", ""),
                                    "terms": schedule.get("terms", []),
-                                   "courses": [{"name": c["name"], "slots": c.get("slots", [])}
+                                   # id、term、teacher 給學習資料庫自動建課程用（2026-12）
+                                   "courses": [{"name": c["name"], "slots": c.get("slots", []),
+                                                "id": str(c.get("id", ""))[:40], "term": c.get("term", ""),
+                                                "teacher": (c.get("teacher") or "")[:120]}
                                                for c in schedule.get("courses", [])]})
     s.add(snap)
     s.flush()

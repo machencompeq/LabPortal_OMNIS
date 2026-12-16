@@ -8,7 +8,7 @@
 ## 狀態
 - 對帳表：`portal/apps.js` 的 `TOOL-02`
 - 目前：**2026-12-14 上線**：https://omnis.140-115-82-165.sslip.io/voxlink/ （只限校內 IP）。網頁不用登入（VM `.env` 設 `VOXLINK_OPEN_ACCESS=1`，負責人 2026-12-14 決定）：校內網路的任何人都能看、下載、刪除錄音。worker 與 NoteDistill 金鑰仍在主機 `Datacenter\_private\VoxLink-登入金鑰.txt`。
-- 部署：VM `~/voxlink`（`deploy/vm/docker-compose.yml`，容器 `voxlink`，資料 `~/voxlink/data`，金鑰 `~/voxlink/.env`），NPM 在 omnis 網域加 `/voxlink/`（`deploy/vm/npm-location.conf`，改前備份在 `~/backup/npm-http.conf.*-before-voxlink`）。更新程式：把 `Dockerfile requirements-server.txt index.html voxlink-live.js voxlink/` 複製到 `~/voxlink/app` 後 `docker compose up -d --build`。
+- 部署：VM `~/voxlink`（`deploy/vm/docker-compose.yml`，容器 `voxlink`，資料 `~/voxlink/data`，金鑰 `~/voxlink/.env`），NPM 在 omnis 網域加 `/voxlink/`（`deploy/vm/npm-location.conf`，改前備份在 `~/backup/npm-http.conf.*-before-voxlink`）。更新程式：把 `Dockerfile requirements-server.txt index.html voxlink-live.js library.html voxlink/` 複製到 `~/voxlink/app` 後 `docker compose up -d --build`。
 - 轉錄：主機工作排程器「VoxLink 轉錄」登入後跑 `host/start-worker.ps1`，log 在 `%LOCALAPPDATA%\VoxLink\worker.log`。定稿 Qwen3-ASR-1.7B（`.venv-qwen`），模型不在 VM。
 
 ## 組成
@@ -17,6 +17,7 @@
 |---|---|---|
 | 網頁 | 由 API 提供（`/`） | `index.html`、`voxlink-live.js`（即時錄音）。直接用瀏覽器開檔案時是離線模式：只命名、下載，不轉錄 |
 | API | VM `140.115.82.165`（容器） | `voxlink/api.py`、`voxlink/live.py`（即時錄音）、`voxlink/schedule_sync.py`（EEClass 匯入）、`Dockerfile`、`requirements-server.txt` |
+| 學習資料庫 | 同一個 API 容器，網頁 `/learn/` | `library.html`、`voxlink/library.py`（`/api/v1/library/*`）。筆記、教材、考古題依學期／課程／週次整理，見 [docx/學習資料庫規劃.md](docx/學習資料庫規劃.md) |
 | EEClass 整理 | API 內，也可單獨執行 | `voxlink/eeclass.py`：把 eeclass-app 的 `app_data.json` 整理成每一堂課（只用標準函式庫） |
 | ASR Worker | GPU 主機 `DESKTOP-UM87FMH`（Windows 原生） | `voxlink/worker.py`、`voxlink/asr.py`、`voxlink/gpu.py`、`requirements-worker.txt` |
 | 顯存量測 | GPU 主機 | `tools/measure_asr.py` |

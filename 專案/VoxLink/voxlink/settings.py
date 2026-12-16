@@ -22,6 +22,7 @@ class Settings:
     notedistill_token: str = field(default_factory=lambda: _env("VOXLINK_NOTEDISTILL_TOKEN"))
     timezone: str = field(default_factory=lambda: _env("VOXLINK_TZ", "Asia/Taipei"))
     max_upload_mb: int = field(default_factory=lambda: int(_env("VOXLINK_MAX_UPLOAD_MB", "1024")))
+    library_max_mb: int = field(default_factory=lambda: int(_env("VOXLINK_LIBRARY_MAX_MB", "500")))   # 學習資料庫單檔上限
     match_buffer_min: int = field(default_factory=lambda: int(_env("VOXLINK_MATCH_BUFFER_MIN", "10")))
     lease_min: int = field(default_factory=lambda: int(_env("VOXLINK_LEASE_MIN", "180")))
     max_attempts: int = field(default_factory=lambda: int(_env("VOXLINK_MAX_ATTEMPTS", "3")))
@@ -44,3 +45,7 @@ class Settings:
     @property
     def live_dir(self) -> Path:
         return self.data_dir / "live"
+
+    @property
+    def library_dir(self) -> Path:
+        return self.data_dir / "library"

@@ -4,7 +4,7 @@ WORKDIR /srv/voxlink
 COPY requirements-server.txt .
 RUN pip install --no-cache-dir -r requirements-server.txt
 COPY voxlink/ voxlink/
-COPY index.html voxlink-live.js ./
+COPY index.html voxlink-live.js library.html ./
 RUN useradd -r -u 10001 voxlink && mkdir -p /data && chown voxlink /data
 USER voxlink
 ENV VOXLINK_DATA_DIR=/data

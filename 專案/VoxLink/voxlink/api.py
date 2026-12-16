@@ -740,12 +740,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ── 即時轉錄、EEClass 課表自動匯入（各自的模組）──────────────────────
     from types import SimpleNamespace
-    from . import live, schedule_sync
+    from . import library, live, schedule_sync
     ctx = SimpleNamespace(cfg=cfg, Sessions=Sessions, Owner=Owner, DB=DB, worker=worker, get_rec=get_rec,
                           apply_match=apply_match, review_status=review_status, sync_handoff=sync_handoff,
                           out=out, local=local, iso_local=iso_local, as_utc=as_utc, log_event=log_event)
     live.register(app, ctx)
     schedule_sync.register(app, ctx)
+    library.register(app, ctx)          # 學習資料庫：/api/v1/library/*，網頁 /learn/
 
     return app
 

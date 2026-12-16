@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f6">
+  <!-- API 位置：網頁在 /learn/，NPM 把 /learn/api/ 轉給容器的 /api/；要換位置改這裡 -->
+  <meta name="library-api" content="./api/v1/library">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Crect width=%2724%27 height=%2724%27 rx=%276%27 fill=%27%23137a74%27/%3E%3Cpath d=%27M6 6.5h5a2 2 0 0 1 2 2V18a1.6 1.6 0 0 0-1.6-1.6H6zM18 6.5h-3a2 2 0 0 0-2 2V18a1.6 1.6 0 0 1 1.6-1.6H18z%27 fill=%27none%27 stroke=%27white%27 stroke-width=%271.6%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
+  <title>學習資料庫</title>
+  <style>
+    /* 色票沿用 VoxLink index.html */
+    :root {
+      color-scheme: light;
+      --bg: #f5f7f6; --surface: #fff; --ink: #1d2927; --muted: #78827f; --line: #e6ebe8;
+      --teal: #0e7c86; --teal-dark: #09636b; --teal-soft: #e8f4f2; --orange: #b4600f; --red: #bd4d4d; --green: #2f8a5f;
+      --shadow: 0 12px 36px rgba(34, 57, 51, .055);
+      font-family: "IBM Plex Sans", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); min-width: 320px; font-size: 13px; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--teal-dark); }
+    svg.i { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    [hidden] { display: none !important; }
+
+    .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 22px; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--line); backdrop-filter: blur(6px); }
+    .brand { display: flex; align-items: center; gap: 10px; margin-right: 8px; }
+    .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #fff; background: var(--teal); }
+    .brand-mark svg { width: 19px; height: 19px; }
+    .brand-name { font-weight: 750; font-size: 17px; letter-spacing: -.02em; white-space: nowrap; }
+    .brand-name span { color: var(--muted); font-weight: 500; font-size: 11px; margin-left: 6px; letter-spacing: .04em; }
+    .term-box { display: flex; align-items: center; gap: 6px; }
+    .term-box select { min-height: 34px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0 8px; font-weight: 650; }
+    .search { flex: 1 1 220px; max-width: 420px; display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 0 10px; min-height: 34px; }
+    .search input { border: 0; outline: 0; flex: 1; min-width: 0; background: transparent; }
+    .top-actions { display: flex; gap: 8px; margin-left: auto; }
+    .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; text-decoration: none; color: var(--ink); }
+    .btn:hover { border-color: #b8cfca; background: #fbfdfc; }
+    .btn.primary { color: #fff; background: var(--teal); border-color: var(--teal); }
+    .btn.primary:hover { background: var(--teal-dark); }
+    .btn.danger { color: var(--red); }
+    .btn.small { padding: 4px 8px; font-size: 11px; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .icon-btn { width: 30px; height: 30px; border: 1px solid transparent; border-radius: 7px; display: inline-grid; place-items: center; background: transparent; color: #5f6b67; }
+    .icon-btn:hover { border-color: var(--line); background: #fff; }
+    .login-bar { display: flex; gap: 8px; align-items: center; padding: 10px 22px; background: #fff8ed; border-bottom: 1px solid #f3e5cd; color: #7d613d; }
+    .login-bar input { border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; }
+
+    .shell { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: calc(100vh - 60px); }
+    .side { border-right: 1px solid var(--line); background: #fff; padding: 14px 10px 30px; position: sticky; top: 59px; height: calc(100vh - 59px); overflow: auto; }
+    .side h3 { margin: 18px 8px 6px; font-size: 11px; color: var(--muted); letter-spacing: .08em; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .nav-btn { width: 100%; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: #4c5955; text-align: left; font-weight: 600; }
+    .nav-btn:hover { background: #f5f8f7; color: var(--teal-dark); }
+    .nav-btn[aria-current="true"] { background: var(--teal-soft); color: var(--teal-dark); }
+    .nav-btn .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nav-btn .count { font-size: 10px; color: var(--muted); background: #eef2f0; border-radius: 10px; padding: 1px 7px; }
+    .nav-btn.archived .name { color: #9aa39f; text-decoration: line-through; }
+    .side-foot { margin: 14px 8px 0; color: var(--muted); font-size: 11px; display: flex; gap: 6px; align-items: center; }
+
+    main { min-width: 0; padding: 20px 26px 120px; max-width: 1200px; width: 100%; }
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+    .eyebrow { color: var(--teal); font-weight: 750; font-size: 11px; letter-spacing: .12em; }
+    h1 { margin: 4px 0 4px; font-size: clamp(22px, 2.6vw, 30px); letter-spacing: -.03em; }
+    .sub { color: var(--muted); font-size: 12px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 20px; padding: 2px 9px; font-size: 11px; background: #eef2f0; color: #55625e; }
+    .chip.teal { background: var(--teal-soft); color: var(--teal-dark); }
+    .chip.orange { background: #fff1e0; color: var(--orange); }
+    .chip.red { background: #fdecec; color: var(--red); }
+    .tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: 14px; scrollbar-width: thin; }
+    .tab { border: 0; background: transparent; padding: 9px 12px; font-weight: 650; color: #6b7772; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .tab[aria-selected="true"] { color: var(--teal-dark); border-bottom-color: var(--teal); }
+    .tab .n { font-size: 10px; color: var(--muted); margin-left: 3px; }
+
+    .dropzone { border: 1.5px dashed #b9d1cc; border-radius: 11px; background: #f8fbfa; padding: 12px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .dropzone.over { background: var(--teal-soft); border-color: var(--teal); }
+    .dropzone strong { font-size: 12px; }
+    .dropzone .hint { color: var(--muted); font-size: 11px; flex: 1 1 180px; }
+    .dropzone label { font-size: 11px; color: #68736f; display: flex; align-items: center; gap: 4px; }
+    .dropzone select, .dropzone input[type=date], .field input, .field select, .field textarea { border: 1px solid var(--line); border-radius: 7px; background: #fff; padding: 5px 8px; min-height: 32px; }
+    .field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(14,124,134,.1); }
+
+    .weeks { display: grid; gap: 10px; }
+    .week { background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 10px 14px; box-shadow: var(--shadow); }
+    .week.now { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(14,124,134,.12); }
+    .week.over { background: var(--teal-soft); border-color: var(--teal); }
+    .week.empty { box-shadow: none; background: #fbfcfc; padding: 7px 14px; }
+    .week-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .week-no { font-weight: 750; font-size: 13px; min-width: 52px; }
+    .week-meta { color: var(--muted); font-size: 11px; flex: 1; min-width: 0; }
+    .week-body { margin-top: 6px; }
+
+    .list { list-style: none; margin: 0; padding: 0; }
+    .row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 4px; border-top: 1px solid #f0f2f1; cursor: pointer; border-radius: 6px; }
+    .row:first-child { border-top: 0; }
+    .row:hover { background: #f7faf9; }
+    .badge { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: #eff5f3; color: var(--teal); }
+    .badge.rec { background: #fff1ef; color: var(--red); }
+    .badge.pdf { background: #fdecec; color: #b03b3b; }
+    .badge.image { background: #eef3ff; color: #3f5fb0; }
+    .row-title { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row-meta { color: var(--muted); font-size: 11px; margin-top: 2px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .row-side { display: flex; gap: 4px; align-items: center; }
+    .empty { color: #89938f; font-size: 12px; padding: 14px 4px; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; box-shadow: var(--shadow); margin-bottom: 12px; }
+    .card h2 { font-size: 14px; margin: 0 0 6px; }
+    .sol { margin-left: 42px; border-left: 2px solid var(--teal-soft); padding-left: 8px; }
+    .suggest { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+
+    /* 上傳進度：每個檔案一列，完成後清楚顯示存到哪裡 */
+    .uploads { position: fixed; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); max-height: 60vh; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(20,40,36,.18); z-index: 20; }
+    .uploads-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 700; }
+    .uploads-head span { flex: 1; }
+    .uploads ul { list-style: none; margin: 0; padding: 4px 12px 10px; overflow: auto; }
+    .uploads.collapsed ul { display: none; }
+    .up { padding: 8px 0; border-top: 1px solid #f0f2f1; }
+    .up:first-child { border-top: 0; }
+    .up-name { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 12px; }
+    .up-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .up-name small { color: var(--muted); font-weight: 500; flex: 0 0 auto; }
+    .bar { height: 5px; background: #edf1ef; border-radius: 3px; margin: 6px 0 4px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--teal); transition: width .2s; }
+    .up.done .bar i { background: var(--green); }
+    .up.fail .bar i { background: var(--red); }
+    .up-status { font-size: 11px; color: var(--muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .up.done .up-status { color: var(--green); font-weight: 650; }
+    .up.fail .up-status { color: var(--red); }
+
+    .drop-veil { position: fixed; inset: 0; z-index: 15; pointer-events: none; border: 3px dashed var(--teal); background: rgba(14,124,134,.06); display: grid; place-items: center; }
+    .drop-veil div { background: var(--teal); color: #fff; padding: 12px 18px; border-radius: 10px; font-weight: 700; box-shadow: var(--shadow); }
+
+    .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(680px, 100vw); background: #fff; border-left: 1px solid var(--line); box-shadow: -18px 0 50px rgba(20,40,36,.12); z-index: 12; display: flex; flex-direction: column; transform: translateX(105%); transition: transform .2s ease; }
+    .drawer.open { transform: none; }
+    .drawer-head { display: flex; gap: 8px; align-items: flex-start; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .drawer-head h2 { flex: 1; margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+    .drawer-head small { display: block; color: var(--muted); font-weight: 500; font-size: 11px; margin-top: 3px; }
+    .drawer-body { overflow: auto; padding: 14px 16px 40px; }
+    .preview { border: 1px solid var(--line); border-radius: 10px; background: #fafcfb; margin-bottom: 14px; overflow: hidden; }
+    .preview img { display: block; max-width: 100%; margin: 0 auto; }
+    .preview iframe { display: block; width: 100%; height: 70vh; border: 0; background: #fff; }
+    .preview audio, .preview video { display: block; width: 100%; }
+    .preview .none { padding: 18px; color: var(--muted); text-align: center; }
+    .md { padding: 12px 16px; line-height: 1.75; font-size: 13px; overflow-wrap: anywhere; }
+    .md pre { background: #f2f5f4; padding: 10px; border-radius: 7px; overflow: auto; }
+    .md code { background: #f2f5f4; padding: 1px 4px; border-radius: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+    .md pre code { background: none; padding: 0; }
+    .md blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); color: #5f6b67; }
+    .md h1, .md h2, .md h3 { margin: 12px 0 6px; letter-spacing: -.01em; }
+    .md h1 { font-size: 19px; } .md h2 { font-size: 16px; } .md h3 { font-size: 14px; }
+    pre.text { margin: 0; padding: 12px; white-space: pre-wrap; font-size: 12px; max-height: 60vh; overflow: auto; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    .field > span { font-size: 11px; color: #68736f; font-weight: 700; }
+    .field textarea { min-height: 70px; resize: vertical; }
+    .section-title { font-size: 12px; font-weight: 750; margin: 18px 0 6px; color: #42504c; }
+    .ver { display: grid; grid-template-columns: 48px minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #f0f2f1; font-size: 12px; }
+    .ver small { color: var(--muted); display: block; }
+    .scrim { position: fixed; inset: 0; background: rgba(20,30,28,.25); z-index: 11; }
+
+    dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(760px, calc(100vw - 24px)); box-shadow: 0 30px 80px rgba(20,40,36,.25); }
+    dialog::backdrop { background: rgba(20,30,28,.35); }
+    .dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .dlg-head h2 { margin: 0; font-size: 15px; }
+    .dlg-body { padding: 14px 16px; max-height: 70vh; overflow: auto; }
+    .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+    .editor { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .editor textarea { width: 100%; min-height: 46vh; border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-family: ui-monospace, Consolas, "Noto Sans TC", monospace; font-size: 13px; resize: vertical; }
+    .editor .md { border: 1px solid var(--line); border-radius: 8px; min-height: 46vh; max-height: 46vh; overflow: auto; }
+    .term-row { display: grid; grid-template-columns: 70px 1fr 130px 130px 130px auto; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid #f0f2f1; }
+    .term-row input { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; min-width: 0; }
+    .term-row label { font-size: 11px; display: flex; gap: 3px; align-items: center; white-space: nowrap; }
+    .toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; color: #fff; background: #263b36; border-radius: 8px; padding: 10px 15px; font-size: 12px; transition: .2s; z-index: 30; max-width: calc(100vw - 32px); }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+    @media (max-width: 860px) {
+      .topbar { position: static; padding: 10px 12px; gap: 8px; }
+      .brand-name span { display: none; }
+      .top-actions .label { display: none; }
+      .search { order: 5; flex-basis: 100%; max-width: none; }
+      .shell { grid-template-columns: 1fr; }
+      .side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 10px; display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; }
+      .side-foot { display: none; }
+      .side h3 { display: flex; margin: 0; flex: 0 0 auto; }
+      .side h3 > span { display: none; }
+      .side .nav-btn { width: auto; flex: 0 0 auto; border: 1px solid var(--line); }
+      .side .list-wrap { display: contents; }
+      main { padding: 14px 12px 140px; }
+      .form, .editor { grid-template-columns: 1fr; }
+      .editor .md { display: none; }
+      .editor.show-preview .md { display: block; }
+      .editor.show-preview textarea { display: none; }
+      .term-row { grid-template-columns: 1fr 1fr; }
+      .sol { margin-left: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"><svg class="i" viewBox="0 0 24 24"><path d="M4 5.5h6a2 2 0 0 1 2 2V20a1.8 1.8 0 0 0-1.8-1.8H4zM20 5.5h-6a2 2 0 0 0-2 2V20a1.8 1.8 0 0 1 1.8-1.8H20z"/></svg></div>
+      <div class="brand-name">學習資料庫<span>LEARNING LIBRARY</span></div>
+    </div>
+    <div class="term-box">
+      <select id="termSelect" aria-label="學期"></select>
+      <button class="icon-btn" id="termManage" title="管理學期" aria-label="管理學期"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 14H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9.7 3.6V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></button>
+    </div>
+    <form class="search" id="searchForm" role="search">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="searchInput" type="search" placeholder="搜尋標題、標籤、說明、筆記內文（全部學期）" maxlength="200">
+    </form>
+    <div class="top-actions">
+      <button class="btn" id="noteButton" aria-label="寫筆記"><svg class="i" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span class="label">寫筆記</span></button>
+      <button class="btn primary" id="uploadButton" aria-label="上傳"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><span class="label">上傳</span></button>
+      <input type="file" id="fileInput" multiple hidden>
+    </div>
+  </header>
+  <div class="login-bar" id="loginBar" hidden>
+    需要登入：<input id="loginToken" type="password" placeholder="VoxLink 金鑰" autocomplete="current-password">
+    <button class="btn primary small" id="loginButton">登入</button>
+  </div>
+
+  <div class="shell">
+    <nav class="side" id="side" aria-label="課程"></nav>
+    <main id="main"><div class="empty">載入中…</div></main>
+  </div>
+
+  <div class="drop-veil" id="dropVeil" hidden><div id="dropVeilText">放開即可上傳</div></div>
+
+  <section class="uploads" id="uploads" hidden aria-live="polite">
+    <div class="uploads-head">
+      <span id="uploadsTitle">上傳</span>
+      <button class="btn small" id="uploadsClear">清除已完成</button>
+      <button class="icon-btn" id="uploadsToggle" aria-label="收合"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+    <ul id="uploadList"></ul>
+  </section>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <h2 id="drawerTitle"></h2>
+      <button class="icon-btn" id="drawerClose" aria-label="關閉"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <dialog id="noteDialog">
+    <div class="dlg-head"><h2 id="noteDialogTitle">寫筆記（Markdown）</h2><button class="icon-btn" data-close aria-label="關閉"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="dlg-body">
+      <div class="form" style="margin-bottom:10px">
+        <label class="field"><span>標題</span><input id="noteTitle" maxlength="300" placeholder="例：第 3 週 注意力機制"></label>
+        <label class="field" id="noteWhereField"><span>存到</span><select id="noteWhere"></select></label>
+        <label class="field" id="noteWeekField"><span>週次</span><select id="noteWeek"></select></label>
+        <label class="field" id="noteDateField"><span>日期</span><input id="noteDate" type="date"></label>
+      </div>
+      <div class="editor" id="editor">
+        <textarea id="noteText" placeholder="# 標題&#10;&#10;- 重點一&#10;- 重點二"></textarea>
+        <div class="md" id="notePreview"></div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn" id="notePreviewToggle">預覽</button>
+      <button class="btn" data-close>取消</button>
+      <button class="btn primary" id="noteSave">儲存</button>
+    </div>
+  </dialog>
+
+  <dialog id="termDialog">
+    <div class="dlg-head"><h2>學期</h2><button class="icon-btn" data-close aria-label="關閉"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="dlg-body">
+      <p class="sub">學期代碼用民國學年度（115-1 = 115 學年度上學期）。課表與錄音出現的學期會自動建立。「第 1 週」填該週星期一，沒有課表時用它推算週次。</p>
+      <div id="termRows"></div>
+      <div class="section-title">新增學期</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <input id="newTermCode" placeholder="例：114-2" maxlength="10" style="border:1px solid var(--line);border-radius:7px;padding:6px 8px">
+        <input id="newTermName" placeholder="名稱（可空白）" maxlength="80" style="border:1px solid var(--line);border-radius:7px;padding:6px 8px">
+        <button class="btn primary" id="newTermAdd">新增</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="courseDialog">
+    <div class="dlg-head"><h2 id="courseDialogTitle">課程</h2><button class="icon-btn" data-close aria-label="關閉"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="dlg-body">
+      <div class="form">
+        <label class="field full"><span>課程名稱</span><input id="courseName" maxlength="200"></label>
+        <label class="field"><span>科目（跨學期串考古題用；同一科不同學期填一樣的）</span><input id="courseSubject" maxlength="200"></label>
+        <label class="field"><span>老師</span><input id="courseTeacher" maxlength="120"></label>
+        <label class="field" id="courseArchivedField"><span>封存</span><select id="courseArchived"><option value="0">否</option><option value="1">是（從清單隱藏）</option></select></label>
+      </div>
+    </div>
+    <div class="dlg-foot"><button class="btn" data-close>取消</button><button class="btn primary" id="courseSave">儲存</button></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+  (() => {
+    "use strict";
+    const API = (document.querySelector('meta[name="library-api"]')?.content || "./api/v1/library").replace(/\/$/, "");
+    const API_ROOT = API.replace(/\/library$/, "");      // VoxLink 的 /api/v1（錄音、登入）
+    const KINDS = { note: "筆記", material: "教材", slides: "投影片", assignment: "作業", exam: "考試", past_exam: "考古題", solution: "解答", other: "其他" };
+    const TABS = [["weeks", "週次", null], ["material", "教材", ["material", "slides"]], ["note", "筆記", ["note"]],
+      ["assignment", "作業", ["assignment"]], ["exam", "考試", ["exam"]], ["past_exam", "考古題", ["past_exam"]],
+      ["solution", "解答", ["solution"]], ["other", "其他", ["other"]]];
+    const STATUS = { live: "錄音中", queued: "排隊中", transcribing: "轉錄中", needs_review: "待確認", completed: "完成", failed: "失敗" };
+    const $ = (s, root = document) => root.querySelector(s);
+    const state = { tree: null, termId: null, courses: [], view: { type: "course" }, showArchived: false, maxMb: 500, weekCtx: null };
+
+    // ── 小工具 ─────────────────────────────────────────────
+    function el(tag, props = {}, ...kids) {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(props)) {
+        if (v === undefined || v === null || v === false) continue;
+        if (k === "dataset") Object.assign(node.dataset, v);
+        else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+        else if (k in node && k !== "list") node[k] = v;
+        else node.setAttribute(k, v === true ? "" : v);
+      }
+      node.append(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+      return node;
+    }
+    const ICONS = {
+      file: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5",
+      image: "M4 5h16v14H4zM4 15l4-4 5 5 3-3 4 4M15 9.5h.01",
+      pdf: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M8 14h8M8 17h5",
+      audio: "M9 18V6l11-2v12M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z",
+      video: "M3 6h13v12H3zM16 10l5-3v10l-5-3",
+      markdown: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
+      text: "M5 6h14M5 10h14M5 14h10M5 18h7",
+      mic: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+      inbox: "M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z",
+      exam: "M9 4h6v3H9zM6 6h12v15H6zM9 12l2 2 4-4",
+      plus: "M12 5v14M5 12h14",
+      download: "M12 4v12M7 11l5 5 5-5M4 20h16",
+      trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+      check: "M5 12l5 5 9-10",
+      alert: "M12 8v5M12 16h.01M10.3 3.9 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
+      edit: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
+      folder: "M3 6h6l2 2h10v11H3z",
+    };
+    const icon = (name) => {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "i");
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", ICONS[name] || ICONS.file); svg.append(p);
+      return svg;
+    };
+    const fmtSize = (n) => n == null ? "" : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+    const fmtDate = (iso) => { if (!iso) return ""; const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso); return `${d.getMonth() + 1}/${d.getDate()}（${"日一二三四五六"[d.getDay()]}）`; };
+    const fmtDateTime = (iso) => iso ? `${fmtDate(iso)} ${iso.slice(11, 16)}` : "";
+    const todayISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+    const isoOf = (ms) => { const d = new Date(ms); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+    let toastTimer;
+    function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3800); }
+
+    // ── API ────────────────────────────────────────────────
+    async function api(path, opts = {}) {
+      const res = await fetch(`${API}/${path}`, { credentials: "same-origin", ...opts });
+      if (res.status === 401) { $("#loginBar").hidden = false; $("#loginToken").focus(); throw new Error("需要登入"); }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${res.status}`);
+      }
+      return res.status === 204 ? null : res.json();
+    }
+    const send = (method, path, body) => api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const fileUrl = (f, inline) => `${API}/${f.download}${inline ? "?inline=1" : ""}`;
+
+    $("#loginButton").addEventListener("click", async () => {
+      const res = await fetch(`${API_ROOT}/session`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: $("#loginToken").value }) });
+      if (!res.ok) return toast("金鑰錯誤");
+      $("#loginBar").hidden = true; $("#loginToken").value = ""; boot();
+    });
+
+    // ── Markdown（先跳脫全部 HTML，再套少數格式；連結只接受 http/https）────
+    function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+    function inline(s) {
+      return s.replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+        .replace(/!?\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    }
+    function markdown(src) {
+      const lines = esc(src || "").split(/\r?\n/);
+      const out = []; let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (/^```/.test(line)) {
+          const buf = []; i++;
+          while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+          i++; out.push(`<pre><code>${buf.join("\n")}</code></pre>`); continue;
+        }
+        let m;
+        if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { const n = Math.min(m[1].length + 0, 6); out.push(`<h${n}>${inline(m[2])}</h${n}>`); i++; continue; }
+        if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { out.push("<hr>"); i++; continue; }
+        if (/^&gt;\s?/.test(line)) { const buf = []; while (i < lines.length && /^&gt;\s?/.test(lines[i])) buf.push(inline(lines[i++].replace(/^&gt;\s?/, ""))); out.push(`<blockquote>${buf.join("<br>")}</blockquote>`); continue; }
+        if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+          const ordered = /^\s*\d/.test(line); const buf = [];
+          while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i])) buf.push(`<li>${inline(lines[i++].replace(/^\s*([-*+]|\d+[.)])\s+/, "").replace(/^\[( |x)\]\s/, (_, x) => x === "x" ? "☑ " : "☐ "))}</li>`);
+          out.push(ordered ? `<ol>${buf.join("")}</ol>` : `<ul>${buf.join("")}</ul>`); continue;
+        }
+        if (!line.trim()) { i++; continue; }
+        const buf = [];
+        while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|```|&gt;|\s*([-*+]|\d+[.)])\s)/.test(lines[i])) buf.push(inline(lines[i++]));
+        if (!buf.length) buf.push(inline(lines[i++]));
+        out.push(`<p>${buf.join("<br>")}</p>`);
+      }
+      return out.join("\n");
+    }
+
+    // ── 網址狀態（重新整理後回到同一頁）────────────────────
+    function readHash() {
+      const p = new URLSearchParams(location.hash.slice(1));
+      if (p.get("term")) state.termId = Number(p.get("term"));
+      if (p.has("inbox")) state.view = { type: "inbox" };
+      else if (p.has("subjects")) state.view = { type: "subjects", subject: p.get("subjects") || "" };
+      else if (p.has("q")) state.view = { type: "search", q: p.get("q") };
+      else state.view = { type: "course", courseId: Number(p.get("c")) || null, tab: p.get("tab") || "weeks" };
+    }
+    function writeHash() {
+      const p = new URLSearchParams();
+      if (state.termId) p.set("term", state.termId);
+      const v = state.view;
+      if (v.type === "inbox") p.set("inbox", "");
+      else if (v.type === "subjects") p.set("subjects", v.subject || "");
+      else if (v.type === "search") p.set("q", v.q);
+      else if (v.courseId) { p.set("c", v.courseId); if (v.tab && v.tab !== "weeks") p.set("tab", v.tab); }
+      history.replaceState(null, "", `#${p}`);
+    }
+
+    // ── 載入 ───────────────────────────────────────────────
+    async function loadTree() {
+      const t = await api(`tree?${new URLSearchParams({ ...(state.termId ? { term_id: state.termId } : {}), include_archived: state.showArchived ? "true" : "false" })}`);
+      state.tree = t; state.termId = t.term ? t.term.id : null; state.maxMb = t.max_upload_mb || 500;
+      renderTerms(); renderSide();
+    }
+    async function loadAllCourses() { state.courses = (await api("courses")).courses; }
+    async function boot() {
+      readHash();
+      if (state.view.type === "search") $("#searchInput").value = state.view.q;
+      try {
+        await loadTree().catch(async (e) => { if (state.termId) { state.termId = null; await loadTree(); } else throw e; });
+        await loadAllCourses();
+        if (state.view.type === "course" && !state.view.courseId && state.tree.courses.length) state.view.courseId = state.tree.courses[0].id;
+        await render();
+      } catch (e) { $("#main").replaceChildren(el("div", { className: "empty" }, `讀取失敗：${e.message}`)); }
+    }
+    let refreshTimer;
+    function refreshSoon() { clearTimeout(refreshTimer); refreshTimer = setTimeout(async () => { await loadTree().catch(() => {}); render(); }, 400); }
+
+    function renderTerms() {
+      const sel = $("#termSelect");
+      sel.replaceChildren(...state.tree.terms.filter((t) => !t.archived || t.id === state.termId).map((t) =>
+        el("option", { value: t.id, selected: t.id === state.termId }, `${t.code}　${t.name}${t.current ? "（本學期）" : ""}`)));
+    }
+    $("#termSelect").addEventListener("change", async (e) => {
+      state.termId = Number(e.target.value); state.view = { type: "course", courseId: null, tab: "weeks" };
+      await loadTree(); if (state.tree.courses.length) state.view.courseId = state.tree.courses[0].id; render();
+    });
+
+    function renderSide() {
+      const t = state.tree, v = state.view;
+      const navBtn = (label, ico, count, current, onclick, extra = "") => el("button", { className: `nav-btn ${extra}`, "aria-current": current ? "true" : "false", onclick },
+        icon(ico), el("span", { className: "name", title: label }, label), count != null ? el("span", { className: "count" }, String(count)) : null);
+      const courses = t.courses.map((c) => navBtn(c.name, "folder", c.total + c.recordings || null, v.type === "course" && v.courseId === c.id,
+        () => go({ type: "course", courseId: c.id, tab: v.type === "course" ? v.tab : "weeks" }), c.archived ? "archived" : ""));
+      $("#side").replaceChildren(
+        navBtn("收件匣（未分類）", "inbox", t.inbox, v.type === "inbox", () => go({ type: "inbox" })),
+        navBtn("各科考古題", "exam", null, v.type === "subjects", () => go({ type: "subjects", subject: "" })),
+        el("h3", {}, el("span", {}, `${t.term ? t.term.code : ""} 課程`), el("button", { className: "icon-btn", title: "新增課程", "aria-label": "新增課程", onclick: () => openCourseDialog(null) }, icon("plus"))),
+        el("div", { className: "list-wrap" }, courses.length ? courses : el("div", { className: "empty" }, "這學期還沒有課程。按 + 新增，或匯入課表後自動出現。")),
+        el("label", { className: "side-foot" }, el("input", { type: "checkbox", checked: state.showArchived, onchange: async (e) => { state.showArchived = e.target.checked; await loadTree(); } }), "顯示已封存的課程"));
+    }
+
+    function go(view) { state.view = view; closeDrawer(); render(); }
+
+    async function render() {
+      writeHash(); renderSide();
+      const v = state.view, main = $("#main");
+      const y = window.scrollY;      // 重新整理同一頁時保持捲動位置
+      try {
+        if (v.type === "inbox") return await renderInbox(main);
+        if (v.type === "subjects") return await renderSubjects(main);
+        if (v.type === "search") return await renderSearch(main);
+        const c = state.tree.courses.find((x) => x.id === v.courseId);
+        if (!c) {
+          main.replaceChildren(el("div", { className: "card" }, el("h2", {}, "選一門課開始"),
+            el("p", { className: "sub" }, "左邊是這學期的課程（從課表與錄音自動建立）。也可以直接把檔案拖進來，會先放進收件匣。")), dropzone({ course_id: null }));
+          return;
+        }
+        await renderCourse(main, c);
+        if (state.keepScroll === c.id) window.scrollTo(0, y);
+        state.keepScroll = c.id;
+      } catch (e) { main.replaceChildren(el("div", { className: "empty" }, `讀取失敗：${e.message}`)); }
+    }
+
+    // ── 課程頁 ─────────────────────────────────────────────
+    async function renderCourse(main, c) {
+      const tab = state.view.tab || "weeks";
+      const head = el("div", { className: "page-head" },
+        el("div", {}, el("div", { className: "eyebrow" }, `${c.term} · 課程`), el("h1", {}, c.name),
+          el("div", { className: "sub" }, c.subject && c.subject !== c.name ? el("span", { className: "chip teal" }, `科目：${c.subject}`) : null,
+            c.teacher ? el("span", {}, c.teacher) : null, el("span", {}, `${c.total} 份資料`), c.recordings ? el("span", {}, `${c.recordings} 段錄音`) : null,
+            c.archived ? el("span", { className: "chip" }, "已封存") : null)),
+        el("button", { className: "btn", onclick: () => openCourseDialog(c) }, icon("edit"), "編輯課程"));
+      const tabs = el("div", { className: "tabs", role: "tablist" }, TABS.map(([key, label, kinds]) => {
+        const n = kinds ? kinds.reduce((a, k) => a + (c.counts[k] || 0), 0) : null;
+        return el("button", { className: "tab", role: "tab", "aria-selected": tab === key ? "true" : "false", onclick: () => go({ ...state.view, tab: key }) },
+          label, n ? el("span", { className: "n" }, String(n)) : null);
+      }));
+      const kinds = (TABS.find((x) => x[0] === tab) || TABS[0])[2];
+      const zone = dropzone({ course_id: c.id, kind: kinds ? kinds[0] : "auto" });
+      if (!kinds) {
+        const data = await api(`courses/${c.id}/weeks`);
+        main.replaceChildren(head, tabs, zone, renderWeeks(c, data));
+        // 第一次打開這門課時捲到本週；之後重新整理（例如上傳完）不亂跳
+        const now = $(".week.now", main); if (now && state.scrolledFor !== c.id) now.scrollIntoView({ block: "center" });
+        state.scrolledFor = c.id;
+      } else {
+        const data = await api(`items?${new URLSearchParams({ course_id: c.id, kind: kinds.join(",") })}`);
+        const list = data.items.length ? el("ul", { className: "list card" }, data.items.map((it) => itemRow(it, { showWeek: true })))
+          : el("div", { className: "empty" }, `還沒有${TABS.find((x) => x[0] === tab)[1]}。把檔案拖進來就會存成這一類。`);
+        main.replaceChildren(head, tabs, zone, list);
+      }
+    }
+
+    function currentWeek(data) {
+      const today = todayISO();
+      for (const w of data.weeks) for (const s of w.sessions) if (s.date === today) return w.week;
+      let best = null;
+      for (const w of data.weeks) for (const s of w.sessions) if (s.date <= today) best = w.week;
+      if (best) return best;
+      const w1 = data.term.week1_date;
+      if (w1 && today >= w1) return Math.floor((new Date(today) - new Date(w1)) / 604800000) + 1;
+      return null;
+    }
+
+    function renderWeeks(c, data) {
+      const now = currentWeek(data);
+      const box = el("div", { className: "weeks" });
+      for (const w of data.weeks) {
+        const has = w.items.length || w.recordings.length;
+        const sess = w.sessions.map((s) => `${fmtDate(s.date)}${s.cancelled ? " 停課" : ""}`).join("、");
+        const topic = w.sessions.map((s) => s.topic).filter(Boolean).join("；");
+        const card = el("section", { className: `week${has ? "" : " empty"}${w.week === now ? " now" : ""}`, dataset: { week: w.week } },
+          el("div", { className: "week-head" }, el("span", { className: "week-no" }, `第 ${w.week} 週`),
+            el("span", { className: "week-meta" }, [sess, topic].filter(Boolean).join(" · ")),
+            w.week === now ? el("span", { className: "chip teal" }, "本週") : null,
+            w.sessions.some((s) => s.cancelled) ? el("span", { className: "chip red" }, "停課") : null,
+            el("button", { className: "btn small", title: `上傳到第 ${w.week} 週`, onclick: () => pickFiles({ course_id: c.id, week: w.week, kind: "auto", date: (w.sessions[0] || {}).date }) }, icon("plus"), "上傳"),
+            el("button", { className: "btn small", onclick: () => openNote(null, { course_id: c.id, week: w.week, date: (w.sessions[0] || {}).date }) }, "筆記")),
+          has ? el("ul", { className: "list week-body" }, w.items.map((it) => itemRow(it)), w.recordings.map(recRow)) : null);
+        attachDrop(card, () => ({ course_id: c.id, week: w.week, kind: "auto", date: (w.sessions[0] || {}).date, label: `${c.name} 第 ${w.week} 週` }));
+        box.append(card);
+      }
+      if (data.unscheduled.length || data.unscheduled_recordings.length) {
+        box.append(el("section", { className: "week" }, el("div", { className: "week-head" }, el("span", { className: "week-no" }, "未指定週次")),
+          el("ul", { className: "list week-body" }, data.unscheduled.map((it) => itemRow(it, { showWeek: false })), data.unscheduled_recordings.map(recRow))));
+      }
+      return box;
+    }
+
+    function itemRow(it, opts = {}) {
+      const f = it.file || {};
+      const kind = f.preview === "pdf" ? "pdf" : f.preview === "image" ? "image" : f.preview || "file";
+      const meta = [el("span", { className: "chip" }, it.kind_label),
+        opts.showWeek && it.week ? el("span", {}, `第 ${it.week} 週${it.week_auto ? "（推算）" : ""}`) : null,
+        it.date ? el("span", {}, fmtDate(it.date)) : null,
+        opts.showCourse && it.course_name ? el("span", {}, `${it.term} ${it.course_name}`) : null,
+        it.origin_term ? el("span", { className: "chip orange" }, `${it.origin_term} 考題`) : null,
+        it.current_version > 1 ? el("span", {}, `第 ${it.current_version} 版`) : null,
+        f.size ? el("span", {}, fmtSize(f.size)) : null,
+        ...(it.tags || []).slice(0, 4).map((t) => el("span", { className: "chip teal" }, `#${t}`))];
+      return el("li", { className: "row", tabIndex: 0, onclick: () => openItem(it.id), onkeydown: (e) => { if (e.key === "Enter") openItem(it.id); } },
+        el("span", { className: `badge ${kind}` }, icon(kind === "markdown" ? "markdown" : kind)),
+        el("div", { style: "min-width:0" }, el("div", { className: "row-title", title: it.title }, it.title), el("div", { className: "row-meta" }, meta)),
+        el("div", { className: "row-side" }, f.download ? el("a", { className: "icon-btn", href: fileUrl(f), title: "下載", "aria-label": "下載", onclick: (e) => e.stopPropagation() }, icon("download")) : null));
+    }
+
+    function recRow(r) {
+      return el("li", { className: "row", tabIndex: 0, onclick: () => openRecording(r), onkeydown: (e) => { if (e.key === "Enter") openRecording(r); } },
+        el("span", { className: "badge rec" }, icon("mic")),
+        el("div", { style: "min-width:0" }, el("div", { className: "row-title" }, `錄音 · ${r.title}`),
+          el("div", { className: "row-meta" }, el("span", { className: "chip" }, "VoxLink（唯讀）"), el("span", {}, fmtDateTime(r.recorded_at)),
+            el("span", {}, STATUS[r.status] || r.status), r.transcript_version ? el("span", {}, "有逐字稿") : null)),
+        el("div", { className: "row-side" }, r.links.transcript ? el("a", { className: "btn small", href: `${API_ROOT}/${r.links.transcript}`, onclick: (e) => e.stopPropagation() }, "逐字稿") : null));
+    }
+
+    // ── 收件匣、各科考古題、搜尋 ───────────────────────────
+    async function renderInbox(main) {
+      const data = await api("items?inbox=true");
+      const rows = [];
+      for (const it of data.items) {
+        const row = itemRow(it, { showWeek: true });
+        rows.push(row);
+        api(`items/${it.id}`).then((d) => {
+          if (!d.suggestions.length) return;
+          row.querySelector(".row-meta").after(el("div", { className: "suggest" }, d.suggestions.map((s) =>
+            el("button", { className: "btn small", title: s.reason, onclick: (e) => { e.stopPropagation(); moveTo(it, s.course_id, s.name); } }, `移到 ${s.term} ${s.name}`))));
+        }).catch(() => {});
+      }
+      main.replaceChildren(el("div", { className: "page-head" }, el("div", {}, el("div", { className: "eyebrow" }, "收件匣"), el("h1", {}, "未分類"),
+        el("div", { className: "sub" }, "不知道放哪就先丟這裡。系統依檔名與日期建議課程；點一下資料可以改課程、類別、週次。"))),
+        dropzone({ course_id: null, kind: "auto" }),
+        rows.length ? el("ul", { className: "list card" }, rows) : el("div", { className: "empty" }, "收件匣是空的。"));
+    }
+    async function moveTo(it, courseId, name) {
+      try { const r = await send("PATCH", `items/${it.id}`, { course_id: courseId }); toast(`已移到 ${r.where}`); await loadTree(); render(); }
+      catch (e) { toast(`移動失敗：${e.message}`); }
+    }
+
+    async function renderSubjects(main) {
+      const { subjects } = await api("subjects");
+      const cur = state.view.subject || (subjects[0] || {}).subject || "";
+      const pick = el("div", { className: "tabs" }, subjects.map((s) => el("button", { className: "tab", "aria-selected": s.subject === cur ? "true" : "false", onclick: () => go({ type: "subjects", subject: s.subject }) },
+        s.subject, s.past_exams ? el("span", { className: "n" }, String(s.past_exams)) : null)));
+      const head = el("div", { className: "page-head" }, el("div", {}, el("div", { className: "eyebrow" }, "跨學期"), el("h1", {}, "各科考古題"),
+        el("div", { className: "sub" }, "同一「科目」的考古題與解答，不分學期放在一起，依考試年份分組。科目在「編輯課程」設定。")));
+      if (!cur) { main.replaceChildren(head, el("div", { className: "empty" }, "還沒有科目。")); return; }
+      const data = await api(`subjects/${encodeURIComponent(cur)}/past_exams`);
+      const target = state.courses.filter((c) => c.subject === cur).sort((a, b) => (b.term || "").localeCompare(a.term || ""))[0];
+      const zone = target ? dropzone({ course_id: target.id, kind: "past_exam", label: `${target.term} ${target.name}` }) : null;
+      const groups = data.groups.map((g) => el("div", { className: "card" }, el("h2", {}, g.label),
+        el("ul", { className: "list" }, g.items.map((it) => [itemRow(it, { showCourse: true }),
+          it.solutions && it.solutions.length ? el("li", { className: "sol" }, el("ul", { className: "list" }, it.solutions.map((s) => itemRow(s, { showCourse: true })))) : null]))));
+      main.replaceChildren(head, pick, zone, groups.length ? el("div", {}, groups) : el("div", { className: "empty" }, "這一科還沒有考古題。拖進來就會存成考古題；解答上傳後在資料裡選「對應題目」。"));
+    }
+
+    async function renderSearch(main) {
+      const data = await api(`items?${new URLSearchParams({ q: state.view.q })}`);
+      main.replaceChildren(el("div", { className: "page-head" }, el("div", {}, el("div", { className: "eyebrow" }, "搜尋（全部學期）"), el("h1", {}, `「${state.view.q}」`),
+        el("div", { className: "sub" }, `${data.total} 筆`))),
+        data.items.length ? el("ul", { className: "list card" }, data.items.map((it) => itemRow(it, { showWeek: true, showCourse: true }))) : el("div", { className: "empty" }, "找不到。"));
+    }
+    $("#searchForm").addEventListener("submit", (e) => {
+      e.preventDefault(); const q = $("#searchInput").value.trim();
+      go(q ? { type: "search", q } : { type: "course", courseId: null, tab: "weeks" });
+    });
+
+    // ── 上傳 ───────────────────────────────────────────────
+    function guessKind(file) {
+      const ext = (file.name.split(".").pop() || "").toLowerCase();
+      if (["ppt", "pptx", "key", "odp"].includes(ext)) return "slides";
+      if (["md", "txt", "jpg", "jpeg", "png", "heic", "webp"].includes(ext)) return "note";
+      if (["pdf", "doc", "docx", "odt"].includes(ext)) return "material";
+      return "other";
+    }
+    function dropzone(ctx) {
+      const kindSel = el("select", { "aria-label": "存成" }, el("option", { value: "auto" }, "自動判斷"), Object.entries(KINDS).map(([k, v]) => el("option", { value: k, selected: k === ctx.kind }, v)));
+      const weekSel = el("select", { "aria-label": "週次" }, el("option", { value: "" }, "依日期推算"), Array.from({ length: 20 }, (_, i) => el("option", { value: i + 1 }, `第 ${i + 1} 週`)));
+      const dateIn = el("input", { type: "date", "aria-label": "日期" });
+      const read = () => ({ ...ctx, kind: kindSel.value, week: weekSel.value || null, date: dateIn.value || null });
+      const target = ctx.label || (ctx.course_id ? (state.tree.courses.find((c) => c.id === ctx.course_id) || {}).name : "收件匣");
+      const zone = el("div", { className: "dropzone" },
+        el("span", { className: "badge" }, icon("download")),
+        el("div", { className: "hint" }, el("strong", {}, `拖曳檔案到這裡（可多選）→ 存到 ${target}`), el("br"), `PDF、投影片、Word、圖片、板書照片、Markdown、音訊、影片、壓縮檔都可以；單檔上限 ${state.maxMb} MB。也可以直接貼上截圖。`),
+        el("label", {}, "存成", kindSel), ctx.course_id ? el("label", {}, "週次", weekSel) : null, el("label", {}, "日期", dateIn),
+        el("button", { className: "btn primary small", onclick: () => pickFiles(read()) }, "選擇檔案"));
+      attachDrop(zone, () => ({ ...read(), label: target }));
+      state.zoneCtx = () => ({ ...read(), label: target });
+      return zone;
+    }
+    function attachDrop(node, getCtx) {
+      node.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); node.classList.add("over"); $("#dropVeilText").textContent = `放開即可上傳到 ${getCtx().label || "這裡"}`; $("#dropVeil").hidden = false; });
+      node.addEventListener("dragleave", () => node.classList.remove("over"));
+      node.addEventListener("drop", (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); node.classList.remove("over"); $("#dropVeil").hidden = true; uploadFiles([...e.dataTransfer.files], getCtx()); });
+    }
+    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+    // 拖到頁面其他地方：存到目前頁面的上傳區設定（沒有就收件匣）
+    document.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); $("#dropVeil").hidden = false; $("#dropVeilText").textContent = `放開即可上傳到 ${currentCtx().label}`; });
+    document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("#dropVeil").hidden = true; });
+    document.addEventListener("drop", (e) => { if (!hasFiles(e)) return; e.preventDefault(); $("#dropVeil").hidden = true; uploadFiles([...e.dataTransfer.files], currentCtx()); });
+    document.addEventListener("paste", (e) => {
+      if (e.target.closest("input, textarea")) return;
+      const files = [...(e.clipboardData?.files || [])];
+      if (files.length) uploadFiles(files.map((f, i) => f.name && f.name !== "image.png" ? f : new File([f], `貼上的圖片-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "")}${i ? "-" + i : ""}.png`, { type: f.type })), currentCtx());
+    });
+    const currentCtx = () => (document.contains($(".dropzone")) && state.zoneCtx ? state.zoneCtx() : { course_id: null, kind: "auto", label: "收件匣" });
+
+    let pickCtx = null;
+    function pickFiles(ctx) { pickCtx = ctx; $("#fileInput").value = ""; $("#fileInput").click(); }
+    $("#uploadButton").addEventListener("click", () => pickFiles(currentCtx()));
+    $("#fileInput").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles([...e.target.files], pickCtx || currentCtx()); });
+
+    const queue = []; let active = 0, batchDone = 0, batchTotal = 0;
+    function uploadFiles(files, ctx) {
+      if (!files.length) return;
+      $("#uploads").hidden = false; $("#uploads").classList.remove("collapsed");
+      for (const file of files) {
+        const row = el("li", { className: "up" }, el("div", { className: "up-name" }, el("b", { title: file.name }, file.name), el("small", {}, fmtSize(file.size))),
+          el("div", { className: "bar" }, el("i")), el("div", { className: "up-status" }, "等待上傳…"));
+        $("#uploadList").prepend(row);
+        batchTotal++;
+        if (file.size > state.maxMb * 1048576) { fail(row, `超過單檔上限 ${state.maxMb} MB`); continue; }
+        if (!file.size && !file.type) { fail(row, "看起來是資料夾或空檔案；資料夾請先壓縮成 zip"); continue; }
+        queue.push({ file, ctx, row });
+      }
+      updateUploadsTitle(); pump();
+      toast(`開始上傳 ${files.length} 個檔案`);
+    }
+    function pump() { while (active < 3 && queue.length) { active++; sendOne(queue.shift()).finally(() => { active--; batchDone++; updateUploadsTitle(); pump(); if (!active && !queue.length) refreshSoon(); }); } }
+    function updateUploadsTitle() {
+      const left = queue.length + active;
+      $("#uploadsTitle").textContent = left ? `上傳中：剩 ${left} 個` : `上傳完成（${batchDone}/${batchTotal}）`;
+    }
+    function fail(row, msg, retry) {
+      row.className = "up fail"; $(".bar i", row).style.width = "100%";
+      $(".up-status", row).replaceChildren(icon("alert"), `失敗：${msg}`, retry ? el("button", { className: "btn small", onclick: retry }, "重試") : null);
+    }
+    function sendOne(job) {
+      const { file, ctx, row } = job;
+      return new Promise((resolve) => {
+        const fd = new FormData();
+        const kind = !ctx.kind || ctx.kind === "auto" ? guessKind(file) : ctx.kind;
+        fd.append("kind", kind);
+        if (ctx.course_id) fd.append("course_id", ctx.course_id);
+        if (ctx.week) fd.append("week", ctx.week);
+        // 沒指定日期時：照片、錄音、影片用檔案的修改日（通常就是拍攝日），其他留空
+        const date = ctx.date || (/^(image|audio|video)\//.test(file.type) && file.lastModified ? isoOf(file.lastModified) : "");
+        if (date) fd.append("date", date);
+        fd.append("file", file, file.name);
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `${API}/items`);
+        xhr.withCredentials = true;
+        const status = $(".up-status", row), bar = $(".bar i", row);
+        xhr.upload.onprogress = (e) => {
+          if (!e.lengthComputable) return;
+          const pct = Math.round(e.loaded / e.total * 100);
+          bar.style.width = `${pct}%`;
+          status.textContent = pct < 100 ? `上傳中 ${pct}%（${fmtSize(e.loaded)} / ${fmtSize(e.total)}）` : "已送出，伺服器存檔中…";
+        };
+        xhr.onload = () => {
+          let body = {}; try { body = JSON.parse(xhr.responseText); } catch { /* 非 JSON */ }
+          if (xhr.status === 201) {
+            row.className = "up done"; bar.style.width = "100%";
+            const it = body.item;
+            status.replaceChildren(icon("check"), body.message || "已存入",
+              el("button", { className: "btn small", onclick: () => openItem(it.id) }, "開啟"));
+            if (body.duplicates && body.duplicates.length) status.append(el("span", { style: "color:var(--orange);font-weight:500" }, `相同內容也在：${body.duplicates.map((d) => d.title).join("、")}`));
+            if (body.suggestions && body.suggestions.length) status.append(...body.suggestions.slice(0, 2).map((s) =>
+              el("button", { className: "btn small", title: s.reason, onclick: async (e) => { e.target.disabled = true; await moveTo(it, s.course_id, s.name); status.firstChild.nextSibling.textContent = `已移到 ${s.term} ${s.name}`; } }, `移到 ${s.name}`)));
+          } else if (xhr.status === 401) {
+            $("#loginBar").hidden = false; fail(row, "需要登入（上方輸入金鑰後按重試）", () => { row.className = "up"; queue.push(job); pump(); });
+          } else {
+            fail(row, typeof body.detail === "string" ? body.detail : `HTTP ${xhr.status}`, () => { row.className = "up"; queue.push(job); pump(); });
+          }
+          resolve();
+        };
+        xhr.onerror = () => { fail(row, "連線中斷", () => { row.className = "up"; queue.push(job); pump(); }); resolve(); };
+        xhr.send(fd);
+        status.textContent = "上傳中 0%";
+      });
+    }
+    $("#uploadsClear").addEventListener("click", () => { document.querySelectorAll(".up.done").forEach((n) => n.remove()); if (!$("#uploadList").children.length) { $("#uploads").hidden = true; batchDone = batchTotal = 0; } });
+    $("#uploadsToggle").addEventListener("click", () => $("#uploads").classList.toggle("collapsed"));
+    window.addEventListener("beforeunload", (e) => { if (active || queue.length) { e.preventDefault(); e.returnValue = ""; } });
+
+    // ── 資料抽屜（預覽、版本、編輯）──────────────────────
+    function openDrawer(title, sub) {
+      $("#drawerTitle").replaceChildren(title, sub ? el("small", {}, sub) : null);
+      $("#drawer").classList.add("open"); $("#drawer").setAttribute("aria-hidden", "false"); $("#scrim").hidden = false;
+      $("#uploads").classList.add("collapsed");      // 上傳清單收起來，免得蓋住抽屜
+    }
+    function closeDrawer() { $("#drawer").classList.remove("open"); $("#drawer").setAttribute("aria-hidden", "true"); $("#scrim").hidden = true; $("#drawerBody").replaceChildren(); }
+    $("#drawerClose").addEventListener("click", closeDrawer);
+    $("#scrim").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#drawer").classList.contains("open")) closeDrawer(); });
+
+    function previewNode(f, text) {
+      const box = el("div", { className: "preview" });
+      if (!f) return box;
+      if (f.preview === "image") box.append(el("img", { src: fileUrl(f, true), alt: f.original_filename, loading: "lazy" }));
+      else if (f.preview === "pdf") box.append(el("iframe", { src: fileUrl(f, true), title: f.original_filename }));
+      else if (f.preview === "audio") box.append(el("audio", { src: fileUrl(f, true), controls: true, preload: "metadata" }));
+      else if (f.preview === "video") box.append(el("video", { src: fileUrl(f, true), controls: true, preload: "metadata", playsInline: true }));
+      else if (f.preview === "markdown" || f.preview === "text") {
+        const target = el("div", { className: f.preview === "markdown" ? "md" : "" }, "載入中…");
+        const show = (t) => { if (f.preview === "markdown") target.innerHTML = markdown(t); else target.replaceChildren(el("pre", { className: "text" }, t)); };
+        if (text != null) show(text); else fetch(fileUrl(f, true), { credentials: "same-origin" }).then((r) => r.text()).then(show).catch(() => { target.textContent = "讀取失敗"; });
+        box.append(target);
+      } else box.append(el("div", { className: "none" }, f.risky ? "這種檔案（網頁、SVG、程式碼）為了安全只提供下載，不在瀏覽器裡開啟。" : "這種檔案無法在網頁上預覽，請下載後開啟。"));
+      return box;
+    }
+
+    function courseOptions(selectedId) {
+      const byTerm = {};
+      for (const c of state.courses) (byTerm[c.term] ||= []).push(c);
+      return [el("option", { value: "" , selected: !selectedId }, "收件匣（未分類）"),
+        ...Object.keys(byTerm).sort().reverse().map((term) => el("optgroup", { label: term }, byTerm[term].map((c) => el("option", { value: c.id, selected: c.id === selectedId }, c.name))))];
+    }
+
+    async function openItem(id) {
+      let it;
+      try { it = await api(`items/${id}`); } catch (e) { return toast(`讀取失敗：${e.message}`); }
+      openDrawer(it.title, `${it.where}${it.course_id ? "" : ` · ${it.kind_label}`}${it.current_version ? ` · 第 ${it.current_version} 版` : ""}`);
+      const f = it.file;
+      const verInput = el("input", { type: "file", hidden: true, onchange: (e) => e.target.files[0] && uploadVersion(it, e.target.files[0]) });
+      const actions = el("div", { className: "actions" },
+        f ? el("a", { className: "btn primary", href: fileUrl(f) }, icon("download"), "下載") : null,
+        el("button", { className: "btn", onclick: () => verInput.click() }, icon("plus"), "上傳新版本"), verInput,
+        f && f.preview === "markdown" && it.text_content != null ? el("button", { className: "btn", onclick: () => openNote(it) }, icon("edit"), "編輯筆記") : null,
+        el("button", { className: "btn danger", onclick: () => removeItem(it) }, icon("trash"), "刪除"));
+      // 中繼資料表單
+      const fld = (label, node, full) => el("label", { className: `field${full ? " full" : ""}` }, el("span", {}, label), node);
+      const title = el("input", { value: it.title, maxLength: 300 });
+      const kind = el("select", {}, Object.entries(KINDS).map(([k, v]) => el("option", { value: k, selected: k === it.kind }, v)));
+      const course = el("select", {}, courseOptions(it.course_id));
+      const week = el("select", {}, el("option", { value: "" }, "依日期推算"), Array.from({ length: 25 }, (_, i) => el("option", { value: i + 1, selected: it.week === i + 1 && !it.week_auto }, `第 ${i + 1} 週`)));
+      const date = el("input", { type: "date", value: it.date || "" });
+      const tags = el("input", { value: (it.tags || []).join("、"), placeholder: "用頓號或逗號分隔", maxLength: 1200 });
+      const desc = el("textarea", { maxLength: 10000 }); desc.value = it.description || "";
+      const examDate = el("input", { type: "date", value: it.exam_date || "" });
+      const origin = el("input", { value: it.origin_term || "", placeholder: "例：113-1 期中", maxLength: 20 });
+      const parent = el("select", {}, el("option", { value: "" }, "（無）"));
+      const parentField = fld("對應題目（解答用）", parent);
+      const examField = fld("考試日期", examDate), originField = fld("考題年份", origin);
+      const syncKind = () => { parentField.hidden = kind.value !== "solution"; examField.hidden = kind.value !== "exam"; originField.hidden = !["past_exam", "solution"].includes(kind.value); };
+      kind.addEventListener("change", syncKind); syncKind();
+      if (it.course_id) api(`items?${new URLSearchParams({ course_id: it.course_id, kind: "past_exam,assignment,exam" })}`).then((d) => {
+        parent.append(...d.items.filter((x) => x.id !== it.id).map((x) => el("option", { value: x.id, selected: x.id === it.parent_item_id }, `${x.kind_label}｜${x.title}`)));
+      }).catch(() => {});
+      else if (it.parent) parent.append(el("option", { value: it.parent.id, selected: true }, it.parent.title));
+      const save = el("button", { className: "btn primary", onclick: async () => {
+        const body = { title: title.value, kind: kind.value, course_id: course.value ? Number(course.value) : null, date: date.value || null,
+          tags: tags.value, description: desc.value, exam_date: examDate.value || null, origin_term: origin.value || null,
+          parent_item_id: parent.value ? Number(parent.value) : null };
+        if (week.value) body.week = Number(week.value); else if (!it.week_auto && it.week) body.week = null;
+        try { const r = await send("PATCH", `items/${it.id}`, body); toast(`已儲存：${r.where}`); await loadTree(); render(); openItem(it.id); }
+        catch (e) { toast(`儲存失敗：${e.message}`); }
+      } }, "儲存資料");
+      const form = el("div", { className: "form" }, fld("標題", title, true), fld("類別", kind), fld("課程", course),
+        fld(`週次${it.week_auto && it.week ? `（目前推算為第 ${it.week} 週）` : ""}`, week), fld("日期", date), examField, originField, parentField,
+        fld("標籤", tags, true), fld("說明", desc, true), el("div", { className: "field full" }, save));
+      const body = [actions];
+      if (it.suggestions && it.suggestions.length) body.push(el("div", { className: "card" }, el("strong", {}, "建議放到："),
+        el("div", { className: "suggest" }, it.suggestions.map((s) => el("button", { className: "btn small", title: s.reason, onclick: async () => { await moveTo(it, s.course_id, s.name); openItem(it.id); } }, `${s.term} ${s.name}（${s.reason}）`)))));
+      body.push(previewNode(f, it.text_content));
+      if (it.parent) body.push(el("p", { className: "sub" }, "這是 ", el("a", { href: "#", onclick: (e) => { e.preventDefault(); openItem(it.parent.id); } }, it.parent.title), " 的解答"));
+      if (it.children.length) body.push(el("div", { className: "section-title" }, "解答"), el("ul", { className: "list" }, it.children.map((x) => itemRow(x))));
+      body.push(el("div", { className: "section-title" }, "資料"), form);
+      const verBox = el("div", {}, "載入中…");
+      body.push(el("div", { className: "section-title" }, "版本紀錄（舊版都保留）"), verBox);
+      $("#drawerBody").replaceChildren(...body);
+      api(`items/${it.id}/versions`).then((d) => verBox.replaceChildren(...d.versions.map((v) => el("div", { className: "ver" },
+        el("strong", {}, `v${v.version}`),
+        el("div", { style: "min-width:0" }, el("div", { style: "overflow-wrap:anywhere" }, v.original_filename), el("small", {}, `${fmtDateTime(v.created_at)} · ${fmtSize(v.size)} · ${v.mime}${v.note ? ` · ${v.note}` : ""}`)),
+        el("div", {}, v.version === it.current_version ? el("span", { className: "chip teal" }, "目前") : null, el("a", { className: "icon-btn", href: `${API}/${v.download}`, title: "下載這一版", "aria-label": "下載這一版" }, icon("download"))))))).catch((e) => { verBox.textContent = e.message; });
+    }
+
+    function uploadVersion(it, file) {
+      if (file.size > state.maxMb * 1048576) return toast(`超過單檔上限 ${state.maxMb} MB`);
+      $("#uploads").hidden = false; $("#uploads").classList.remove("collapsed");
+      const row = el("li", { className: "up" }, el("div", { className: "up-name" }, el("b", {}, `新版本：${file.name}`), el("small", {}, fmtSize(file.size))), el("div", { className: "bar" }, el("i")), el("div", { className: "up-status" }, "上傳中 0%"));
+      $("#uploadList").prepend(row);
+      const fd = new FormData(); fd.append("file", file, file.name);
+      const xhr = new XMLHttpRequest(); xhr.open("POST", `${API}/items/${it.id}/versions`); xhr.withCredentials = true;
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); $(".bar i", row).style.width = `${p}%`; $(".up-status", row).textContent = p < 100 ? `上傳中 ${p}%` : "伺服器存檔中…"; } };
+      xhr.onload = () => {
+        let body = {}; try { body = JSON.parse(xhr.responseText); } catch { /* 非 JSON */ }
+        if (xhr.status === 200 || xhr.status === 201) {
+          row.className = "up done"; $(".bar i", row).style.width = "100%"; $(".up-status", row).replaceChildren(icon("check"), body.message);
+          toast(body.message); refreshSoon(); openItem(it.id);
+        } else fail(row, typeof body.detail === "string" ? body.detail : `HTTP ${xhr.status}`);
+      };
+      xhr.onerror = () => fail(row, "連線中斷");
+      xhr.send(fd);
+    }
+
+    async function removeItem(it) {
+      if (!confirm(`刪除「${it.title}」？\n（檔案與版本會保留在伺服器，只是不再顯示）`)) return;
+      try { await api(`items/${it.id}`, { method: "DELETE" }); toast("已刪除"); closeDrawer(); await loadTree(); render(); }
+      catch (e) { toast(`刪除失敗：${e.message}`); }
+    }
+
+    async function openRecording(r) {
+      openDrawer(r.title, `VoxLink 錄音（唯讀）· ${fmtDateTime(r.recorded_at)} · ${STATUS[r.status] || r.status}`);
+      const body = [el("p", { className: "sub" }, "錄音由 VoxLink 管理，這裡只顯示；要改課程或週次請到 VoxLink。"),
+        el("div", { className: "actions" }, r.links.audio ? el("a", { className: "btn", href: `${API_ROOT}/${r.links.audio}` }, icon("download"), "下載音檔") : null,
+          r.links.transcript ? el("a", { className: "btn", href: `${API_ROOT}/${r.links.transcript}` }, icon("download"), "下載逐字稿") : null)];
+      if (r.links.audio) body.push(el("div", { className: "preview" }, el("audio", { src: `${API_ROOT}/${r.links.audio}`, controls: true, preload: "none" })));
+      const tx = el("div", { className: "preview" }, el("div", { className: "md" }, r.links.transcript ? "載入逐字稿…" : "還沒有逐字稿。"));
+      body.push(tx);
+      $("#drawerBody").replaceChildren(...body);
+      if (r.links.transcript) fetch(`${API_ROOT}/${r.links.transcript}`, { credentials: "same-origin" }).then((x) => x.ok ? x.text() : Promise.reject(new Error(x.status)))
+        .then((t) => { $(".md", tx).innerHTML = markdown(t); }).catch(() => { $(".md", tx).textContent = "讀取逐字稿失敗"; });
+    }
+
+    // ── 寫筆記 ─────────────────────────────────────────────
+    let noteItem = null;
+    function openNote(item, ctx = {}) {
+      noteItem = item;
+      const d = $("#noteDialog");
+      $("#noteDialogTitle").textContent = item ? `編輯筆記：${item.title}（存成新版本）` : "寫筆記（Markdown）";
+      $("#noteTitle").value = item ? item.title : "";
+      $("#noteText").value = item ? item.text_content || "" : "";
+      for (const id of ["#noteWhereField", "#noteWeekField", "#noteDateField"]) $(id).hidden = Boolean(item);
+      const v = state.view;
+      const cid = ctx.course_id !== undefined ? ctx.course_id : (v.type === "course" ? v.courseId : null);
+      $("#noteWhere").replaceChildren(...courseOptions(cid));
+      $("#noteWeek").replaceChildren(el("option", { value: "" }, "依日期推算"), ...Array.from({ length: 20 }, (_, i) => el("option", { value: i + 1, selected: ctx.week === i + 1 }, `第 ${i + 1} 週`)));
+      $("#noteDate").value = ctx.date || todayISO();
+      $("#notePreview").innerHTML = markdown($("#noteText").value);
+      $("#editor").classList.remove("show-preview");
+      d.showModal(); $("#noteTitle").focus();
+    }
+    $("#noteButton").addEventListener("click", () => openNote(null));
+    $("#noteText").addEventListener("input", () => { $("#notePreview").innerHTML = markdown($("#noteText").value); });
+    $("#notePreviewToggle").addEventListener("click", () => $("#editor").classList.toggle("show-preview"));
+    $("#noteSave").addEventListener("click", async () => {
+      const text = $("#noteText").value;
+      if (!text.trim()) return toast("筆記是空的");
+      const fd = new FormData(); fd.append("text", text);
+      try {
+        let r;
+        if (noteItem) r = await api(`items/${noteItem.id}/versions`, { method: "POST", body: fd });
+        else {
+          fd.append("title", $("#noteTitle").value || "未命名筆記"); fd.append("kind", "note");
+          if ($("#noteWhere").value) fd.append("course_id", $("#noteWhere").value);
+          if ($("#noteWeek").value) fd.append("week", $("#noteWeek").value);
+          if ($("#noteDate").value) fd.append("date", $("#noteDate").value);
+          r = await api("items", { method: "POST", body: fd });
+        }
+        $("#noteDialog").close(); toast(r.message); await loadTree(); render();
+        if (noteItem) openItem(noteItem.id);
+      } catch (e) { toast(`儲存失敗：${e.message}`); }
+    });
+
+    // ── 學期、課程對話框 ───────────────────────────────────
+    document.querySelectorAll("dialog [data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+    $("#termManage").addEventListener("click", () => { renderTermRows(); $("#termDialog").showModal(); });
+    function renderTermRows() {
+      $("#termRows").replaceChildren(el("div", { className: "term-row sub" }, el("b", {}, "代碼"), el("b", {}, "名稱"), el("b", {}, "開始"), el("b", {}, "結束"), el("b", {}, "第 1 週"), el("b", {}, "")),
+        ...state.tree.terms.map((t) => {
+          const name = el("input", { value: t.name, maxLength: 80 }), start = el("input", { type: "date", value: t.start_date }), end = el("input", { type: "date", value: t.end_date || "" }),
+            w1 = el("input", { type: "date", value: t.week1_date || "" }), arch = el("input", { type: "checkbox", checked: t.archived });
+          return el("div", { className: "term-row" }, el("strong", {}, t.code), name, start, end, w1,
+            el("div", { style: "display:flex;gap:6px;align-items:center" }, el("label", {}, arch, "封存"),
+              el("button", { className: "btn small", onclick: async () => {
+                try { await send("PATCH", `terms/${t.id}`, { name: name.value, start_date: start.value || null, end_date: end.value || null, week1_date: w1.value || null, archived: arch.checked }); toast(`已儲存 ${t.code}`); await loadTree(); renderTermRows(); }
+                catch (e) { toast(`儲存失敗：${e.message}`); }
+              } }, "儲存")));
+        }));
+    }
+    $("#newTermAdd").addEventListener("click", async () => {
+      try { const t = await send("POST", "terms", { code: $("#newTermCode").value.trim(), name: $("#newTermName").value.trim() }); toast(`已新增 ${t.code}`); $("#newTermCode").value = $("#newTermName").value = ""; await loadTree(); renderTermRows(); }
+      catch (e) { toast(`新增失敗：${e.message}`); }
+    });
+    let editCourse = null;
+    function openCourseDialog(c) {
+      editCourse = c;
+      $("#courseDialogTitle").textContent = c ? `編輯課程（${c.term}）` : `新增課程（${state.tree.term ? state.tree.term.code : ""}）`;
+      $("#courseName").value = c ? c.name : ""; $("#courseSubject").value = c ? c.subject || "" : ""; $("#courseTeacher").value = c ? c.teacher || "" : "";
+      $("#courseArchived").value = c && c.archived ? "1" : "0"; $("#courseArchivedField").hidden = !c;
+      $("#courseDialog").showModal(); $("#courseName").focus();
+    }
+    $("#courseSave").addEventListener("click", async () => {
+      const body = { name: $("#courseName").value.trim(), subject: $("#courseSubject").value.trim(), teacher: $("#courseTeacher").value.trim() };
+      if (!body.name) return toast("請輸入課程名稱");
+      try {
+        let c;
+        if (editCourse) c = await send("PATCH", `courses/${editCourse.id}`, { ...body, archived: $("#courseArchived").value === "1" });
+        else c = await send("POST", "courses", { ...body, term_id: state.termId });
+        $("#courseDialog").close(); toast(`已儲存 ${c.name}`);
+        await loadTree(); await loadAllCourses(); go({ type: "course", courseId: c.id, tab: state.view.tab || "weeks" });
+      } catch (e) { toast(`儲存失敗：${e.message}`); }
+    });
+
+    boot();
+  })();
+  </script>
+</body>
+</html>
