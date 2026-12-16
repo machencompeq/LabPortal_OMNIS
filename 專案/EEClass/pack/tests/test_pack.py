@@ -125,22 +125,13 @@ def test_password_never_in_audit_log(client, cfg):
     assert "109123456" in log  # 帳號有留（稽核需要）
 
 
-def test_each_job_gets_clean_reminders(client, cfg):
-    """使用者的打包不能帶到爬蟲原本（負責人）的 手動提醒.json。"""
-    job_id = start(client).json()["job_id"]
-    wait_done(client, job_id)
-    copy = cfg.jobs_dir / job_id / "crawler" / "手動提醒.json"
-    data = json.loads(copy.read_text(encoding="utf-8"))
-    assert data == {"exams": [], "school": [], "skip": []}
-
-
-def test_owner_env_and_cookie_not_copied(client, cfg):
-    job_id = start(client).json()["job_id"]
-    wait_done(client, job_id)
-    cdir = cfg.jobs_dir / job_id / "crawler"
-    assert not (cdir / ".env").exists(), "負責人 .env 不應複製到 job"
-    # cookie.txt 會是這個 job 自己登入寫的，不是負責人那份
-    assert (cdir / "cookie.txt").read_text(encoding="utf-8") == "COOKIE-ok"
+def test_job_copy_has_no_owner_data(cfg, tmp_path):
+    """使用者的打包不能帶到爬蟲原本（負責人）的提醒、.env 與 cookie。"""
+    from server.jobs import JobManager
+    copy = tmp_path / "copy"
+    JobManager(cfg)._prepare_crawler_copy(copy)
+    assert json.loads((copy / "手動提醒.json").read_text(encoding="utf-8")) == {"exams": [], "school": [], "skip": []}
+    assert not (copy / ".env").exists() and not (copy / "cookie.txt").exists()
 
 
 def test_invite_required(client):
@@ -178,3 +169,46 @@ def test_invite_check_disabled(tmp_path):
     f.write_text(json.dumps({"codes": {"D": {"disabled": True}}}), encoding="utf-8")
     ok, reason = invites.check(f, "D")
     assert not ok and "停用" in reason
+
+
+# ── 登入 cookie 與個人資料不能留在磁碟上 ─────────────────────────
+
+def leftovers(cfg, word=b"COOKIE-ok"):
+    return [p for p in cfg.jobs_dir.rglob("*") if p.is_file() and p.suffix != ".zip" and word in p.read_bytes()]
+
+
+def test_cookie_removed_after_success(client, cfg):
+    job = client.post("/api/v1/jobs", json={"invite_code": GOOD_CODE, "account": "411", "password": GOOD_PW, "agree": True}).json()["job_id"]
+    assert wait_done(client, job)["status"] == "done"
+    time.sleep(0.3)
+    assert leftovers(cfg) == []
+    assert client.get(f"/api/v1/jobs/{job}/download").status_code == 200
+
+
+def test_nothing_left_after_failed_crawl(client, cfg):
+    (cfg.crawler_dir / "crawl.py").write_text("import sys; sys.exit(1)", encoding="utf-8")
+    job = client.post("/api/v1/jobs", json={"invite_code": GOOD_CODE, "account": "411", "password": GOOD_PW, "agree": True}).json()["job_id"]
+    assert wait_done(client, job)["status"] == "failed"
+    time.sleep(0.3)
+    assert not (cfg.jobs_dir / job).exists()
+
+
+def test_restart_clears_orphans(cfg):
+    """重開後編號都失效、沒人下載得到，上一輪留下的資料要清掉。"""
+    old = cfg.jobs_dir / "deadbeef" / "crawler"
+    old.mkdir(parents=True)
+    (old / "cookie.txt").write_text("COOKIE-ok")
+    create_app(cfg)
+    assert not (cfg.jobs_dir / "deadbeef").exists()
+
+
+def test_audit_ip_cannot_be_faked(client, cfg):
+    client.post("/api/v1/jobs", headers={"X-Forwarded-For": "1.2.3.4, 140.115.9.9"},
+                json={"invite_code": GOOD_CODE, "account": "411", "password": GOOD_PW, "agree": True})
+    log = cfg.audit_log.read_text(encoding="utf-8")
+    assert "140.115.9.9" in log and "1.2.3.4" not in log
+
+
+@pytest.mark.parametrize("path", ["/api/v1/jobs/..%2f..%2faudit.log/download", "/..%2fserver%2fsettings.py", "/%2e%2e/requirements.txt"])
+def test_path_traversal(client, path):
+    assert client.get(path).status_code == 404

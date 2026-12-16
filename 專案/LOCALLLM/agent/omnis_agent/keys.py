@@ -40,7 +40,8 @@ class Who:
 
     @property
     def admin(self) -> bool:
-        return self.role == "admin" and self.app == "all"
+        # 發給管理者的低等級金鑰（例如給腳本用的）不能順便拿到管理權
+        return self.role == "admin" and self.app == "all" and self.level == ROLES["admin"]
 
 
 def _hash(text: str) -> str:
@@ -61,6 +62,8 @@ class KeyStore:
                 level TEXT, created REAL, expires REAL, used REAL, revoked REAL);
             CREATE TABLE IF NOT EXISTS logins(hash TEXT PRIMARY KEY, key_id TEXT, expires REAL);
         """)
+        if "remember" not in {r["name"] for r in self.db.execute("PRAGMA table_info(logins)")}:
+            self.db.execute("ALTER TABLE logins ADD COLUMN remember INTEGER DEFAULT 0")
 
     def _q(self, sql: str, *args):
         with self.lock:
@@ -79,7 +82,15 @@ class KeyStore:
                 "ON CONFLICT(handle) DO UPDATE SET name=excluded.name, role=excluded.role, active=1", handle, name, role, time.time())
 
     def disable_member(self, handle: str) -> None:
+        """停用後金鑰一起撤銷；之後人回來了，也要重新發，舊的不會復活。"""
         self._q("UPDATE members SET active=0 WHERE handle=?", handle)
+        self._q("DELETE FROM logins WHERE key_id IN (SELECT id FROM keys WHERE handle=?)", handle)
+        self._q("UPDATE keys SET revoked=? WHERE handle=? AND revoked IS NULL", time.time(), handle)
+
+    def role_of(self, handle: str) -> str | None:
+        """現在的角色；不在名單或已停用就是 None。"""
+        rows = self._q("SELECT role FROM members WHERE handle=? AND active=1", handle)
+        return rows[0]["role"] if rows else None
 
     # ── 金鑰 ───────────────────────────────────
     def issue(self, handle: str, app: str = "all", purpose: str = "login", level: str = "", days: int = 180) -> str:
@@ -131,12 +142,28 @@ class KeyStore:
     def login(self, who: Who, remember: bool) -> tuple[str, int | None]:
         token, now = secrets.token_urlsafe(32), time.time()
         self._q("DELETE FROM logins WHERE expires<?", now)
-        self._q("INSERT INTO logins VALUES(?,?,?)", _hash(token), who.key_id, now + (REMEMBER_S if remember else SESSION_S))
+        self._q("INSERT INTO logins(hash,key_id,expires,remember) VALUES(?,?,?,?)", _hash(token), who.key_id,
+                now + (REMEMBER_S if remember else SESSION_S), int(remember))
         return token, (REMEMBER_S if remember else None)
 
     def from_cookie(self, token: str) -> Who | None:
         rows = self._q("SELECT key_id FROM logins WHERE hash=? AND expires>?", _hash(token), time.time())
         return self._who("id", rows[0]["key_id"]) if rows else None
+
+    def renew(self, token: str) -> int | None:
+        """有在用就往後延，不必一直重新登入。回傳 cookie 要設的秒數；還不用延就回 None。
+
+        一天最多延一次。人被停用或金鑰被撤銷時 from_cookie 就不會過，延不到。
+        """
+        now = time.time()
+        rows = self._q("SELECT expires,remember FROM logins WHERE hash=? AND expires>?", _hash(token), now)
+        if not rows:
+            return None
+        span = REMEMBER_S if rows[0]["remember"] else SESSION_S
+        if rows[0]["expires"] - now > span - min(86400, span / 2):
+            return None
+        self._q("UPDATE logins SET expires=? WHERE hash=?", now + span, _hash(token))
+        return span if rows[0]["remember"] else None
 
     def logout(self, token: str) -> None:
         self._q("DELETE FROM logins WHERE hash=?", _hash(token))

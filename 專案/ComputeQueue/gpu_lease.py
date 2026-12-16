@@ -7,6 +7,8 @@
         elif not lease["ok"]: ...    # 等不到顯卡（lease["reason"]）
         else: ...                    # 拿到了：LLM 已卸載並排隊等你，盡量快做完
 規則見 ComputeQueue/docx/GPU使用規則.md。租約期間每 20 秒自動續約，離開 with 就歸還。
+每做完一段要看 lease["lost"]：True 代表租約已被收回（超時或仲裁器重開），要馬上卸載模型停手。
+給 project（例如 "LOCALLLM"）就會先看保留時段；別的專案保留顯卡時回 ok=False，不去借。
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ from pathlib import Path
 import urllib.error
 import urllib.request
 
+BEAT_S = 20
 CONTROL = os.environ.get("GPU_GATE_URL", "http://127.0.0.1:11437")
 
 
@@ -39,8 +42,25 @@ def gate_status(timeout: float = 3) -> dict | None:
         return None
 
 
+def _reserved(project: str) -> str:
+    """別的專案正保留顯卡就回說明，否則空字串。"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Scheduler"))
+    try:
+        import reservation
+        r = reservation.blocking(project, "gpu")
+        return f"保留時段：{reservation.describe(r)}" if r else ""
+    except ImportError:
+        return ""
+    finally:
+        sys.path.pop(0)
+
+
 @contextlib.contextmanager
-def gpu_lease(job: str, need_mib: int, wait_s: float = 600):
+def gpu_lease(job: str, need_mib: int, wait_s: float = 600, project: str = ""):
+    held = _reserved(project) if project else ""
+    if held:
+        yield {"ok": False, "reason": held}
+        return
     try:
         _, result = _post("/acquire", {"job": job, "need_mib": need_mib, "wait_s": wait_s}, timeout=wait_s + 90)
     except (OSError, ValueError):
@@ -49,12 +69,16 @@ def gpu_lease(job: str, need_mib: int, wait_s: float = 600):
     if not result.get("ok"):
         yield result
         return
+    result["lost"] = False
     stop = threading.Event()
 
     def beat():
-        while not stop.wait(20):
+        while not stop.wait(BEAT_S):
             try:
-                _post("/heartbeat", {"lease": result["lease"]}, timeout=10)
+                code, _ = _post("/heartbeat", {"lease": result["lease"]}, timeout=10)
+                if code == 410:
+                    result["lost"] = True
+                    return
             except (OSError, ValueError):
                 pass
 

@@ -20,6 +20,7 @@ API（工作制：送出後立刻回 ID，回頭查；排隊再久也不會撞�
 from __future__ import annotations
 
 import base64
+import functools
 import io
 import json
 import os
@@ -46,6 +47,10 @@ SIZES = {"1024x1024", "1152x896", "896x1152", "1216x832", "832x1216", "1344x768"
 
 def log(msg: str) -> None:
     print(time.strftime("%Y-%m-%dT%H:%M:%S"), msg, flush=True)
+
+
+class LeaseLost(Exception):
+    """租約被仲裁器收回（用太久或仲裁器重開）。"""
 
 
 class Jobs:
@@ -165,6 +170,8 @@ class Jobs:
                         job = self.jobs[jid]
                         try:
                             for k in range(job["n"]):
+                                if lease and lease.get("lost"):
+                                    raise LeaseLost()
                                 seed = job["seed"] + k if job["seed"] is not None else None
                                 image, used, seconds = r.render(embed, job["width"], job["height"], seed)
                                 buf = io.BytesIO()
@@ -175,6 +182,8 @@ class Jobs:
                                     job["message"] = f"完成 {k + 1}/{job['n']} 張"
                             with self.cond:
                                 job["status"], job["finished"] = "done", time.time()
+                        except LeaseLost:         # 顯卡已經是別人的了，後面的也不能做
+                            raise
                         except Exception as exc:  # 單一工作失敗不拖垮整批
                             log(f"工作 {jid} 失敗：{exc!r}")
                             with self.cond:
@@ -185,7 +194,8 @@ class Jobs:
                     for jid in batch:
                         if self.jobs[jid]["status"] not in ("done", "error"):
                             j = self.jobs[jid]
-                            j["status"], j["message"], j["finished"] = "error", "產生失敗（模型載入或顯存問題）", time.time()
+                            why = "顯卡被收回了，請再送一次" if isinstance(exc, LeaseLost) else "產生失敗（模型載入或顯存問題）"
+                            j["status"], j["message"], j["finished"] = "error", why, time.time()
             finally:
                 with self.cond:
                     self.state = "idle"
@@ -256,9 +266,13 @@ def make_handler(jobs: Jobs):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 256      # 預設只有 5：很多人同時連進來時，後面的會直接被拒絕連線
+
+
 def serve(jobs: Jobs, port: int = PORT) -> ThreadingHTTPServer:
-    srv = ThreadingHTTPServer((HOST, port), make_handler(jobs))
-    srv.daemon_threads = True
+    srv = Server((HOST, port), make_handler(jobs))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=jobs.worker, daemon=True).start()
     return srv
@@ -269,7 +283,7 @@ if __name__ == "__main__":
     from gpu_lease import gate_status, gpu_lease
 
     engine.model_dir()          # 快照不在就直接停
-    s = serve(Jobs(engine, gpu_lease, gate_status))
+    s = serve(Jobs(engine, functools.partial(gpu_lease, project="LOCALLLM"), gate_status))
     log(f"生圖服務：{HOST}:{s.server_address[1]}")
     while True:
         time.sleep(3600)

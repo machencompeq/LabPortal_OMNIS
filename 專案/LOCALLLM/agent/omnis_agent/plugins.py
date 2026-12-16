@@ -81,7 +81,10 @@ def load_all(folder: Path) -> list[Plugin]:
     out = []
     for f in sorted(folder.glob("*/plugin.json")) if folder.is_dir() else []:
         try:
-            out.append(load(f.parent))
+            p = load(f.parent)
+            if any(o.name == p.name for o in out):
+                p = Plugin(p.name, p.version, p.description, f.parent, False, error=f"已經有同名的外掛：{p.name}")
+            out.append(p)
         except Exception as e:
             out.append(Plugin(f.parent.name, "?", "plugin.json 讀不懂", f.parent, False, error=str(e)))
     return out

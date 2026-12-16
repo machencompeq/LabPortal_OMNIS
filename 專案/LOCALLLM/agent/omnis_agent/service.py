@@ -9,7 +9,7 @@ from langgraph.types import Command
 
 from . import graph as g
 from .config import Settings, allows, level_min
-from .keys import KeyStore, Who
+from .keys import ROLES, KeyStore, Who
 from .llm import LLM, on_wait
 from .mcp_hub import Hub
 from .plugins import Plugin, load_all
@@ -22,6 +22,8 @@ IMAGE_HEAD = ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/w
 # 給使用者看的說法，不帶內部網址
 HINTS = {"APIConnectionError": "連不到模型服務。", "APITimeoutError": "模型太久沒有回應。",
          "AuthenticationError": "模型服務不收這把金鑰，請通知負責人。", "NotFoundError": "模型服務上沒有這個模型。"}
+
+QUEUE_PER_USER = 5            # 一個人最多同時排幾件，免得一個人把隊伍塞滿
 
 
 class Reject(Exception):
@@ -54,7 +56,7 @@ class Service:
     async def start(self) -> None:
         for t in builtin() + self.skills.tools():
             self.registry.add(t)
-        self.skills.add(discover(self.s.skills_dir, "實驗室"))
+        self.skills.add(discover(self.s.skills_dir, "實驗室", self.skills.errors))
         state = self.store.toggles()
         if self.s.mcp_file.exists():
             for name, cfg in json.loads(self.s.mcp_file.read_text(encoding="utf-8")).get("servers", {}).items():
@@ -77,9 +79,10 @@ class Service:
         self.workers = [asyncio.create_task(self._worker()) for _ in range(self.s.workers)]
         # MCP 在背景連，某個伺服器連不上也不影響服務啟動
         self._mcp_boot = asyncio.create_task(self.hub.start_all())
+        self._mcp_watch = asyncio.create_task(self.hub.watch())
 
     async def stop(self) -> None:
-        jobs = [*self.workers, *self.running.values(), self._mcp_boot]
+        jobs = [*self.workers, *self.running.values(), self._mcp_boot, self._mcp_watch]
         for t in jobs:
             t.cancel()
         await asyncio.gather(*jobs, return_exceptions=True)
@@ -195,6 +198,8 @@ class Service:
         # 檢查與建立之間不能有 await，不然同一個工作階段可能同時進來兩則
         if session and any(t["status"] in ACTIVE for t in self.store.tasks(who.handle, session=session, limit=5)):
             raise Reject(409, "上一則還沒結束。等它做完，或先取消。")
+        if sum(t["status"] in ("queued", "running") for t in self.store.tasks(who.handle, limit=200)) >= QUEUE_PER_USER:
+            raise Reject(429, f"你已經有 {QUEUE_PER_USER} 件在排隊，等做完一件再送。")
         session = session or self.store.new_session(who.handle, project, agent, text.strip().split("\n")[0])
         tid = self.store.new_task(session=session, owner=who.handle, project=project, agent=agent, level_used=level,
                                   model=choice.model, think=int(choice.think), why=choice.why, input=text)
@@ -273,12 +278,18 @@ class Service:
                 self._positions()
 
     def _run_for(self, t: dict) -> g.Run:
-        agent, project = self.agents[t["agent"]], self.s.projects()[t["project"]]
-        tools = [x for x in self.registry.select(agent.tools) if allows(t["level_used"], x.effect)]
+        # 排隊或等核准可能隔很久，執行當下再查一次：人還在不在、專案還能不能用、等級有沒有被調低
+        agent, project, role = self.agents.get(t["agent"]), self.s.projects().get(t["project"]), self.keys.role_of(t["owner"])
+        if not role:
+            raise Reject(403, "這個帳號已經停用，任務不再執行。")
+        if not agent or not project or not (project.visible_to(t["owner"]) or role == "admin"):
+            raise Reject(403, "你已經不能使用這個專案，任務不再執行。")
+        level = level_min(t["level_used"], agent.level, project.level_max, ROLES[role])
+        tools = [x for x in self.registry.select(agent.tools) if allows(level, x.effect)]
         if project.industry:                          # 產學專案：不掛 MCP、不連外
             tools = [x for x in tools if not x.source.startswith("MCP") and x.effect != "network"]
         active = [p for p in self.plugins if p.on]
-        return g.Run(agent, Ctx(project, t["owner"]), t["level_used"], Choice(t["model"], t["think"], t["why"], True), tools,
+        return g.Run(agent, Ctx(project, t["owner"]), level, Choice(t["model"], t["think"], t["why"], True), tools,
                      self.skills.catalog() if "load_skill" in agent.tools else "", self.router.vision(t["model"]),
                      lambda kind, data: self.emit(t["task_id"], kind, data),
                      [h for p in active for h in p.before], [h for p in active for h in p.after])
@@ -325,6 +336,9 @@ class Service:
         except asyncio.CancelledError:
             self.store.update(tid, status="cancelled", eta_text="", finished_at=time.time())
             raise
+        except Reject as e:
+            self.store.update(tid, status="failed", error_hint=e.message, eta_text="", finished_at=time.time())
+            self.emit(tid, "error", {"kind": "rejected", "text": e.message})
         except Exception as e:
             text = str(e)
             busy = "顯卡忙" in text or "gpu_busy" in text
@@ -349,6 +363,7 @@ class Service:
                          "hooks": len(p.before) + len(p.after)} for p in self.plugins],
             "skills": [{"id": s.id, "name": s.name, "description": s.description, "source": s.source, "files": s.files(),
                         "enabled": s.id not in self.skills.off} for s in self.skills.all.values()],
+            "skill_errors": self.skills.errors,
         }
 
     def agent_list(self, who: Who) -> list[dict]:

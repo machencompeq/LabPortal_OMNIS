@@ -33,13 +33,23 @@ def frontmatter(text: str) -> tuple[dict, str]:
     return (meta if isinstance(meta, dict) else {}), m.group(2).strip()
 
 
-def discover(folder: Path, source: str) -> list[Skill]:
+def discover(folder: Path, source: str, errors: list | None = None) -> list[Skill]:
+    """讀一個資料夾裡的 Skills。寫壞的跳過並記在 errors，不影響其他的。"""
     out = []
     for file in sorted(folder.glob("*/SKILL.md")) if folder.is_dir() else []:
-        meta, body = frontmatter(file.read_text(encoding="utf-8"))
-        sid = file.parent.name
-        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", sid) or not meta.get("description"):
-            continue                       # 跟 OpenCode 同一套命名規則，兩邊才能共用
+        sid, problem, meta, body = file.parent.name, "", {}, ""
+        try:
+            meta, body = frontmatter(file.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, yaml.YAMLError) as e:
+            problem = "檔案要存成 UTF-8" if isinstance(e, UnicodeDecodeError) else f"開頭的設定寫錯：{str(e).splitlines()[0]}"
+        if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", sid):
+            problem = "資料夾名稱只能用小寫英數與連字號"   # 跟 OpenCode 同一套命名規則，兩邊才能共用
+        elif not problem and not meta.get("description"):
+            problem = "少了 description"
+        if problem:
+            if errors is not None:
+                errors.append({"id": sid, "source": source, "error": problem})
+            continue
         out.append(Skill(sid, str(meta.get("name", sid)), str(meta["description"]), file.parent, body, source))
     return out
 
@@ -48,6 +58,7 @@ class SkillBook:
     def __init__(self):
         self.all: dict[str, Skill] = {}
         self.off: set[str] = set()
+        self.errors: list[dict] = []
 
     def add(self, skills: list[Skill]) -> None:
         for s in skills:

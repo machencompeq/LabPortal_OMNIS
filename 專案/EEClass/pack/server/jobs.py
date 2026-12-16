@@ -49,6 +49,9 @@ class JobManager:
         self.cfg = cfg
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
+        # 編號只記在記憶體，重開後沒人下載得到，上一輪留下的資料與登入狀態直接清掉
+        for old in cfg.jobs_dir.iterdir() if cfg.jobs_dir.is_dir() else []:
+            shutil.rmtree(old, ignore_errors=True)
         self._queue: "queue.Queue[tuple[str, str, str]]" = queue.Queue()
         self._worker = threading.Thread(target=self._run_forever, daemon=True)
         self._worker.start()
@@ -129,8 +132,14 @@ class JobManager:
             self._set(job_id, status=STATUS_FAILED, error="系統發生錯誤，請稍後再試一次")
             audit.write(self.cfg.audit_log, job_id, "crawl_failed", account=account, error=type(exc).__name__)
         finally:
-            # cookie 只活在這個函式的區域變數，函式結束即消失；crawler_copy 內的 cookie.txt 隨 job_dir 一起於到期時刪除
-            pass
+            # 登入 cookie 等同登入狀態：成功就刪掉爬蟲副本（裡面有 cookie.txt），只留 zip；失敗就整個資料夾刪掉
+            job = self.get(job_id)
+            if job and job.status == STATUS_DONE:
+                shutil.rmtree(crawler_copy, ignore_errors=True)
+                shutil.rmtree(out_dir, ignore_errors=True)
+            else:
+                shutil.rmtree(job_dir, ignore_errors=True)
+                self._set(job_id, expires_at=time.time() + 3600)   # 失敗原因再留一小時給使用者看
 
     def _login(self, crawler_copy: Path, account: str, password: str) -> str | None:
         self._prepare_crawler_copy(crawler_copy)
@@ -147,7 +156,7 @@ class JobManager:
                 except Exception:
                     cookie = None
             if cookie:
-                login.save_cookie(cookie)  # 寫進這個 job 專屬的 crawler_copy/cookie.txt，隨 job_dir 整個到期刪除
+                login.save_cookie(cookie)  # 寫進這個 job 專屬的 crawler_copy/cookie.txt，爬完就刪
             return cookie
         finally:
             sys.path.remove(str(crawler_copy))
@@ -201,7 +210,7 @@ class JobManager:
             time.sleep(600)
             now = time.time()
             with self._lock:
-                expired = [j for j in self._jobs.values() if j.status == STATUS_DONE and j.expires_at and j.expires_at <= now]
+                expired = [j for j in self._jobs.values() if j.expires_at and j.expires_at <= now]
             for job in expired:
                 job_dir = self.cfg.jobs_dir / job.id
                 shutil.rmtree(job_dir, ignore_errors=True)

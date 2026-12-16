@@ -139,6 +139,15 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.wait_done(bad)["status"], "error")
         self.assertEqual(self.wait_done(good)["status"], "done")
 
+    def test_stops_when_lease_is_taken_back(self):
+        """顯卡被收回後，還沒畫的都要停下來，並告訴使用者原因。"""
+        lease = {"ok": True, "lease": "x", "waited_s": 0, "lost": True}
+        self.start(lease=make_lease(result=lease))
+        jid = call(self.port, "POST", "/v1/images/jobs", {"prompt": "a"})[1]["id"]
+        job = self.wait_done(jid)
+        self.assertEqual(job["status"], "error")
+        self.assertIn("收回", job["message"])
+
     def test_queue_full(self):
         gate = threading.Event()
         self.start(lease=make_lease(gate=gate))

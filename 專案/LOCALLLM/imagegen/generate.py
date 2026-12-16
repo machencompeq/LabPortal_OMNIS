@@ -61,7 +61,7 @@ def main() -> int:
         if not got_lock:
             print("另一個大任務正在用顯卡（gpu-batch.lock），稍後再試", file=sys.stderr)
             return EXIT_BUSY
-        with gpu_lease("生圖", NEED_MIB, args.wait) as lease:
+        with gpu_lease("生圖", NEED_MIB, args.wait, project="LOCALLLM") as lease:
             if lease is None:
                 status = gate_status()
                 print("GPU 仲裁器沒開，照舊規則：Ollama 載著模型就不做", file=sys.stderr)

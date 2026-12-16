@@ -15,13 +15,16 @@
 規則：
 - 時段的主人（project）照常用；其他專案用到時段 needs 裡的資源就要讓路。
 - 主人自己的維護工作（部署、備份、同步）也會打斷使用，用 --as _maintenance 呼叫，一樣要讓路。
-- 時段檔讀不到或格式錯：視為沒有保留（不能因為打錯字讓所有服務停擺），並在 stderr 警告。
+- start 和 end 一樣＝從那個時間起算整整 24 小時（例如 00:00 到 00:00 是一整天）。
+- 時段檔讀不到：視為沒有保留（不能因為打錯字讓所有服務停擺），並在 stderr 警告。
+- 只有某一筆寫錯：跳過那筆並警告，其他筆照常有效。改完檔案先跑 `python reservation.py --check`。
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -38,21 +41,74 @@ def _hm(s: str) -> tuple[int, int]:
     return int(h), int(m)
 
 
-def load(path: Path | None = None) -> list[dict]:
+def _row(r) -> dict:
+    """檢查並整理一筆；有問題就丟 ValueError，說明哪裡錯。"""
+    if not isinstance(r, dict):
+        raise ValueError("每一筆都要是 { } 物件")
+    out = dict(r)
+    out["project"] = str(r.get("project") or "").strip()
+    if not out["project"]:
+        raise ValueError("缺 project")
+    for k in ("start", "end"):
+        m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(r.get(k, "")))
+        if not m or int(m[1]) > 23 or int(m[2]) > 59:
+            raise ValueError(f"{k} 要寫成 HH:MM，現在是 {r.get(k)!r}")
+        out[k] = f"{int(m[1]):02}:{m[2]}"
+    for k in ("date", "from", "until"):
+        if r.get(k):
+            try:
+                date.fromisoformat(str(r[k]))
+            except ValueError:
+                raise ValueError(f"{k} 要寫成 YYYY-MM-DD，現在是 {r[k]!r}") from None
+    if not r.get("date"):
+        try:
+            out["weekdays"] = [int(d) for d in r.get("weekdays") or []]
+        except (TypeError, ValueError):
+            raise ValueError("weekdays 要是 1 到 7 的數字") from None
+        if not out["weekdays"] or not all(1 <= d <= 7 for d in out["weekdays"]):
+            raise ValueError("要有 date，或 weekdays（1 到 7）")
+        if r.get("from") and r.get("until") and str(r["from"]) > str(r["until"]):
+            raise ValueError("from 比 until 晚")
+    needs = r.get("needs", list(RESOURCES))
+    out["needs"] = [str(n).strip().lower() for n in needs] if isinstance(needs, (list, tuple)) else []
+    if not out["needs"] or set(out["needs"]) - set(RESOURCES):
+        raise ValueError(f"needs 只能是 {'、'.join(RESOURCES)}")
+    return out
+
+
+def _parse(data) -> tuple[list[dict], list[str]]:
+    items = data.get("reservations") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return [], ["要有 reservations，而且是 [ ] 清單"]
+    good, bad = [], []
+    for i, r in enumerate(items, 1):
+        try:
+            good.append(_row(r))
+        except ValueError as e:
+            bad.append(f"第 {i} 筆：{e}")
+    return good, bad
+
+
+def problems(data) -> list[str]:
+    return _parse(data)[1]
+
+
+def _read(path: Path | None) -> tuple[Path, list[dict], list[str]]:
     path = Path(path or os.environ.get("SCHEDULER_RESERVATIONS", DEFAULT_FILE))
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        items = data.get("reservations", [])
-        for r in items:
-            _hm(r["start"]), _hm(r["end"])
-            if not r.get("project"):
-                raise ValueError("缺 project")
-        return items
+        return path, *_parse(json.loads(path.read_text(encoding="utf-8-sig")))   # 記事本存檔會加 BOM
     except FileNotFoundError:
-        return []
-    except Exception as exc:
-        print(f"保留時段檔 {path} 讀取失敗，當作沒有保留：{exc}", file=sys.stderr)
-        return []
+        return path, [], []
+    except (OSError, ValueError) as exc:
+        return path, [], [f"讀不懂：{exc}"]
+
+
+def load(path: Path | None = None) -> list[dict]:
+    """讀出有效的保留時段。寫錯的那筆跳過並警告，其他筆照常有效。"""
+    path, good, bad = _read(path)
+    for b in bad:
+        print(f"保留時段檔 {path.name} {b}（這筆沒有生效）", file=sys.stderr)
+    return good
 
 
 def _windows_on(r: dict, day: date) -> list[tuple[datetime, datetime]]:
@@ -88,8 +144,9 @@ def active(now: datetime | None = None, items: list[dict] | None = None) -> list
 
 def blocking(project: str, need: str, now: datetime | None = None, items: list[dict] | None = None) -> dict | None:
     """project 想用 need 資源；被別人的保留時段擋住就回那筆，否則 None。"""
+    who = project.strip().casefold()
     for r in active(now, items):
-        if r["project"] != project and need in r.get("needs", RESOURCES):
+        if r["project"].strip().casefold() != who and need in r.get("needs", RESOURCES):
             return r
     return None
 
@@ -104,27 +161,35 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--need", default=",".join(RESOURCES), help="要用的資源，逗號分隔：cpu,gpu,network")
     ap.add_argument("--wait", type=float, metavar="小時", help="被擋就等，最多等幾小時")
     ap.add_argument("--status", action="store_true")
+    ap.add_argument("--check", action="store_true", help="檢查保留時段檔有沒有寫錯（1 = 有錯）")
     a = ap.parse_args(argv)
+    if a.check:
+        path, good, bad = _read(None)
+        print("\n".join(bad) if bad else f"{path.name} 沒有問題，共 {len(good)} 筆。")
+        return 1 if bad else 0
     if a.status:
         now = datetime.now(TW)
         for r in load():
-            for s, e in _windows_on(r, now.date()):
+            spans = [w for w in _windows_on(r, now.date() - timedelta(days=1)) if w[1] > now] + _windows_on(r, now.date())
+            for s, e in spans:
                 mark = "進行中" if s <= now < e else ""
                 print(f"{s:%H:%M}-{e:%H:%M} {r['project']} {','.join(r.get('needs', RESOURCES))} {r.get('note', '')} {mark}")
         return 0
     if not a.project:
         ap.error("需要 --as")
-    needs = [n.strip() for n in a.need.split(",") if n.strip()]
-    deadline = time.time() + (a.wait or 0) * 3600
+    needs = [n.strip().lower() for n in a.need.split(",") if n.strip()]
+    if not needs or set(needs) - set(RESOURCES):
+        ap.error(f"--need 只能是 {'、'.join(RESOURCES)}")
+    deadline = time.monotonic() + (a.wait or 0) * 3600
     while True:
         hits = [r for r in (blocking(a.project, n) for n in needs) if r]
         if not hits:
             return 0
-        if time.time() >= deadline:
+        if time.monotonic() >= deadline:
             print(f"保留時段中，{a.project} 讓路：{describe(hits[0])}", file=sys.stderr)
             return RESERVED_EXIT
         print(f"保留時段中，{a.project} 等待：{describe(hits[0])}", file=sys.stderr)
-        time.sleep(min(60, max(1, deadline - time.time())))
+        time.sleep(min(60, max(1, deadline - time.monotonic())))
 
 
 if __name__ == "__main__":

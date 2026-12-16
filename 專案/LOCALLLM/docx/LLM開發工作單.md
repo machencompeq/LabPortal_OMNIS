@@ -7,7 +7,7 @@
 | 東西 | 位置 | 狀態 |
 |---|---|---|
 | 模型與入口 `/v1` | 主機 Ollama、VM 的 NPM | 運作中 |
-| Agent 服務（LangGraph） | `agent/` | 程式完成，41 項測試通過（假模型） |
+| Agent 服務（LangGraph） | `agent/` | 程式完成，176 項測試通過（假模型） |
 | 工具：MCP、外掛、Skills | `agent/mcp.json`、`agent/plugins/`、`skills/` | 完成，能在網頁工具箱開關 |
 | OpenCode 設定包 | `opencode/` | 完成，用 OpenCode 2.5.1 實測過（假模型） |
 | 自動選模型 | `models.json` | 完成，OpenCode 與 Agent 共用 |

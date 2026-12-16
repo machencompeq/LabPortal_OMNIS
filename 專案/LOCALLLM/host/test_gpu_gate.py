@@ -8,6 +8,7 @@ import os
 import threading
 import time
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ["GATE_HEARTBEAT_S"] = "0.2"
@@ -16,6 +17,10 @@ os.environ["GATE_HEARTBEAT_TTL_S"] = "1"
 os.environ["GATE_VRAM_WAIT_S"] = "1"
 
 import gpu_gate  # noqa: E402  （要先設好環境變數）
+
+
+class BusyServer(ThreadingHTTPServer):
+    request_queue_size = 128      # 假的 Ollama 不能自己先拒絕連線，不然測不出仲裁器的問題
 
 
 class FakeOllama:
@@ -66,7 +71,7 @@ class FakeOllama:
                     return
                 self._json({"choices": [{"message": {"content": "hi"}}]})
 
-        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.srv = BusyServer(("127.0.0.1", 0), H)
         self.srv.daemon_threads = True
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.addr = f"127.0.0.1:{self.srv.server_address[1]}"
@@ -206,6 +211,162 @@ class GateTests(unittest.TestCase):
         status, _ = call(self.proxy, "GET", "/v1/models")
         self.assertEqual(status, 200)
         self.assertLess(time.time() - began, 0.5)
+
+    # ── 排隊正確性（2026-12-16 補）──
+    def positions(self, text):
+        return [json.loads(line.split("omnis-gpu-wait ", 1)[1])["position"] for line in text.splitlines() if line.startswith(": omnis-gpu-wait")]
+
+    def test_position_never_goes_up(self):
+        """後面來了別人，我的排位不能變大。"""
+        self.start()
+        _, lease = self.acquire()
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+        threading.Thread(target=lambda: [self.gate.heartbeat(lease["lease"]) for _ in iter(lambda: stop.wait(0.3), True)], daemon=True).start()
+        out, threads = {}, []
+        for i in range(3):
+            threads.append(threading.Thread(target=lambda i=i: out.__setitem__(i, call(
+                self.proxy, "POST", "/v1/chat/completions", {"model": "qwen3:14b", "stream": True, "messages": []})[1])))
+            threads[-1].start()
+            time.sleep(0.4)
+        time.sleep(0.4)
+        call(self.control, "POST", "/release", {"lease": lease["lease"]})
+        for t in threads:
+            t.join(5)
+        for i in range(3):
+            with self.subTest(第幾個=i + 1):
+                self.assertEqual(set(self.positions(out[i])), {i + 1})
+
+    def test_error_while_acquiring_does_not_block_llm_forever(self):
+        self.start()
+        real = self.gate.vram
+
+        def boom():
+            raise RuntimeError("驅動異常")
+        self.gate.vram = boom
+        status, result = self.acquire()
+        self.assertEqual(status, 409)
+        self.assertIn("出錯", result["reason"])
+        self.gate.vram = real
+        self.assertFalse(self.gate.blocked())
+        self.assertEqual(call(self.proxy, "POST", "/v1/chat/completions", {"model": "qwen3:14b", "messages": []})[0], 200)
+
+    def test_clock_change_does_not_break_lease(self):
+        """電腦校時往前跳，正常續約中的租約不能被當成逾時收回。"""
+        self.start()
+        _, lease = self.acquire()
+        with unittest.mock.patch.object(gpu_gate.time, "time", lambda now=time.time(): now + 7200):
+            self.gate.reap()
+        self.assertTrue(self.gate.heartbeat(lease["lease"]))
+
+    def test_lease_has_a_hard_limit(self):
+        self.start()
+        _, lease = self.acquire()
+        with unittest.mock.patch.object(gpu_gate, "LEASE_MAX_S", 0.2):
+            time.sleep(0.3)
+            self.gate.heartbeat(lease["lease"])
+            self.gate.reap()
+        self.assertFalse(self.gate.heartbeat(lease["lease"]), "一直續約也不能超過上限")
+
+    def test_jobs_are_first_come_first_served_and_never_overlap(self):
+        self.start()
+        order, inside, worst, lock = [], [0], [0], threading.Lock()
+
+        def job(i):
+            status, lease = self.acquire(f"工作{i}", wait=20)
+            self.assertEqual(status, 200)
+            with lock:
+                order.append(i)
+                inside[0] += 1
+                worst[0] = max(worst[0], inside[0])
+            time.sleep(0.15)
+            with lock:
+                inside[0] -= 1
+            call(self.control, "POST", "/release", {"lease": lease["lease"]})
+        threads = []
+        for i in range(6):
+            threads.append(threading.Thread(target=job, args=(i,)))
+            threads[-1].start()
+            time.sleep(0.05)
+        for t in threads:
+            t.join(20)
+        self.assertEqual(order, list(range(6)))
+        self.assertEqual(worst[0], 1)
+
+    def test_llm_never_generates_while_leased(self):
+        """60 個對話與 5 個大任務混著來：租約期間不能有任何生成，結束後計數要歸零。"""
+        self.start(gen_seconds=0.02)
+        longer = unittest.mock.patch.object(gpu_gate, "HOLD_MAX_S", 60)      # 這題不考等太久
+        longer.start()
+        self.addCleanup(longer.stop)
+        leased, bad, done = threading.Event(), [], []
+        real = self.ollama.srv.RequestHandlerClass.do_POST
+
+        def watched(handler):
+            if leased.is_set() and handler.path == "/v1/chat/completions":
+                bad.append(handler.path)
+            real(handler)
+        self.ollama.srv.RequestHandlerClass.do_POST = watched
+
+        def chat():
+            done.append(call(self.proxy, "POST", "/v1/chat/completions", {"model": "qwen3:14b", "messages": []}, 30)[0])
+
+        def big():
+            status, lease = self.acquire("大任務", wait=20)
+            if status == 200:
+                leased.set()
+                time.sleep(0.1)
+                leased.clear()
+                call(self.control, "POST", "/release", {"lease": lease["lease"]})
+        threads = [threading.Thread(target=big if i % 13 == 6 else chat) for i in range(65)]
+        for t in threads:
+            t.start()
+            time.sleep(0.01)
+        for t in threads:
+            t.join(30)
+        self.assertEqual(bad, [])
+        self.assertEqual(set(done), {200})
+        self.assertEqual((self.gate.inflight, self.gate.waiting, self.gate.lease, self.gate.pending), (0, 0, None, []))
+
+    def test_burst_of_connections_is_not_refused(self):
+        """200 個人同一瞬間連進來，一個都不能被拒絕連線。"""
+        self.start()
+        start, results = threading.Barrier(200), []
+
+        def visit():
+            start.wait(20)
+            try:
+                results.append(call(self.proxy, "GET", "/v1/models", None, 30)[0])
+            except OSError as exc:
+                results.append(type(exc).__name__)
+        threads = [threading.Thread(target=visit) for _ in range(200)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(40)
+        self.assertEqual({r: results.count(r) for r in set(results)}, {200: 200})
+
+    def test_client_that_leaves_does_not_hold_a_place(self):
+        self.start()
+        _, lease = self.acquire()
+        conn = http.client.HTTPConnection("127.0.0.1", self.proxy, timeout=5)
+        conn.request("POST", "/v1/chat/completions", json.dumps({"stream": True, "messages": []}), {"Content-Type": "application/json"})
+        conn.getresponse()
+        conn.close()
+        for _ in range(30):
+            time.sleep(0.1)
+            self.gate.heartbeat(lease["lease"])
+            if self.gate.waiting == 0:
+                break
+        self.assertEqual(self.gate.waiting, 0)
+
+    def test_bad_requests_to_control(self):
+        self.start()
+        for path, body, want in (("/acquire", {"job": "x", "need_mib": "很多"}, 400), ("/release", {"lease": "不存在"}, 410),
+                                 ("/heartbeat", {}, 410), ("/nope", {}, 404)):
+            with self.subTest(path):
+                self.assertEqual(call(self.control, "POST", path, body)[0], want)
+        self.assertFalse(self.gate.blocked())
 
 
 if __name__ == "__main__":

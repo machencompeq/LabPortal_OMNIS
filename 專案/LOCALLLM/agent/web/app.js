@@ -32,7 +32,7 @@
     stopLive();
     $("#app").innerHTML = `<form class="login"><h1>OMNIS</h1><p>貼上你的 OMNIS 金鑰登入。還沒有的話，請負責人把你加進名單。</p>
       <label>金鑰<input type="password" name="key" autocomplete="current-password" required autofocus placeholder="omnis_…"></label>
-      <label class="check"><input type="checkbox" name="remember"> 在這台電腦記住我 30 天</label>
+      <label class="check"><input type="checkbox" name="remember" checked> 在這台電腦保持登入，30 天沒來才需要再登入</label>
       <div class="err" role="alert">${esc(err)}</div><button class="btn main">登入</button>
       <p class="muted">公用電腦不要勾「記住我」。金鑰不會存在瀏覽器裡。</p></form>`;
     $(".login").onsubmit = async (e) => {
@@ -290,7 +290,7 @@
     const body = {
       mcp: () => b.mcp.map((m) => item(`${esc(m.name)} ${pill(m.state, m.state === "已連線" ? "ok" : m.state === "連不上" ? "bad" : "")}`, m.description, (m.error ? `<p class="note bad">${esc(m.error)}</p>` : "") + tags(m.tools), sw("mcp", m.name, m.enabled, m.from && "disabled"))).join("") || "<p>沒有設定 MCP 伺服器。管理者在 mcp.json 加上。</p>",
       plugin: () => b.plugins.map((p) => item(`${esc(p.name)} <span class="muted">${esc(p.version)}</span>`, p.description, (p.error ? `<p class="note bad">載入失敗：${esc(p.error)}</p>` : "") + tags([...p.tools, ...p.skills.map((s) => "Skill " + s), ...(p.hooks ? [`${p.hooks} 個掛勾`] : [])]), sw("plugin", p.name, p.enabled, p.error && "disabled"))).join("") || "<p>沒有外掛。管理者把資料夾放進 plugins。</p>",
-      skill: () => b.skills.map((s) => item(`/${esc(s.id)}`, s.description, tags([s.source, ...s.files]), sw("skill", s.id, s.enabled))).join("") || "<p>沒有 Skill。</p>",
+      skill: () => b.skills.map((s) => item(`/${esc(s.id)}`, s.description, tags([s.source, ...s.files]), sw("skill", s.id, s.enabled))).join("") + (b.skill_errors || []).map((e) => `<p class="note bad">${esc(e.id)} 沒有載入：${esc(e.error)}</p>`).join("") || "<p>沒有 Skill。</p>",
       tool: () => b.tools.map((t) => item(`<code>${esc(t.name)}</code>`, t.description, `<div class="tags">${pill(EFFECT[t.effect][0], EFFECT[t.effect][1])}${pill(t.source)}</div>`)).join(""),
     }[tab]();
     const names = { mcp: "MCP 伺服器", plugin: "外掛", skill: "Skills", tool: "全部工具" };

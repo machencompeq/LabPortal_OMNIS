@@ -1,3 +1,8 @@
 -r requirements-server.txt
 pytest==9.2.0
 httpx==0.29.0
+# 測試會載入 worker 的程式，但不跑模型，所以不必裝顯卡的套件
+numpy
+faster-whisper==1.2.1
+opencc-python-reimplemented
+av==17.1.0

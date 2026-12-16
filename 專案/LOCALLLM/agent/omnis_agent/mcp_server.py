@@ -55,6 +55,8 @@ def build() -> FastMCP:
             if not rel.endswith(".md"):
                 continue
             where = ""
+            if file.stat().st_size > ws.TEXT_MAX:
+                continue
             for i, line in enumerate(ws.read_text(file).split("\n"), 1):
                 if line.startswith("#"):
                     where = line.lstrip("# ")

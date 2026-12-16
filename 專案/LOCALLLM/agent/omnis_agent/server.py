@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from pydantic import BaseModel, Field
 
 from . import mcp_server
-from .config import Settings
+from .config import Settings, level_min
 from .keys import APPS, Who
 from .service import Reject, Service
 
@@ -47,8 +47,40 @@ class PinIn(BaseModel):
 class KeyIn(BaseModel):
     app: str = "llm"
     purpose: str
-    level: str = ""
+    level: str = Field("", pattern="^(R[0-4])?$")
     days: int = Field(180, ge=1, le=365)
+
+
+class BodyLimit:
+    """邊收邊數，超過就停。不能只看 Content-Length，因為分段傳送可以不帶。"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        size = dict(scope["headers"]).get(b"content-length", b"0")
+        seen, over = 0, not size.isdigit() or int(size) > BODY_MAX
+        answer = JSONResponse({"error": {"message": "內容太大", "type": "too_large"}}, 413)
+
+        async def counted():
+            nonlocal seen, over
+            m = await receive()
+            seen += len(m.get("body", b""))
+            if seen > BODY_MAX:
+                over = True
+                return {"type": "http.disconnect"}
+            return m
+
+        async def guarded(m):
+            if not over:                # 已經超量的話，裡面不管回什麼都不送，最後統一回 413
+                await send(m)
+
+        if not over:
+            await self.app(scope, counted, guarded)
+        if over:
+            await answer(scope, receive, send)
 
 
 def create(settings: Settings | None = None) -> FastAPI:
@@ -66,7 +98,7 @@ def create(settings: Settings | None = None) -> FastAPI:
         finally:
             await app.state.svc.stop()
 
-    app = FastAPI(title="OMNIS Agent", lifespan=life, docs_url=None, redoc_url=None, openapi_url="/agent/api/openapi.json")
+    app = FastAPI(title="OMNIS Agent", lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
 
     def svc() -> Service:
         return app.state.svc
@@ -78,6 +110,9 @@ def create(settings: Settings | None = None) -> FastAPI:
         token = request.cookies.get(COOKIE)
         who = svc().keys.from_cookie(token) if token else None
         return who if who and who.app in ("all", app_code) else None
+
+    def set_login(response: Response, token: str, age: int | None) -> None:
+        response.set_cookie(COOKIE, token, max_age=age, httponly=True, samesite="strict", secure=s.secure_cookie, path="/agent")
 
     def me(request: Request) -> Who:
         who = identify(request)
@@ -96,15 +131,17 @@ def create(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        if int(request.headers.get("content-length") or 0) > BODY_MAX:
-            return JSONResponse({"error": {"message": "內容太大", "type": "too_large"}}, 413)
         if request.url.path.startswith("/agent/mcp") and not identify(request):
             return JSONResponse({"error": {"message": "需要金鑰", "type": "unauthorized"}}, 401)
         resp = await call_next(request)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         resp.headers.setdefault("Content-Security-Policy", CSP)
+        if request.url.path.startswith("/agent/api"):
+            resp.headers["Cache-Control"] = "no-store"     # 共用電腦上，登出後按上一頁也看不到
         return resp
+
+    app.add_middleware(BodyLimit)
 
     # ── 登入與金鑰 ─────────────────────────────
     @app.post("/agent/api/login")
@@ -112,8 +149,7 @@ def create(settings: Settings | None = None) -> FastAPI:
         who = svc().keys.check(body.key.strip())
         if not who:
             raise Reject(401, "金鑰不對、過期，或不能用在地端 LLM。")
-        token, age = svc().keys.login(who, body.remember)
-        response.set_cookie(COOKIE, token, max_age=age, httponly=True, samesite="strict", secure=s.secure_cookie, path="/agent")
+        set_login(response, *svc().keys.login(who, body.remember))
         return {"handle": who.handle, "name": who.name, "admin": who.admin}
 
     @app.post("/agent/api/logout")
@@ -123,7 +159,12 @@ def create(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     @app.get("/agent/api/me")
-    async def whoami(who: Who = Depends(me)):
+    async def whoami(request: Request, response: Response, who: Who = Depends(me)):
+        # 每次打開網頁都會問這裡，順便把登入往後延
+        token = request.cookies.get(COOKIE)
+        age = svc().keys.renew(token) if token else None
+        if age:
+            set_login(response, token, age)
         return {"handle": who.handle, "name": who.name, "role": who.role, "level": who.level, "admin": who.admin}
 
     @app.get("/agent/api/auth/verify")
@@ -145,7 +186,7 @@ def create(settings: Settings | None = None) -> FastAPI:
         if who.app != "all":
             raise Reject(403, "要用通用金鑰登入才能發新的金鑰。")
         try:
-            return {"key": svc().keys.issue(who.handle, body.app, body.purpose, body.level or who.level, body.days)}
+            return {"key": svc().keys.issue(who.handle, body.app, body.purpose, level_min(body.level or who.level, who.level), body.days)}
         except ValueError as e:
             raise Reject(400, str(e))
 

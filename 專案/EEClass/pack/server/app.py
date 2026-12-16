@@ -39,7 +39,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     def client_ip(request: Request) -> str:
         fwd = request.headers.get("x-forwarded-for", "")
-        return fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "")
+        # 最後一個才是我們自己的反向代理寫的；前面的使用者可以亂填
+        return fwd.split(",")[-1].strip() if fwd else (request.client.host if request.client else "")
 
     @app.post("/api/v1/jobs")
     def start_job(body: StartIn, request: Request):
@@ -84,7 +85,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         if not cfg.audit_log.is_file():
             return {"lines": []}
         text = cfg.audit_log.read_text(encoding="utf-8").splitlines()
-        return {"lines": text[-lines:]}
+        return {"lines": text[-max(1, min(lines, 1000)):]}
 
     @app.get("/healthz")
     def healthz():

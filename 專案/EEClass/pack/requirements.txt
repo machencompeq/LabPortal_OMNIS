@@ -1,8 +1,10 @@
-# 版本對齊 115_1_curriculum 的 eeclass 待辦 App（VM 上已驗證可建置、playwright 1.49.1 不缺 libatomic）
-fastapi==0.115.6
-uvicorn[standard]==0.32.1
-requests==2.32.3
+# playwright 1.49.1 對齊 115_1_curriculum 的 eeclass 待辦 App（VM 上已驗證可建置）
+# 其他套件 2026-12-16 升級，修掉 starlette、lxml、requests 的已知漏洞
+fastapi==0.168.0
+starlette==1.10.0
+uvicorn[standard]==0.56.0
+requests==2.33.0
 beautifulsoup4==4.12.3
-lxml==5.3.0
+lxml==6.1.0
 playwright==1.49.1
-pydantic==2.10.4
+pydantic>=2.10.4,<3

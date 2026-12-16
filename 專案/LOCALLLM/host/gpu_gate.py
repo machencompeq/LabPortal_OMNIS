@@ -62,9 +62,13 @@ class Gate:
         self.vram = vram
         self.cond = threading.Condition()
         self.inflight = 0          # 正在生成的 LLM 請求
-        self.waiting = 0           # 被擋著排隊的 LLM 請求
+        self.queue: list[object] = []   # 被擋著排隊的 LLM 請求，先來的在前
         self.lease: dict | None = None
         self.pending: list[dict] = []   # 排隊中的大任務申請（先來後到）
+
+    @property
+    def waiting(self) -> int:
+        return len(self.queue)
 
     # ── 狀態 ──
     def blocked(self) -> bool:
@@ -79,8 +83,9 @@ class Gate:
         with self.cond:
             lease = dict(self.lease) if self.lease else None
             if lease:
-                lease["held_s"] = round(time.time() - lease["since"])
+                lease["held_s"] = round(time.monotonic() - lease["began"])
                 lease.pop("beat", None)
+                lease.pop("began", None)
             return {"lease": lease, "pending": [p["job"] for p in self.pending], "llm_inflight": self.inflight,
                     "llm_waiting": self.waiting, "ollama_loaded": self.ollama_loaded(), "vram_free_mib": self.vram()}
 
@@ -109,22 +114,22 @@ class Gate:
                 self._ollama("POST", "/api/generate", {"model": name, "keep_alive": 0}, timeout=60)
             except OSError:
                 pass
-        deadline = time.time() + 30
-        while names and time.time() < deadline and (self.ollama_loaded() or []):
+        deadline = time.monotonic() + 30
+        while names and time.monotonic() < deadline and (self.ollama_loaded() or []):
             time.sleep(0.5)
         return names
 
     # ── 大任務租約 ──
     def acquire(self, job: str, need_mib: int, wait_s: float) -> dict:
-        ticket = {"id": uuid.uuid4().hex, "job": job[:60] or "?", "need_mib": int(need_mib), "asked": time.time()}
-        deadline = time.time() + max(0.0, wait_s)
+        ticket = {"id": uuid.uuid4().hex, "job": job[:60] or "?", "need_mib": int(need_mib), "asked": time.monotonic()}
+        deadline = time.monotonic() + max(0.0, wait_s)
         with self.cond:
             self.pending.append(ticket)
             self.cond.notify_all()
             log(f"申請 {ticket['job']}（{need_mib} MiB），排第 {len(self.pending)} 位")
             # 輪到我：前面沒人、沒有租約、LLM 生成都做完
             while not (self.pending[0] is ticket and self.lease is None and self.inflight == 0):
-                left = deadline - time.time()
+                left = deadline - time.monotonic()
                 if left <= 0:
                     self.pending.remove(ticket)
                     self.cond.notify_all()
@@ -133,12 +138,20 @@ class Gate:
                     return {"ok": False, "reason": reason}
                 self.cond.wait(min(left, 1.0))
         # 這時新的 LLM 請求都被擋著（pending 不空），卸載模型、等顯存
-        unloaded = self.unload_all()
-        free = self.vram()
-        vram_deadline = time.time() + VRAM_WAIT_S
-        while free is not None and free < ticket["need_mib"] and time.time() < vram_deadline:
-            time.sleep(1)
+        try:
+            unloaded = self.unload_all()
             free = self.vram()
+            vram_deadline = time.monotonic() + VRAM_WAIT_S
+            while free is not None and free < ticket["need_mib"] and time.monotonic() < vram_deadline:
+                time.sleep(1)
+                free = self.vram()
+        except Exception as exc:
+            # 這裡出錯一定要把號碼牌收回，不然 LLM 會永遠被擋著
+            with self.cond:
+                self.pending.remove(ticket)
+                self.cond.notify_all()
+            log(f"{ticket['job']} 準備顯卡時出錯：{exc!r}")
+            return {"ok": False, "reason": "準備顯卡時出錯，請稍後再試"}
         with self.cond:
             self.pending.remove(ticket)
             if free is not None and free < ticket["need_mib"]:
@@ -146,9 +159,9 @@ class Gate:
                 reason = f"顯存不夠：剩 {free} MiB < 需要 {ticket['need_mib']} MiB"
                 log(f"{ticket['job']} {reason}")
                 return {"ok": False, "reason": reason}
-            now = time.time()
+            now = time.monotonic()
             self.lease = {"id": ticket["id"], "job": ticket["job"], "need_mib": ticket["need_mib"],
-                          "since": now, "beat": now}
+                          "since": time.time(), "began": now, "beat": now}
             self.cond.notify_all()
         log(f"租約給 {ticket['job']}：卸載 {unloaded or '無'}，剩 {free} MiB，等了 {round(now - ticket['asked'])} 秒")
         return {"ok": True, "lease": ticket["id"], "unloaded": unloaded, "vram_free_mib": free,
@@ -157,7 +170,7 @@ class Gate:
     def heartbeat(self, lease_id: str) -> bool:
         with self.cond:
             if self.lease and self.lease["id"] == lease_id:
-                self.lease["beat"] = time.time()
+                self.lease["beat"] = time.monotonic()
                 return True
             return False
 
@@ -165,7 +178,7 @@ class Gate:
         with self.cond:
             if not self.lease or self.lease["id"] != lease_id:
                 return False
-            log(f"收回 {self.lease['job']} 的租約（{why}，用了 {round(time.time() - self.lease['since'])} 秒）")
+            log(f"收回 {self.lease['job']} 的租約（{why}，用了 {round(time.monotonic() - self.lease['began'])} 秒）")
             self.lease = None
             self.cond.notify_all()
             return True
@@ -176,29 +189,27 @@ class Gate:
             lease = self.lease
             if not lease:
                 return
-            now = time.time()
-            why = ""
+            now = time.monotonic()       # 不用時鐘：電腦校時不能讓租約提早或永遠不到期
             if now - lease["beat"] > HEARTBEAT_TTL_S:
-                why = "心跳逾時"
-            elif now - lease["since"] > LEASE_MAX_S:
-                why = "超過單次上限"
-        if why:
-            self.release(lease["id"], why)
+                self.release(lease["id"], "心跳逾時")      # Condition 的鎖可以重入，判斷和收回要一氣呵成
+            elif now - lease["began"] > LEASE_MAX_S:
+                self.release(lease["id"], "超過單次上限")
 
     # ── LLM 請求放行 ──
     def admit(self, on_wait=None) -> bool:
         """擋著就等；回 False 表示等太久。on_wait(holder, position) 每 HEARTBEAT_S 叫一次（送心跳用）。"""
-        deadline = time.time() + HOLD_MAX_S
+        deadline = time.monotonic() + HOLD_MAX_S
         with self.cond:
             if self.blocked():
-                self.waiting += 1
+                me = object()
+                self.queue.append(me)
                 try:
                     while self.blocked():
-                        left = deadline - time.time()
+                        left = deadline - time.monotonic()
                         if left <= 0:
                             return False
                         if on_wait:
-                            holder, pos = self.holder(), self.waiting
+                            holder, pos = self.holder(), self.queue.index(me) + 1
                             self.cond.release()
                             try:
                                 on_wait(holder, pos)
@@ -206,7 +217,7 @@ class Gate:
                                 self.cond.acquire()
                         self.cond.wait(min(left, HEARTBEAT_S))
                 finally:
-                    self.waiting -= 1
+                    self.queue.remove(me)
             self.inflight += 1
             return True
 
@@ -351,8 +362,11 @@ def make_control_handler(gate: Gate):
                 return self._reply(400, {"error": "JSON 格式錯誤"})
             path = self.path.split("?")[0]
             if path == "/acquire":
-                result = gate.acquire(str(body.get("job", "")), int(body.get("need_mib", 0)),
-                                      float(body.get("wait_s", 600)))
+                try:
+                    need, wait = int(body.get("need_mib", 0)), float(body.get("wait_s", 600))
+                except (TypeError, ValueError):
+                    return self._reply(400, {"error": "need_mib 和 wait_s 要是數字"})
+                result = gate.acquire(str(body.get("job", "")), need, wait)
                 return self._reply(200 if result["ok"] else 409, result)
             if path == "/heartbeat":
                 ok = gate.heartbeat(str(body.get("lease", "")))
@@ -365,11 +379,15 @@ def make_control_handler(gate: Gate):
     return Control
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 256      # 預設只有 5：很多人同時連進來時，後面的會直接被拒絕連線
+
+
 def serve(gate: Gate, proxy_port: int = PROXY_PORT, control_port: int = CONTROL_PORT):
-    proxy = ThreadingHTTPServer(("127.0.0.1", proxy_port), make_proxy_handler(gate))
-    control = ThreadingHTTPServer(("127.0.0.1", control_port), make_control_handler(gate))
+    proxy = Server(("127.0.0.1", proxy_port), make_proxy_handler(gate))
+    control = Server(("127.0.0.1", control_port), make_control_handler(gate))
     for srv in (proxy, control):
-        srv.daemon_threads = True
         threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     def reaper():

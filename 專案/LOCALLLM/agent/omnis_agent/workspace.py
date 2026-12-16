@@ -6,7 +6,8 @@ import re
 from pathlib import Path
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", "dist", "build", "site-packages", ".idea", ".vscode"}
-SECRET = [".env", ".env.*", "*.pem", "*.key", "*.pfx", "id_rsa*", "id_ed25519*", "*金鑰*", "*secret*", "credentials*.json", "keys.json"]
+SECRET = [".env", ".env.*", "*.pem", "*.key", "*.pfx", "id_rsa*", "id_ed25519*", "*金鑰*", "*secret*", "credentials*.json", "keys.json",
+          ".npmrc", ".netrc", ".pypirc", ".git-credentials", "*.p12", "*.kdbx"]
 SECRET_OK = [".env.example"]
 TEXT_MAX = 2_000_000
 
@@ -31,6 +32,9 @@ def resolve(root: Path, rel: str) -> Path:
     rel = str(rel or ".").strip().replace("\\", "/")
     if rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
         raise ToolError("路徑要寫成相對於專案根目錄，例如 src/app.py。")
+    # 冒號與 NUL 在 Windows 有特殊意義（例如 .env::$DATA 會讀到 .env），正常檔名不會有
+    if ":" in rel or "\0" in rel:
+        raise ToolError("路徑裡有不能用的字元。")
     root = root.resolve()
     # resolve() 會跟著符號連結走，所以連到外面的連結在這裡就會被擋
     target = (root / rel).resolve()

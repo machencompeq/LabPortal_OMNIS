@@ -70,7 +70,7 @@
 | 並行 | 同模型 2 個請求 | Agent 服務一次只送 1 個生成請求；批次排 00:00–07:00 |
 | 排隊 | gpu_busy、`omnis-gpu-wait` 心跳 | Agent 的 LLM 呼叫必須會處理這兩種訊息（第 5.8 節） |
 | OpenCode | `專案/LOCALLLM/opencode/` 設定包，用 OpenCode 2.5.1 實測過 | 第 6 節 M0 |
-| LangGraph Agent 服務 | `專案/LOCALLLM/agent/`，41 項測試通過；真模型基準還沒重跑 | 第 6 節 M1 |
+| LangGraph Agent 服務 | `專案/LOCALLLM/agent/`，176 項測試通過；真模型基準還沒重跑 | 第 6 節 M1 |
 | 前端 | Pulse 設計稿有「程式助手（OpenCode）」「我的任務」「設定／本機 MCP 伺服器」頁 | 第 9 節定義它們要的 API |
 
 ---

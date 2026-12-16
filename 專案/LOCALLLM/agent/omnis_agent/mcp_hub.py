@@ -16,6 +16,7 @@ from .workspace import ToolError
 
 CONNECT_S = 30
 CALL_S = 120
+WATCH_S = 30                 # 多久檢查一次連線
 # 只傳啟動程式需要的環境變數，不把服務的金鑰交給別人的 MCP 伺服器
 PASS_ENV = ["PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME", "USERPROFILE", "LANG", "OMNIS_REPO", "OMNIS_GATE_STATUS_URL"]
 
@@ -26,6 +27,21 @@ def expand(text: str) -> str:
             raise ToolError(f"沒有設定環境變數 {m.group(1)}")
         return os.environ[m.group(1)]
     return re.sub(r"\$\{(\w+)\}", get, text)
+
+
+def inline(node, defs: dict, depth: int = 0):
+    """把 $ref 換成真正的內容：只有 properties 會送給模型，留著 $ref 它就不知道物件裡有什麼。"""
+    if isinstance(node, list):
+        return [inline(x, defs, depth) for x in node]
+    if not isinstance(node, dict):
+        return node
+    ref = str(node.get("$ref", ""))
+    if ref:
+        target = defs.get(ref.rsplit("/", 1)[-1])
+        if target is None or depth > 5:      # 自己指自己的結構，展開到第五層就停
+            return {"type": "object"}
+        return inline({**target, **{k: v for k, v in node.items() if k != "$ref"}}, defs, depth + 1)
+    return {k: inline(v, defs, depth) for k, v in node.items()}
 
 
 class Server:
@@ -110,8 +126,18 @@ class Server:
         async with self._lock:
             await self._close()
 
+    async def alive(self) -> bool:
+        if not self._session:
+            return False
+        try:
+            await asyncio.wait_for(self._session.send_ping(), 5)
+            return True
+        except Exception:
+            return False
+
     def _wrap(self, t) -> Tool:
         schema = t.inputSchema or {}
+        params = inline(schema.get("properties", {}), {**schema.get("definitions", {}), **schema.get("$defs", {})})
         safe = re.sub(r"[^A-Za-z0-9_-]", "_", f"{self.name}_{t.name}")[:64]
 
         async def call(ctx, args):
@@ -133,7 +159,7 @@ class Server:
                 raise ToolError(text or "MCP 工具回報錯誤")
             return text
 
-        return Tool(safe, (t.description or t.name).strip()[:500], schema.get("properties", {}), schema.get("required", []),
+        return Tool(safe, (t.description or t.name).strip()[:500], params, schema.get("required", []),
                     self.effect_of(t.name), call, self.source)
 
 
@@ -172,6 +198,22 @@ class Hub:
 
     async def start_all(self) -> None:
         await asyncio.gather(*(self.start(n) for n, s in self.servers.items() if s.enabled))
+
+    async def check_once(self) -> None:
+        """開著卻斷線的就重連；對方晚一點才開機、或中途重開，都會自己接回來。"""
+        for name, s in list(self.servers.items()):
+            if s.enabled and not await s.alive():
+                await s.close()
+                if s.enabled:                # 等待的時候可能剛好被管理者關掉
+                    await self.start(name)
+
+    async def watch(self) -> None:
+        while True:
+            await asyncio.sleep(WATCH_S)
+            try:
+                await self.check_once()
+            except Exception as e:
+                print(f"[MCP] 檢查連線失敗：{type(e).__name__}: {e}", flush=True)
 
     async def close_all(self) -> None:
         await asyncio.gather(*(s.close() for s in self.servers.values()), return_exceptions=True)
