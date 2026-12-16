@@ -317,15 +317,13 @@
     .today-list small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
     .today-list .empty, .recent-list .empty { color: var(--muted); font-size: 12px; background: none; border: 0; padding: 4px 0; display: block; }
     .bench-side { display: grid; gap: 12px; }
-    /* 寬螢幕：三欄等高（今天的課程＋課表｜最近錄音｜轉錄佇列），避免右欄太長在左邊留一大塊空白 */
+    /* 寬螢幕：兩欄等高（今天的課程＋課表｜最近錄音）；轉錄佇列改成右下角懸浮球（#qfab） */
     @media (min-width: 1101px) {
-      .bench { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: stretch; }
+      .bench { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: stretch; }
       .bench-main { grid-column: 1; grid-row: 1; }
       .bench-side { display: contents; }
       .bench-side .schedule-pill { grid-column: 1; grid-row: 2; align-self: start; }
-      .bench-side .recent:nth-of-type(2) { grid-column: 2; grid-row: 1 / span 2; }
-      .bench-side .recent:nth-of-type(3) { grid-column: 3; grid-row: 1 / span 2; }
-      .bench-side .recent { min-width: 0; }
+      .bench-side .recent { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
     }
     .bench-side .schedule-pill { width: 100%; }
     .recent { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; box-shadow: var(--shadow); }
@@ -398,10 +396,60 @@
       .history-table tbody tr.group-row td { display: block; padding: 0; background: transparent; }
       .history-log li { grid-template-columns: 1fr; gap: 2px; }
     }
+    /* 拖曳框原地回饋（工作清單 5）：選檔、上傳中、已排入、失敗都直接顯示在框內 */
+    .dropzone.has-file { min-height: 0; border-style: solid; border-color: var(--teal); background: #f3faf8; padding: 14px; }
+    .dropzone.has-file .upload-icon, .dropzone.has-file > strong, .dropzone.has-file > p, .dropzone.has-file .formats { display: none; }
+    .dropzone.has-file #chooseAudio { order: 2; margin-top: 10px; padding: 6px 11px; font-size: 11px; }
+    .dropzone.is-error { border-color: var(--red); background: #fdf6f6; }
+    .dropzone.is-done { border-color: #32a080; }
+    .drop-file { order: 1; width: 100%; display: grid; gap: 8px; text-align: left; cursor: default; scroll-margin: 110px 0 96px; }
+    .drop-chip { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+    .drop-chip .file-badge { width: 34px; height: 34px; }
+    .drop-chip strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+    .drop-chip small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .drop-state { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: var(--teal-dark); line-height: 1.5; }
+    .drop-state:before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .drop-state.uploading:before { animation: qpulse 1.2s ease-in-out infinite; }
+    .drop-state.error { color: var(--red); }
+    .drop-state.done { color: #23785f; }
+    .drop-state.note { color: var(--muted); font-weight: 600; }
+    .drop-file .progress { height: 6px; }
+    .drop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drop-actions .btn { padding: 7px 12px; font-size: 12px; }
+    .drop-actions .linkish { border: 0; background: none; padding: 7px 4px; color: var(--teal-dark); font-size: 12px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+    @keyframes dropIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    .drop-file:not([hidden]) { animation: dropIn .22s ease-out; }
+    /* 轉錄佇列懸浮球（工作清單 6）：右下角、避開安全區；錄音與送出按鈕在底下時自動往上讓 */
+    .qfab { position: fixed; z-index: 20; right: max(18px, calc(env(safe-area-inset-right) + 12px)); bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px)); transition: transform .2s ease; }
+    body:not([data-view="home"]) .qfab { display: none !important; }
+    .qfab-ball { position: relative; width: 56px; height: 56px; display: grid; place-items: center; border: 0; border-radius: 50%; color: white; background: #93a09b; box-shadow: 0 8px 22px rgba(29, 41, 39, .22); transition: background .2s ease, transform .15s ease, opacity .2s ease; }
+    .qfab-ball:hover { transform: translateY(-1px); }
+    .qfab-ball:focus-visible { outline: 3px solid rgba(14, 124, 134, .35); outline-offset: 3px; }
+    .qfab-ball svg { width: 24px; height: 24px; }
+    .qfab.idle .qfab-ball { opacity: .78; }
+    .qfab.queued .qfab-ball { background: var(--orange); }
+    .qfab.running .qfab-ball { background: var(--teal); }
+    .qfab.running .qfab-ball:after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--teal); animation: qring 1.6s ease-out infinite; pointer-events: none; }
+    .qfab-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border: 2px solid #fff; border-radius: 12px; background: #5f6b67; color: white; font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .qfab.running .qfab-badge, .qfab.queued .qfab-badge { background: var(--red); }
+    .qfab.bump .qfab-ball { animation: qbump .55s ease; }
+    .qfab-panel { position: absolute; right: 0; bottom: calc(100% + 12px); width: min(360px, calc(100vw - 24px)); max-height: min(62vh, 520px); overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 13px; box-shadow: 0 18px 48px rgba(29, 41, 39, .2); animation: dropIn .16s ease-out; }
+    .qfab-panel:focus { outline: none; }
+    .qfab-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 13px 14px 10px; background: #fff; border-bottom: 1px solid var(--line); }
+    .qfab-head strong { font-size: 13px; margin-right: auto; }
+    .qfab-head a { color: var(--teal); font-size: 11px; text-decoration: none; }
+    .qfab-panel .qbox { padding: 10px 12px 12px; }
+    .qfly { position: fixed; z-index: 21; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 4px rgba(14, 124, 134, .18); pointer-events: none; }
+    @keyframes qpulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+    @keyframes qring { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }
+    @keyframes qbump { 0% { transform: scale(1); } 35% { transform: scale(1.22); } 70% { transform: scale(.94); } 100% { transform: scale(1); } }
+    body.server[data-view="home"] .workspace { padding-bottom: 96px; }
+    @media (max-width: 560px) { .qfab-ball { width: 52px; height: 52px; } }
+    @media (prefers-reduced-motion: reduce) { .qfab.running .qfab-ball:after, .drop-state.uploading:before, .qfab.bump .qfab-ball { animation: none; } }
     @media (prefers-reduced-motion: reduce) { *, *:before, *:after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
   </style>
 </head>
-<body>
+<body data-view="home">
   <div class="shell">
     <aside class="sidebar">
       <div class="brand">
@@ -451,10 +499,6 @@
           <div class="recent-head"><strong>最近錄音</strong><a href="#recordings">全部紀錄</a></div>
           <ul class="recent-list" id="recentList"><li class="empty">登入後顯示</li></ul>
         </div>
-        <div class="recent server-only">
-          <div class="recent-head"><strong>轉錄佇列</strong><a href="#recordings">詳細</a></div>
-          <div class="qbox" id="homeQueue"><span class="q-empty">登入後顯示</span></div>
-        </div>
       </div>
     </section>
 
@@ -470,6 +514,15 @@
             <p>或點選下方按鈕瀏覽裝置中的檔案</p>
             <button type="button" class="btn" id="chooseAudio">選擇音檔</button>
             <div class="formats">支援 MP3、WAV、M4A、AAC、OGG、WebM</div>
+            <div class="drop-file" id="dropFile" hidden>
+              <div class="drop-chip">
+                <span class="file-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+                <div><strong id="dropName"></strong><small id="dropMeta"></small></div>
+              </div>
+              <div class="drop-state" id="dropState" role="status" aria-live="polite"></div>
+              <div class="progress" id="dropProgress" hidden><i style="width:0"></i></div>
+              <div class="drop-actions" id="dropActions"></div>
+            </div>
           </div>
           <input class="sr-only" type="file" id="audioInput" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm">
 
@@ -673,6 +726,16 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="qfab idle server-only" id="qfab">
+    <div class="qfab-panel" id="qfabPanel" role="dialog" aria-labelledby="qfabTitle" tabindex="-1" hidden>
+      <div class="qfab-head"><strong id="qfabTitle">轉錄佇列</strong><a href="#recordings" id="qfabMore">詳細</a><button type="button" class="icon-btn" id="qfabClose" aria-label="收起轉錄佇列"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="qbox" id="homeQueue"><span class="q-empty">登入後顯示</span></div>
+    </div>
+    <button type="button" class="qfab-ball" id="qfabBall" aria-label="轉錄佇列：目前沒有工作" aria-expanded="false" aria-controls="qfabPanel" title="轉錄佇列">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 12h9M4 18h7"/><path d="M17 14v6m-3-3 3 3 3-3"/></svg>
+      <span class="qfab-badge" id="qfabBadge" aria-hidden="true">0</span>
+    </button>
+  </div>
 
   <dialog class="edit-dialog" id="editDialog" aria-labelledby="editTitle">
     <form method="dialog" id="editForm">
@@ -763,6 +826,9 @@
           $(`#${v}Tab`).setAttribute("aria-current", v === name ? "page" : "false");
         }
         if (location.hash.slice(1) !== name) history.replaceState(null, "", name === "home" ? location.pathname + location.search : `#${name}`);
+        // 佇列懸浮球只在工作台顯示（錄音紀錄頁有完整佇列）；離開時收起面板
+        document.body.dataset.view = name;
+        if (name !== "home") { $("#qfabPanel").hidden = true; $("#qfabBall").setAttribute("aria-expanded", "false"); }
         if (name === "settings") { clearTimeout(pollTimer); clearTimeout(queueTimer); }
         if (name !== "settings" && SERVER) { refreshServer(); loadQueue(); }
         if (name === "settings" && SERVER) loadEeclass();
@@ -879,6 +945,78 @@
         $("#recordedAt").value = toLocalDateTime(new Date());
         updateCourseMatch();
         refreshFilename();
+        dropShowFile(file, source);
+        dropStatus("ready", SERVER ? "已選取，按「上傳並轉錄」送到實驗室主機" : "已選取，按「套用檔名並下載」存成命名檔", { actions: dropReadyActions() });
+      }
+
+      // ── 拖曳框原地回饋（工作清單 5）：選檔、上傳中、已排入、失敗都直接顯示在框內，手機不用往下捲 ──
+      const isAudioFile = (file) => file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|webm)$/i.test(file.name);
+      const sizeText = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
+      let dropMetaToken = 0;
+      let dropTrackId = null;        // 拖曳框正在顯示的那筆上傳（對應 tracked.id）
+      function dropShowFile(file, source) {
+        dropTrackId = null;
+        dropzone.classList.add("has-file");
+        $("#dropFile").hidden = false;
+        $("#chooseAudio").textContent = "換一個檔案";
+        $("#dropName").textContent = file.name;
+        $("#dropName").title = file.name;
+        const base = `${source} · ${sizeText(file.size)}`;
+        $("#dropMeta").textContent = base;
+        // 時長：瀏覽器讀得到 metadata 才顯示（網頁錄音的 WebM 通常讀不到，就不顯示）
+        const token = ++dropMetaToken;
+        try {
+          const url = URL.createObjectURL(file);
+          const probe = new Audio();
+          probe.preload = "metadata";
+          probe.addEventListener("loadedmetadata", () => {
+            if (token === dropMetaToken && Number.isFinite(probe.duration) && probe.duration > 0) $("#dropMeta").textContent = `${base} · 長度 ${clockText(probe.duration)}`;
+            URL.revokeObjectURL(url);
+          }, { once: true });
+          probe.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
+          probe.src = url;
+        } catch (error) { /* 讀不到時長不影響上傳 */ }
+        requestAnimationFrame(() => $("#dropFile").scrollIntoView({ block: "nearest", behavior: "smooth" }));
+      }
+      // kind：ready｜uploading｜done｜error｜note；progress：數字＝百分比、null＝不確定、false＝收起
+      function dropStatus(kind, text, { progress = false, actions = [], reveal = false } = {}) {
+        const line = $("#dropState");
+        line.className = `drop-state ${kind}`;
+        line.textContent = text;
+        dropzone.classList.toggle("is-error", kind === "error");
+        dropzone.classList.toggle("is-done", kind === "done");
+        const bar = $("#dropProgress");
+        bar.hidden = progress === false;
+        bar.classList.toggle("indet", progress === null);
+        bar.firstChild.style.width = `${Math.round(Math.min(1, Math.max(0, typeof progress === "number" ? progress : 0)) * 100)}%`;
+        $("#dropActions").replaceChildren(...actions);
+        // 只在使用者按了之後的結果（成功、失敗）捲進畫面；輪詢更新不動捲軸
+        if (reveal) requestAnimationFrame(() => $("#dropFile").scrollIntoView({ block: "nearest", behavior: "smooth" }));
+        placeQfab();
+      }
+      function dropButton(text, onClick, className = "btn") {
+        const button = el("button", { type: "button", className, textContent: text });
+        button.addEventListener("click", (event) => { event.stopPropagation(); onClick(event); });
+        return button;
+      }
+      function dropReadyActions() {
+        const main = SERVER ? dropButton("上傳並轉錄", uploadCurrent, "btn primary") : dropButton("套用檔名並下載", () => $("#saveButton").click(), "btn primary");
+        return [main, dropButton("調整課程與檔名", () => { $("#organizeTitle").scrollIntoView({ behavior: "smooth", block: "start" }); $("#courseSelect").focus({ preventScroll: true }); }, "linkish")];
+      }
+      const dropQueueLink = () => dropButton("看轉錄佇列", () => setQueuePanel(true), "linkish");
+      const dropRecordsLink = () => dropButton("到錄音紀錄", () => switchView("recordings"), "linkish");
+      function dropReject(file) {
+        dropShowFile(file, "無法使用");
+        state.file = null;
+        refreshFilename();
+        $("#saveHint").textContent = `不支援的格式：${file.name}`;
+        dropStatus("error", "不支援這個格式。請選 MP3、WAV、M4A、AAC、OGG 或 WebM 音檔。", { actions: [dropButton("選其他檔案", () => audioInput.click(), "btn primary")], reveal: true });
+      }
+      function acceptFile(file) {
+        if (!file) return;
+        if (state.uploading) { showToast("上傳中，完成後再選下一個檔案。"); return; }
+        if (!isAudioFile(file)) { dropReject(file); return; }
+        setRecording(file, "已選檔");
       }
 
       function parseIcsDate(value, params) {
@@ -1161,19 +1299,20 @@
       }
 
       $("#chooseAudio").addEventListener("click", () => audioInput.click());
-      dropzone.addEventListener("click", (event) => { if (event.target !== $("#chooseAudio")) audioInput.click(); });
-      dropzone.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); audioInput.click(); } });
+      // 框內的狀態區與按鈕自己處理點擊，不要再開一次選檔視窗
+      dropzone.addEventListener("click", (event) => { if (event.target !== $("#chooseAudio") && !event.target.closest("#dropFile")) audioInput.click(); });
+      dropzone.addEventListener("keydown", (event) => { if (event.target === dropzone && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); audioInput.click(); } });
       audioInput.addEventListener("change", () => {
         const file = audioInput.files && audioInput.files[0];
-        if (file) setRecording(file, "已上傳音檔");
+        acceptFile(file);
         audioInput.value = "";
       });
       for (const eventName of ["dragenter", "dragover"]) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.add("dragover"); });
       for (const eventName of ["dragleave", "drop"]) dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.remove("dragover"); });
       dropzone.addEventListener("drop", (event) => {
-        const file = [...event.dataTransfer.files].find((item) => item.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|webm)$/i.test(item.name));
-        if (!file) { showToast("請拖曳有效的音訊檔案。"); return; }
-        setRecording(file, "已上傳音檔");
+        const files = [...event.dataTransfer.files];
+        if (!files.length) { showToast("請拖曳音訊檔案。"); return; }
+        acceptFile(files.find(isAudioFile) || files[0]);
       });
       // ── 即時轉錄：邊錄邊傳到實驗室主機（voxlink-live.js），預覽文字幾秒內出現 ──
       let liveSession = null;
@@ -1308,6 +1447,7 @@
         downloadFile(state.file, name);
         showToast("已套用檔名並開始下載。");
         $("#saveHint").textContent = "已下載命名檔案；可繼續新增下一段錄音";
+        if (!SERVER) dropStatus("done", `已下載命名檔：${name}`, { actions: [dropButton("再下載一次", () => $("#saveButton").click(), "btn")] });
       });
       calendarInput.addEventListener("change", async () => {
         const file = calendarInput.files && calendarInput.files[0];
@@ -1852,18 +1992,22 @@
         const find = (list) => list.find((item) => item.id === tracked.id);
         const run = find(q.running), wait = find(q.waiting), live = find(q.live), done = find(q.recent);
         const hint = $("#saveHint");
+        const inDrop = dropTrackId === tracked.id;   // 拖曳框還在顯示這一筆（沒有換新檔）
         if (run) {
           const f = runningFraction(run);
           hint.textContent = `${run.task_id} 轉錄中${f == null ? "" : ` ${Math.round(f * 100)}%`}${run.progress && run.progress.device ? `（${deviceName(run.progress.device)}）` : ""}`;
           setUploadBar(f);
+          if (inDrop) dropStatus("uploading", `${run.task_id} 已上傳，正在轉錄${f == null ? "" : ` ${Math.round(f * 100)}%`}`, { progress: f, actions: [dropQueueLink()] });
         } else if (wait) {
           hint.textContent = `${wait.task_id} 已上傳，排隊等轉錄：第 ${wait.position} 位${wait.position === 1 ? "（下一個就輪到）" : ""}`;
           setUploadBar(null);
+          if (inDrop) dropStatus("done", `已上傳 ${wait.task_id}，排第 ${wait.position} 位${wait.position === 1 ? "（下一個就輪到）" : ""}`, { actions: [dropQueueLink()] });
         } else if (live) {
           hint.textContent = `${live.task_id} 收尾中`;
         } else if (done) {
           const ok = done.status !== "failed";
           hint.textContent = ok ? `${done.task_id} 轉錄完成${done.status === "needs_review" ? "，請到「錄音紀錄」確認課程" : "，可到「錄音紀錄」下載逐字稿"}` : `${done.task_id} 轉錄失敗：${done.error || "原因見轉錄紀錄"}`;
+          if (inDrop) dropStatus(ok ? "done" : "error", hint.textContent, { actions: [dropRecordsLink()] });
           showToast(ok ? `${done.task_id} 轉錄完成。` : `${done.task_id} 轉錄失敗。`);
           setUploadBar(ok ? 1 : false);
           tracked = null;
@@ -1877,6 +2021,7 @@
           const q = await api("queue");
           renderQueue(q, $("#homeQueue"), false);
           renderQueue(q, $("#recQueue"), true);
+          updateQfab(q);
           const total = q.running.length + q.waiting.length + q.live.length;
           $("#queueCount").textContent = total ? `${q.running.length} 轉錄中 · ${q.waiting.length} 排隊` : "空閒";
           busy = total > 0;
@@ -1891,6 +2036,78 @@
         if (activeView !== "settings") queueTimer = setTimeout(loadQueue, document.hidden ? 60000 : (busy || tracked) ? 4000 : 30000);
       }
       document.addEventListener("visibilitychange", () => { if (!document.hidden && SERVER && activeView !== "settings") loadQueue(); });
+
+      // ── 轉錄佇列懸浮球（工作清單 6）：資料沿用 loadQueue() 輪詢，面板內容就是 renderQueue 的首頁版 ──
+      const qfab = $("#qfab"), qfabBall = $("#qfabBall"), qfabPanel = $("#qfabPanel");
+      let qfabCount = null;
+      let qfabFlying = false;
+      function setQueuePanel(open, focus = true) {
+        qfabPanel.hidden = !open;
+        qfabBall.setAttribute("aria-expanded", String(open));
+        if (open && focus) qfabPanel.focus({ preventScroll: true });
+      }
+      function updateQfab(q) {
+        const running = q.running.length, waiting = q.waiting.length, n = running + waiting;
+        const prev = qfabCount;
+        qfabCount = n;
+        qfab.classList.toggle("running", running > 0);
+        qfab.classList.toggle("queued", !running && waiting > 0);
+        qfab.classList.toggle("idle", n === 0);
+        $("#qfabBadge").textContent = n > 99 ? "99+" : String(n);
+        qfabBall.setAttribute("aria-label", n ? `轉錄佇列：${running} 件轉錄中、${waiting} 件排隊` : "轉錄佇列：目前沒有工作");
+        if (prev !== null && n > prev && !qfabFlying) bumpQfab();
+      }
+      function bumpQfab() {
+        qfab.classList.remove("bump");
+        void qfab.offsetWidth;          // 重新觸發動畫
+        qfab.classList.add("bump");
+      }
+      qfab.addEventListener("animationend", (event) => { if (event.animationName === "qbump") qfab.classList.remove("bump"); });
+      // 上傳成功：從拖曳框飛一個點到球，球彈一下，讓人知道檔案進了佇列
+      function flyToQueue(from) {
+        const target = qfabBall.getBoundingClientRect();
+        const source = from.getBoundingClientRect();
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (reduce || !target.width || !source.width || !document.body.animate) { bumpQfab(); return; }
+        const x0 = source.left + source.width / 2, y0 = source.top + source.height / 2;
+        const x1 = target.left + target.width / 2, y1 = target.top + target.height / 2;
+        const dot = el("div", { className: "qfly" });
+        dot.style.left = `${x0}px`; dot.style.top = `${y0}px`;
+        document.body.append(dot);
+        qfabFlying = true;
+        const flight = dot.animate([
+          { transform: "translate(0, 0) scale(1)", opacity: 1 },
+          { transform: `translate(${(x1 - x0) * .55}px, ${(y1 - y0) * .35 - 40}px) scale(1.15)`, opacity: 1, offset: .5 },
+          { transform: `translate(${x1 - x0}px, ${y1 - y0}px) scale(.5)`, opacity: .85 },
+        ], { duration: 700, easing: "ease-in" });
+        flight.onfinish = flight.oncancel = () => { dot.remove(); qfabFlying = false; bumpQfab(); };
+      }
+      // 錄音、上傳、下載按鈕滑到右下角時，球往上讓，不擋按鈕
+      const QFAB_AVOID = "#recordButton, #uploadButton, #saveButton, #chooseAudio, #dropActions button, .live-toggle";
+      let qfabLift = 0, qfabRaf = 0;
+      function placeQfab() {
+        if (!qfab.getClientRects().length) return;
+        // 用 offset*（不含 transform）取球的原位，避免讀到往上讓的過場動畫中間值
+        const r = { left: qfab.offsetLeft, right: qfab.offsetLeft + qfab.offsetWidth };
+        const top0 = qfab.offsetTop, bottom0 = qfab.offsetTop + qfab.offsetHeight;
+        const blockers = [...document.querySelectorAll(QFAB_AVOID)].map((node) => node.getBoundingClientRect()).filter((b) => b.width && b.height);
+        const hits = (lift) => blockers.some((b) => b.left < r.right + 8 && b.right > r.left - 8 && b.top < bottom0 - lift + 8 && b.bottom > top0 - lift - 8);
+        const lift = [0, 72, 144, 216].find((value) => !hits(value)) ?? 0;
+        if (lift !== qfabLift) { qfabLift = lift; qfab.style.transform = lift ? `translateY(-${lift}px)` : ""; }
+      }
+      const schedulePlaceQfab = () => { cancelAnimationFrame(qfabRaf); qfabRaf = requestAnimationFrame(placeQfab); };
+      window.addEventListener("scroll", schedulePlaceQfab, { passive: true });
+      window.addEventListener("resize", schedulePlaceQfab);
+      if (window.ResizeObserver) new ResizeObserver(schedulePlaceQfab).observe($(".workspace"));
+      qfabBall.addEventListener("click", () => setQueuePanel(qfabPanel.hidden));
+      $("#qfabClose").addEventListener("click", () => { setQueuePanel(false); qfabBall.focus(); });
+      $("#qfabMore").addEventListener("click", () => setQueuePanel(false, false));
+      document.addEventListener("click", (event) => {
+        if (!qfabPanel.hidden && !qfab.contains(event.target) && !event.target.closest("dialog")) setQueuePanel(false);
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !qfabPanel.hidden && !document.querySelector("dialog[open]")) { setQueuePanel(false); qfabBall.focus(); }
+      });
 
       const EVENT_KIND = { uploaded: "上傳", live: "即時錄音", queued: "排隊", started: "開始轉錄", progress: "進度", completed: "完成", failed: "失敗", retry: "重試", edited: "修訂" };
       const fullWhen = new Intl.DateTimeFormat("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -2157,12 +2374,16 @@
         tracked = null;
         setUploadBar(0);
         $("#saveHint").textContent = "上傳中…";
+        dropStatus("uploading", "上傳中…", { progress: 0 });
         xhr.upload.addEventListener("progress", (event) => {
           if (!event.lengthComputable) return;
           setUploadBar(event.loaded / event.total);
           $("#saveHint").textContent = event.loaded < event.total
             ? `上傳中 ${Math.round(event.loaded / event.total * 100)}%（${(event.loaded / 1048576).toFixed(1)} / ${(event.total / 1048576).toFixed(1)} MB），請勿關閉此頁`
             : "上傳完成，伺服器存檔中…";
+          dropStatus("uploading", event.loaded < event.total
+            ? `上傳中 ${Math.round(event.loaded / event.total * 100)}%（${sizeText(event.loaded)} / ${sizeText(event.total)}），請勿關閉此頁`
+            : "上傳完成，伺服器存檔中…", { progress: event.loaded < event.total ? event.loaded / event.total : null });
         });
         xhr.addEventListener("loadend", () => {
           state.uploading = false;
@@ -2172,11 +2393,15 @@
             showToast(`上傳成功：${rec.task_id || ""} 已排入轉錄。`);
             $("#saveHint").textContent = `上傳成功（${rec.task_id || "已建立"}：${rec.filename || ""}），等待轉錄…`;
             tracked = rec.id ? { id: rec.id } : null;
+            dropTrackId = rec.id || null;
             state.file = null;
+            dropStatus("done", `已上傳 ${rec.task_id || ""}，已排入轉錄`, { actions: [dropQueueLink()], reveal: true });
+            flyToQueue(dropzone);
             loadQueue();
           } else if (xhr.status === 401) {
             setUploadBar(false);
             $("#saveHint").textContent = "上傳失敗：需要登入";
+            dropStatus("error", "上傳失敗：需要登入。在右上角輸入金鑰登入後，按「重試」。", { actions: [dropButton("重試", uploadCurrent, "btn primary")], reveal: true });
             needLogin();
           } else {
             let detail = `HTTP ${xhr.status || "連線中斷"}`;
@@ -2184,6 +2409,7 @@
             showToast(`上傳失敗：${detail}`);
             setUploadBar(false);
             $("#saveHint").textContent = `上傳失敗（${detail}），可再按一次「上傳並轉錄」`;
+            dropStatus("error", `上傳失敗：${detail}`, { actions: [dropButton("重試", uploadCurrent, "btn primary")], reveal: true });
           }
           refreshFilename();
           refreshServer();
