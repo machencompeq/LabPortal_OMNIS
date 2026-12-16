@@ -91,6 +91,17 @@ class ServerTests(unittest.TestCase):
         self.assertEqual([i["seed"] for i in done["images"]], [5, 6])
         self.assertEqual(base64.b64decode(done["images"][0]["b64_png"]), b"\x89PNG fake")
 
+    def test_model_whitelist_and_per_model_engine(self):
+        self.start()
+        self.jobs.engines["realvis"] = other = FakeEngine()
+        for bad in ("../../etc/passwd", "sdxl", 5, ["realvis"], ""):
+            code = call(self.port, "POST", "/v1/images/jobs", {"prompt": "a", "model": bad})[0]
+            self.assertEqual(code, 400 if bad != "" else 202, bad)
+        status, job = call(self.port, "POST", "/v1/images/jobs", {"prompt": "人像", "model": "realvis"})
+        self.assertEqual(status, 202)
+        self.assertEqual(self.wait_done(job["id"])["status"], "done")
+        self.assertEqual(other.encode_calls, [["人像"]])
+
     def test_validation(self):
         self.start()
         for body, code in [({"prompt": ""}, 400), ({"prompt": "x" * 1001}, 400), ({"prompt": "a", "n": 5}, 400),

@@ -20,18 +20,19 @@ import time
 from pathlib import Path
 
 import engine
+import engine_sdxl
 
 ROOT = Path(__file__).resolve()
 sys.path.insert(0, str(ROOT.parents[2] / "ComputeQueue"))
 from gpu_lease import batch_file_lock, gate_status, gpu_lease  # noqa: E402
 
-NEED_MIB = engine.NEED_MIB
+ENGINES = {"zimage": engine, "realvis": engine_sdxl}   # 白名單
 EXIT_BUSY = 75
 
 
-def render(embeds, args, out_dir: Path) -> list[dict]:
+def render(eng, embeds, args, out_dir: Path) -> list[dict]:
     results = []
-    with engine.Renderer() as r:
+    with eng.Renderer() as r:
         for index, embed in enumerate(embeds):
             for n in range(args.count):
                 image, seed, seconds = r.render(embed, args.width, args.height,
@@ -51,17 +52,19 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=1024)
     parser.add_argument("--count", type=int, default=1, help="每個提示詞幾張")
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--model", choices=sorted(ENGINES), default="zimage")
     parser.add_argument("--wait", type=float, default=600, help="最多等顯卡幾秒")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
     import torch
-    engine.model_dir()
+    eng = ENGINES[args.model]
+    eng.model_dir()
     with batch_file_lock() as got_lock:
         if not got_lock:
             print("另一個大任務正在用顯卡（gpu-batch.lock），稍後再試", file=sys.stderr)
             return EXIT_BUSY
-        with gpu_lease("生圖", NEED_MIB, args.wait, project="LOCALLLM") as lease:
+        with gpu_lease("生圖", eng.NEED_MIB, args.wait, project="LOCALLLM") as lease:
             if lease is None:
                 status = gate_status()
                 print("GPU 仲裁器沒開，照舊規則：Ollama 載著模型就不做", file=sys.stderr)
@@ -80,10 +83,10 @@ def main() -> int:
                       f"剩 {lease['vram_free_mib']} MiB", flush=True)
             started = time.monotonic()
             torch.cuda.reset_peak_memory_stats()
-            embeds = engine.encode(args.prompt)
+            embeds = eng.encode(args.prompt)
             peak_encode = torch.cuda.max_memory_allocated() >> 20
             torch.cuda.reset_peak_memory_stats()
-            results = render(embeds, args, args.out)
+            results = render(eng, embeds, args, args.out)
             peak_render = torch.cuda.max_memory_allocated() >> 20
             print(json.dumps({"images": len(results), "total_s": round(time.monotonic() - started, 1),
                               "peak_encode_mib": peak_encode, "peak_render_mib": peak_render}), flush=True)

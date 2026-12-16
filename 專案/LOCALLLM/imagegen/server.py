@@ -42,6 +42,8 @@ MAX_N = 4                      # 一次最多幾張
 GPU_WAIT_S = 1800              # 最多等顯卡多久
 RESULT_TTL_S = 3600            # 結果在記憶體留多久
 # 約 1 百萬像素的幾種比例；峰值顯存是用 1024×1024 量的，更大的尺寸沒驗證過，不開放
+DEFAULT_MODEL = "zimage"
+MODEL_NAMES = {"zimage", "realvis"}   # API 的 model 欄位白名單
 SIZES = {"1024x1024", "1152x896", "896x1152", "1216x832", "832x1216", "1344x768", "768x1344"}
 
 
@@ -56,8 +58,9 @@ class LeaseLost(Exception):
 class Jobs:
     """工作表＋排隊。engine 由外面傳進來（測試時換成假的）。"""
 
-    def __init__(self, engine, lease_fn, status_fn):
+    def __init__(self, engine, lease_fn, status_fn, extra_engines=None):
         self.engine = engine
+        self.engines = {DEFAULT_MODEL: engine, **(extra_engines or {})}   # 白名單：只有這些名稱能被選
         self.lease_fn = lease_fn            # gpu_lease(job, need_mib, wait_s) context manager
         self.status_fn = status_fn          # gate_status()
         self.cond = threading.Condition()
@@ -84,13 +87,16 @@ class Jobs:
             return 400, {"error": {"message": "n、seed 要是整數", "type": "invalid_request"}}
         if not 1 <= n <= MAX_N:
             return 400, {"error": {"message": f"一次 1 到 {MAX_N} 張", "type": "invalid_request"}}
+        model = body.get("model") or DEFAULT_MODEL
+        if not isinstance(model, str) or model not in MODEL_NAMES or model not in self.engines:
+            return 400, {"error": {"message": "不支援的生圖模型", "type": "invalid_request"}}
         width, height = (int(x) for x in size.split("x"))
         with self.cond:
             self._expire()
             if len(self.queue) >= MAX_QUEUE:
                 return 429, {"error": {"message": "生圖排隊已滿，請稍後再試", "type": "queue_full"}}
             job = {"id": uuid.uuid4().hex[:12], "status": "queued", "prompt": prompt, "width": width,
-                   "height": height, "n": n, "seed": seed, "created": time.time(), "message": "", "images": []}
+                   "height": height, "n": n, "seed": seed, "model": model, "created": time.time(), "message": "", "images": []}
             self.jobs[job["id"]] = job
             self.queue.append(job["id"])
             self.cond.notify_all()
@@ -142,12 +148,14 @@ class Jobs:
         with self.cond:
             if not self.queue:
                 return False
-            batch = list(self.queue)
+            model = self.jobs[self.queue[0]]["model"]       # 一次只載一種模型：先到先做，其他模型的留在佇列
+            engine = self.engines[model]
+            batch = [j for j in self.queue if self.jobs[j]["model"] == model]
             self.state = "waiting_gpu"
         gate = self.status_fn() or {}
         holder = (gate.get("lease") or {}).get("job") or ""
         self._set(batch, "waiting_gpu", f"等顯卡（{holder} 使用中）" if holder else "等顯卡")
-        with self.lease_fn("Portal 生圖", self.engine.NEED_MIB, GPU_WAIT_S) as lease:
+        with self.lease_fn("Portal 生圖", engine.NEED_MIB, GPU_WAIT_S) as lease:
             if lease is not None and not lease.get("ok"):
                 with self.cond:
                     for jid in batch:
@@ -158,14 +166,15 @@ class Jobs:
                     self.state = "idle"
                 return True
             with self.cond:     # 拿到顯卡當下排隊的全部一起做（等的期間有人取消、也有人新加入）
-                batch = list(self.queue)
-                self.queue.clear()
+                batch = [j for j in self.queue if self.jobs[j]["model"] == model]
+                for j in batch:
+                    self.queue.remove(j)
                 self.state = "running"
             self._set(batch, "running", "產生中")
             log(f"開始 {len(batch)} 個工作")
             try:
-                embeds = self.engine.encode([self.jobs[jid]["prompt"] for jid in batch])
-                with self.engine.Renderer() as r:
+                embeds = engine.encode([self.jobs[jid]["prompt"] for jid in batch])
+                with engine.Renderer() as r:
                     for jid, embed in zip(batch, embeds):
                         job = self.jobs[jid]
                         try:
@@ -283,7 +292,10 @@ if __name__ == "__main__":
     from gpu_lease import gate_status, gpu_lease
 
     engine.model_dir()          # 快照不在就直接停
-    s = serve(Jobs(engine, functools.partial(gpu_lease, project="LOCALLLM"), gate_status))
+    import engine_sdxl
+
+    engine_sdxl.model_dir()
+    s = serve(Jobs(engine, functools.partial(gpu_lease, project="LOCALLLM"), gate_status, {"realvis": engine_sdxl}))
     log(f"生圖服務：{HOST}:{s.server_address[1]}")
     while True:
         time.sleep(3600)

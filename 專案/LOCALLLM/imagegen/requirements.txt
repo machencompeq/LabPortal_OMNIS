@@ -7,3 +7,4 @@ safetensors>=0.6
 huggingface_hub>=0.35
 pynvml>=12
 pillow>=11
+peft>=0.17,<1
