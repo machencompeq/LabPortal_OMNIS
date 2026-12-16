@@ -4,20 +4,16 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
   const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/";
   window.OMNIS_CONTENT["TOOL-01"] = {
     sections: [
-      { kind: "chat", label: "對話", hint: "OpenCode 之後再接；先用這個對話視窗。選專案和模型就能談",
+      { kind: "chat", label: "對話", hint: "全頁對話（#/chat）：自建專案、看圖、深入思考與文字生圖",
         endpoint: "/v1/chat/completions", auth: true, think: true,
         notice: "第一次使用請輸入管理者核發的 API key；金鑰保存在此瀏覽器本機，共用設備請勿輸入。模型切換可能需要約 1 分鐘載入。",
         models: [
           { id: "qwen3:14b", label: "Qwen3 14B（中文）" },
           { id: "gemma4:12b", label: "Gemma 4 12B（看圖）", vision: true },
         ],
-        projects: [
-          { key: "general", label: "一般", system: "你是實驗室的開發助理，用繁體中文回答。" },
-          { key: "SDGS", label: "SDGS 卡牌遊戲", system: "你是 SDGS 卡牌學習遊戲（CardLearn SDGs 5.0）的開發助理，熟悉遊戲規則與前端程式。用繁體中文回答。" },
-          { key: "STATAI", label: "STATAI 知識庫", system: "你是 STATAI 設計規範 RAG 知識庫的開發助理，熟悉向量檢索與分段策略。用繁體中文回答。" },
-          { key: "OMNIS", label: "LabPortal OMNIS", system: "你是 LabPortal OMNIS 入口網站的開發助理，資料正本在 apps.js，內容檔在 content/。用繁體中文回答。" },
-          { key: "VoxLink", label: "聲鏈 VoxLink", system: "你是聲鏈 VoxLink 語音轉逐字稿工具的開發助理。用繁體中文回答。" },
-        ] },
+        // 專案改由使用者在對話頁自建（名稱、專案指示、參考檔案，存在瀏覽器 IndexedDB）；這裡只放所有對話共用的基本指示
+        system: "你是實驗室的助理，用台灣繁體中文回答。",
+        projectBudget: 24000 },
       { kind: "records", label: "模型", hint: "顯卡上同時只放一個，換模型要等幾秒；閒置 5 分鐘自動卸載", items: [
         { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "13–14 GB", status: "故障：CUDA 啟動失敗，已從對話選單移除", tags: ["待修"],
           summary: "推理、英文、寫程式、agent。MoE，每個 token 只用 3.6B 參數，約 90 tok/s。中文較弱。" },

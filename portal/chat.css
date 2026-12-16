@@ -1,0 +1,398 @@
+/* OMNIS 對話（#/chat）：左側欄＋中間對話欄＋圓角輸入框。只用 OMNIS 設計代幣。 */
+body.chat-mode{overflow:hidden}
+body.chat-mode .page{max-width:none; margin:0; padding:0; height:calc(100vh - var(--topbar)); height:calc(100dvh - var(--topbar)); overflow:hidden}
+body.chat-mode .site-foot{display:none}
+.cx-loading{padding:32px 24px; color:var(--ink-3); font-size:14px}
+
+.cx{--side-w:276px; --side-bg:#F1F3F6; --bubble:#E9EDF1; --hover:rgba(26,34,44,.06); position:relative; display:flex; height:100%; background:var(--bg)}
+.cx svg{flex:none}
+.cx-ibtn{width:34px; height:34px; display:grid; place-items:center; border-radius:8px; color:var(--ink-2); flex:none; transition:background var(--t), color var(--t)}
+.cx-ibtn:hover{background:var(--hover); color:var(--ink)}
+.cx-ibtn svg{width:18px; height:18px}
+.cx kbd{font:inherit; font-size:10.5px; color:var(--ink-3); border:1px solid var(--line); border-radius:4px; padding:0 4px; background:var(--surface); white-space:nowrap}
+
+/* ── 側欄 ── */
+.cx-side{width:var(--side-w); flex:none; display:flex; flex-direction:column; min-height:0; background:var(--side-bg); border-right:1px solid var(--line); transition:margin-left var(--t) ease, transform var(--t) ease}
+.cx.side-off .cx-side{margin-left:calc(-1 * var(--side-w))}
+.cx-side-head{display:flex; align-items:center; gap:6px; padding:12px 10px 8px}
+.cx-new{flex:1; min-width:0; display:flex; align-items:center; gap:8px; height:38px; padding:0 10px 0 12px; border-radius:10px; background:var(--surface); border:1px solid var(--line); font-size:14px; font-weight:500; color:var(--ink); transition:border-color var(--t)}
+.cx-new:hover{border-color:var(--ink-3)}
+.cx-new svg{width:17px; height:17px; color:var(--accent)}
+.cx-new kbd{margin-left:auto}
+.cx-search{margin:2px 10px 8px; display:flex; align-items:center; gap:8px; height:36px; padding:0 10px; border-radius:8px; background:rgba(255,255,255,.65); border:1px solid transparent}
+.cx-search:focus-within{background:var(--surface); border-color:var(--accent)}
+.cx-search svg{width:15px; height:15px; color:var(--ink-3)}
+.cx-search input{flex:1; min-width:0; border:0; background:transparent; font:inherit; font-size:13.5px; color:var(--ink)}
+.cx-search input:focus{outline:0}
+.cx-list{flex:1; overflow:auto; padding:0 8px 12px; min-height:0; scrollbar-width:thin}
+.cx-sec{display:flex; align-items:center; justify-content:space-between; margin:12px 4px 2px 8px}
+.cx-sec h4{margin:0; font-size:12px; font-weight:600; color:var(--ink-2); letter-spacing:.02em}
+.cx-sec .cx-ibtn{width:28px; height:28px}
+.cx-sec .cx-ibtn svg{width:16px; height:16px}
+.cx-list h5{margin:10px 8px 2px; font-size:11.5px; font-weight:500; color:var(--ink-3)}
+.cx-list .none{margin:4px 8px 6px; font-size:12.5px; color:var(--ink-3); line-height:1.5}
+.cx-list .none button{display:block; margin-top:6px; color:var(--accent); font-size:12.5px; text-decoration:underline; text-underline-offset:2px}
+.cx-item, .cx-pitem{position:relative; display:flex; align-items:center; border-radius:8px; min-width:0}
+.cx-item:hover, .cx-item:focus-within, .cx-pitem:hover{background:var(--hover)}
+.cx-item.cur, .cx-pitem.cur{background:var(--surface); box-shadow:0 0 0 1px var(--line)}
+.cx-item a{flex:1; min-width:0; display:flex; align-items:center; gap:8px; padding:7px 2px 7px 10px; text-decoration:none; color:var(--ink); font-size:13.5px}
+.cx-item .t, .cx-pitem .t{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0}
+.cx-item .busy{width:7px; height:7px; border-radius:50%; background:var(--accent); flex:none; animation:cx-pulse 1.2s infinite ease-in-out}
+.cx-item .cx-more{width:28px; height:28px; opacity:0; margin-right:2px}
+.cx-item:hover .cx-more, .cx-item:focus-within .cx-more, .cx-item.cur .cx-more{opacity:1}
+.cx-twist{width:22px; height:30px; display:grid; place-items:center; color:var(--ink-3); flex:none; margin-left:2px; border-radius:6px}
+.cx-twist svg{width:14px; height:14px; transition:transform var(--t)}
+.cx-twist[aria-expanded="true"] svg{transform:rotate(90deg)}
+.cx-twist:disabled{opacity:.35; cursor:default}
+.cx-pitem a{flex:1; min-width:0; display:flex; align-items:center; gap:8px; padding:7px 10px 7px 2px; text-decoration:none; color:var(--ink); font-size:13.5px; font-weight:500}
+.cx-pitem a svg{width:16px; height:16px; color:var(--accent)}
+.cx-pitem .n{font-size:11.5px; color:var(--ink-3); font-weight:400}
+.cx-sub{margin:0 0 4px 20px; padding-left:6px; border-left:1px solid var(--line)}
+.cx-sub .cx-item a{font-size:13px}
+.cx-side-foot{padding:8px; border-top:1px solid var(--line)}
+.cx-me{display:flex; align-items:center; gap:10px; width:100%; height:40px; padding:0 10px; border-radius:8px; font-size:13.5px; color:var(--ink-2); text-decoration:none}
+.cx-me:hover{background:var(--hover); color:var(--ink)}
+.cx-me svg{width:18px; height:18px}
+.cx-me em{margin-left:auto; font-style:normal; font-size:11.5px; padding:1px 8px; border-radius:999px; background:var(--warn-soft); color:var(--warn)}
+.cx-me em[hidden]{display:none}
+
+/* ── 主欄 ── */
+.cx-main{position:relative; flex:1; min-width:0; display:flex; flex-direction:column; min-height:0; overflow:hidden}
+.cx-head{height:52px; flex:none; display:flex; align-items:center; gap:2px; padding:0 12px}
+.cx-open{display:none}
+.cx.side-off .cx-open{display:grid}
+.cx-title{display:flex; align-items:center; gap:4px; min-width:0; margin-left:4px}
+.cx-title > button{display:flex; align-items:center; gap:4px; min-width:0; height:34px; padding:0 8px; border-radius:8px; font-size:14.5px; font-weight:500; color:var(--ink)}
+.cx-title > button:hover:not(:disabled){background:var(--hover)}
+.cx-title > button:disabled{cursor:default}
+.cx-title > button:disabled svg{display:none}
+.cx-title > button[hidden]{display:none}
+.cx-title > button span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cx-title > button svg{width:15px; height:15px; color:var(--ink-3)}
+.cx-ptag{display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 8px; border-radius:8px; font-size:13.5px; color:var(--ink-2); text-decoration:none; white-space:nowrap; max-width:220px}
+.cx-ptag span{overflow:hidden; text-overflow:ellipsis}
+.cx-ptag svg{width:15px; height:15px; color:var(--accent)}
+.cx-ptag:hover{background:var(--hover); color:var(--ink)}
+.cx-ptag[hidden], .cx-sep[hidden]{display:none}
+.cx-sep{color:var(--ink-3)}
+.cx-banner{display:flex; align-items:center; gap:8px; margin:0 auto 4px; width:min(760px, calc(100% - 32px)); padding:8px 12px; border-radius:10px; background:var(--warn-soft); color:var(--warn); font-size:12.5px}
+.cx-banner[hidden]{display:none}
+.cx-banner svg{width:15px; height:15px}
+.cx-banner a{margin-left:auto; color:inherit; white-space:nowrap}
+
+.cx-scroll{flex:1; overflow-y:auto; min-height:0; overscroll-behavior:contain}
+.cx-thread{max-width:760px; margin:0 auto; padding:12px 24px 32px; display:flex; flex-direction:column; gap:24px}
+.cx-hero, .cx-proj{display:none}
+.cx-main.is-empty .cx-scroll, .cx-main.is-empty .cx-dock, .cx-main.is-proj .cx-scroll, .cx-main.is-proj .cx-dock, .cx-main.is-proj .cx-hero, .cx-main.is-proj .cx-banner{display:none}
+.cx-main.is-empty:not(.is-proj) .cx-hero{flex:1; display:flex; flex-direction:column; justify-content:center; padding:0 24px 12vh; overflow:auto}
+.cx-hero-in{width:100%; max-width:720px; margin:0 auto}
+.cx-hello{display:flex; align-items:center; justify-content:center; gap:14px; margin:0 0 28px; font-size:30px; font-weight:500; line-height:1.25; color:var(--ink); text-align:center}
+.cx-hello svg{width:38px; height:38px}
+.cx-keytip{display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; margin:16px 0 0; font-size:13px; color:var(--ink-2)}
+.cx-keytip[hidden]{display:none}
+.cx-keytip svg{width:15px; height:15px; color:var(--warn)}
+.cx-keytip button{color:var(--accent); text-decoration:underline; text-underline-offset:2px}
+.cx-dock{flex:none; padding:0 24px 10px}
+.cx-dock > div{max-width:760px; margin:0 auto}
+.cx-fine{max-width:760px; margin:6px auto 0; text-align:center; font-size:11.5px; color:var(--ink-3)}
+
+/* ── 對話 ── */
+.cx-turn{display:flex; flex-direction:column; min-width:0}
+.cx-turn.user{align-items:flex-end}
+.cx-bubble{max-width:min(85%, 600px); background:var(--bubble); color:var(--ink); padding:10px 16px; border-radius:18px; font-size:15px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere}
+.cx-gtag{display:inline-flex; align-items:center; gap:4px; margin-right:8px; font-size:12px; color:var(--accent); vertical-align:1px}
+.cx-gtag svg{width:13px; height:13px}
+.cx-lost{color:var(--ink-3); font-size:12.5px; margin-left:4px}
+.cx-att{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; margin-bottom:6px}
+.cx-att img{width:120px; height:120px; object-fit:cover; border-radius:12px; border:1px solid var(--line); display:block}
+.cx-actions{display:flex; align-items:center; flex-wrap:wrap; gap:2px; margin-top:6px; min-height:30px}
+.cx-turn.assistant .cx-actions{margin-left:-8px}
+.cx-turn.user .cx-actions{opacity:0; transition:opacity var(--t)}
+.cx-turn.user:hover .cx-actions, .cx-turn.user:focus-within .cx-actions{opacity:1}
+.cx-actions button{display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 8px; border-radius:7px; font-size:12.5px; color:var(--ink-2)}
+.cx-actions button:hover{background:var(--hover); color:var(--ink)}
+.cx-actions svg{width:14px; height:14px}
+.cx-meta{margin-left:6px; font-size:12px; color:var(--ink-3)}
+.cx-note{margin:6px 0 0; font-size:12.5px; color:var(--ink-3)}
+.cx-wait{display:flex; align-items:center; gap:10px; color:var(--ink-2); font-size:14.5px; min-height:28px}
+.cx-secs{color:var(--ink-3); font-size:12.5px; font-variant-numeric:tabular-nums}
+.cx-dots{display:inline-flex; gap:4px}
+.cx-dots i{width:6px; height:6px; border-radius:50%; background:var(--accent); animation:cx-bounce 1s infinite ease-in-out}
+.cx-dots i:nth-child(2){animation-delay:.15s} .cx-dots i:nth-child(3){animation-delay:.3s}
+.cx-thought{margin:0 0 10px; font-size:13px; color:var(--ink-3)}
+.cx-thought summary{cursor:pointer; user-select:none; width:max-content; max-width:100%}
+.cx-thought summary:hover{color:var(--ink-2)}
+.cx-thought div{margin-top:6px; padding-left:12px; border-left:2px solid var(--line); white-space:pre-wrap; max-height:280px; overflow:auto; line-height:1.6}
+.cx-err{display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap; padding:12px 14px; border-radius:10px; background:var(--danger-soft); color:var(--danger); font-size:14px}
+.cx-err > svg{width:17px; height:17px; margin-top:2px}
+.cx-err > div{flex:1; min-width:180px}
+.cx-err .btn{height:30px}
+
+/* Markdown：純文字排版，不加框 */
+.cx-md{font-size:15px; line-height:1.75; color:var(--ink); overflow-wrap:anywhere; min-width:0}
+.cx-md > :first-child{margin-top:0} .cx-md > :last-child{margin-bottom:0}
+.cx-md p{margin:0 0 .9em}
+.cx-md h1, .cx-md h2, .cx-md h3, .cx-md h4, .cx-md h5, .cx-md h6{margin:1.4em 0 .5em; line-height:1.35; font-weight:600}
+.cx-md h1{font-size:1.45em} .cx-md h2{font-size:1.28em} .cx-md h3{font-size:1.12em} .cx-md h4, .cx-md h5, .cx-md h6{font-size:1em}
+.cx-md ul, .cx-md ol{margin:0 0 .9em; padding-left:1.5em}
+.cx-md li{margin:.3em 0}
+.cx-md li > ul, .cx-md li > ol{margin:.3em 0}
+.cx-md li > p{margin:.3em 0}
+.cx-md blockquote{margin:0 0 .9em; padding:2px 0 2px 14px; border-left:3px solid var(--line); color:var(--ink-2)}
+.cx-md hr{border:0; border-top:1px solid var(--line); margin:1.4em 0}
+.cx-md a{color:var(--accent); text-underline-offset:2px}
+.cx-md strong{font-weight:600}
+.cx-md code{font-family:ui-monospace, "Cascadia Mono", Consolas, "SFMono-Regular", monospace; font-size:.87em; background:rgba(26,34,44,.06); padding:.1em .35em; border-radius:4px}
+.cx-md.streaming > :last-child::after{content:""; display:inline-block; width:.5em; height:1em; margin-left:3px; vertical-align:-.15em; background:var(--accent); border-radius:2px; animation:cx-blink 1s steps(2) infinite}
+.cx-code{margin:0 0 1em; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#FBFCFD}
+.cx-code-head{display:flex; align-items:center; justify-content:space-between; padding:3px 6px 3px 12px; background:var(--line-2); font-size:12px; color:var(--ink-2)}
+.cx-code-head button{display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 8px; border-radius:6px; font-size:12px; color:var(--ink-2)}
+.cx-code-head button:hover{background:var(--hover); color:var(--ink)}
+.cx-code-head svg{width:13px; height:13px}
+.cx-code pre{margin:0; padding:12px 14px; overflow:auto; font-size:13px; line-height:1.55}
+.cx-code pre code{background:none; padding:0; font-size:inherit; white-space:pre}
+.cx-table{overflow:auto; margin:0 0 1em; border:1px solid var(--line); border-radius:8px}
+.cx-table table{min-width:0; width:100%; border-collapse:collapse; font-size:14px}
+.cx-table th, .cx-table td{padding:8px 12px; border-bottom:1px solid var(--line-2); text-align:left; vertical-align:top}
+.cx-table thead th{position:static; background:var(--bg); color:var(--ink); font-weight:600; font-size:13.5px; white-space:normal}
+.cx-table tbody tr{cursor:auto}
+.cx-table tbody tr:hover{background:none}
+.cx-table tbody tr:last-child td{border-bottom:0}
+
+/* ── 生圖卡 ── */
+.cx-gen{border:1px solid var(--line); background:var(--surface); border-radius:14px; padding:14px 16px; max-width:640px}
+.cx-gen.fail{border-color:#EBCACA}
+.cx-gen-head{display:flex; align-items:center; gap:10px; font-size:14.5px; min-height:28px}
+.cx-gen-head b{font-weight:600}
+.cx-gen-head .cx-ok{color:var(--ok)} .cx-gen-head .cx-bad{color:var(--danger)}
+.cx-gen-head .cx-ok svg, .cx-gen-head .cx-bad svg{width:18px; height:18px}
+.cx-elapsed{color:var(--ink-3); font-size:12.5px; font-variant-numeric:tabular-nums}
+.cx-mini{margin-left:auto; display:inline-flex; align-items:center; gap:4px; height:28px; padding:0 10px; border:1px solid var(--line); border-radius:999px; font-size:12.5px; color:var(--ink-2)}
+.cx-mini:hover{background:var(--bg); color:var(--ink)}
+.cx-mini svg{width:13px; height:13px}
+.cx-spin{width:16px; height:16px; border:2px solid var(--accent-soft); border-top-color:var(--accent); border-radius:50%; animation:cx-spin .8s linear infinite; flex:none}
+.cx-gen-hint{margin:6px 0 0; font-size:12.5px; color:var(--ink-2)}
+.cx-gen-err{margin:6px 0 0; font-size:13px; color:var(--danger)}
+.cx-gen-lost{margin:8px 0 0; font-size:12.5px; color:var(--warn)}
+.cx-gen-lost[hidden]{display:none}
+.cx-gen-prompt{margin:10px 0 0; font-size:13.5px; color:var(--ink-2); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere}
+.cx-gen-meta{margin-top:4px; font-size:12px; color:var(--ink-3)}
+.cx-grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-top:12px}
+.cx-grid.n1{grid-template-columns:minmax(0,1fr)}
+.cx-shot{position:relative; display:block; aspect-ratio:var(--ar); border-radius:10px; overflow:hidden; background:var(--line-2); border:0; padding:0; cursor:zoom-in}
+.cx-shot img{width:100%; height:100%; object-fit:cover; display:block}
+.cx-shot img:not([src]){visibility:hidden}
+.cx-shot:hover img{filter:brightness(.96)}
+.cx-shot.ph{cursor:default; background:linear-gradient(100deg, var(--line-2) 30%, #F9FAFB 50%, var(--line-2) 70%); background-size:300% 100%; animation:cx-shimmer 1.6s linear infinite}
+.cx-shot.missing{cursor:default}
+.cx-shot.missing::after{content:"圖片不在這台瀏覽器"; position:absolute; inset:0; display:grid; place-items:center; font-size:12px; color:var(--ink-3)}
+
+/* ── 輸入框 ── */
+.cx-composer{position:relative; background:var(--surface); border:1px solid var(--line); border-radius:22px; box-shadow:0 1px 2px rgba(26,34,44,.04), 0 10px 30px -18px rgba(26,34,44,.35); padding:10px 10px 8px 14px; transition:border-color var(--t), box-shadow var(--t)}
+.cx-composer:focus-within{border-color:#C6CED6}
+.cx-composer.gen{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft), 0 10px 30px -18px rgba(26,34,44,.35)}
+.cx-composer textarea{display:block; width:100%; border:0; resize:none; background:transparent; font:inherit; font-size:15px; line-height:1.55; color:var(--ink); padding:6px 4px 4px; min-height:32px; overflow-y:auto; outline:0}
+.cx-composer textarea::placeholder{color:var(--ink-3)}
+.cx-main.is-empty .cx-composer textarea, .cx-main.is-proj .cx-composer textarea{min-height:58px}
+.cx-tools{display:flex; align-items:center; gap:6px; margin-top:6px; min-width:0}
+.cx-sp{flex:1}
+.cx-attach{border:1px solid var(--line); border-radius:999px; width:32px; height:32px}
+.cx-chip{display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 11px; border-radius:999px; border:1px solid var(--line); font-size:13px; color:var(--ink-2); background:var(--surface); white-space:nowrap; transition:background var(--t), color var(--t), border-color var(--t)}
+.cx-chip:hover:not(:disabled){background:var(--bg); color:var(--ink)}
+.cx-chip svg{width:15px; height:15px}
+.cx-chip[aria-pressed="true"]{background:var(--accent-soft); border-color:var(--accent); color:var(--accent)}
+.cx-chip:disabled{opacity:.4; cursor:default}
+.cx-chipgrp{display:inline-flex}
+.cx-chipgrp .cx-chip:first-child{border-radius:999px 0 0 999px; padding-right:9px}
+.cx-chipgrp .cx-caret{border-radius:0 999px 999px 0; border-left-color:transparent; padding:0 8px 0 6px; box-shadow:inset 1px 0 0 var(--line)}
+.cx-chipgrp .cx-chip[aria-pressed="true"] + .cx-caret{border-color:var(--accent); color:var(--accent); background:var(--accent-soft); box-shadow:inset 1px 0 0 rgba(14,124,134,.3)}
+.cx-chipgrp .cx-caret svg{width:14px; height:14px}
+.cx-model{position:relative; display:inline-flex; align-items:center; min-width:0}
+[data-modelwrap]{min-width:0; display:inline-flex}
+.cx-model select{appearance:none; -webkit-appearance:none; height:32px; max-width:210px; border:0; background:transparent; font:inherit; font-size:13px; color:var(--ink-2); padding:0 24px 0 10px; border-radius:8px; cursor:pointer; text-overflow:ellipsis}
+.cx-model select:hover{background:var(--bg); color:var(--ink)}
+.cx-model svg{position:absolute; right:6px; width:14px; height:14px; color:var(--ink-3); pointer-events:none}
+.cx-model-one{font-size:13px; color:var(--ink-3); padding:0 8px}
+[data-modelwrap][hidden]{display:none}
+.cx-geninfo{font-size:12.5px; color:var(--accent); white-space:nowrap; padding:0 8px; height:32px; display:inline-flex; align-items:center; border-radius:8px}
+.cx-geninfo:hover{background:var(--accent-soft)}
+.cx-geninfo[hidden]{display:none}
+.cx-count{font-size:12px; color:var(--ink-3); font-variant-numeric:tabular-nums}
+.cx-count.over{color:var(--danger)}
+.cx-count[hidden]{display:none}
+.cx-send{width:36px; height:36px; border-radius:50%; display:grid; place-items:center; background:var(--ink); color:#fff; flex:none; transition:opacity var(--t), background var(--t)}
+.cx-send:hover:not(:disabled){background:#2A3542}
+.cx-send:disabled{opacity:.28; cursor:default}
+.cx-send svg{width:18px; height:18px}
+.cx-composer.gen .cx-send{background:var(--accent)}
+.cx-pics{display:flex; gap:8px; flex-wrap:wrap; padding:4px 0 8px}
+.cx-pics:empty{display:none}
+.cx-pics .pic{position:relative}
+.cx-pics img{width:56px; height:56px; object-fit:cover; border-radius:10px; border:1px solid var(--line); display:block}
+.cx-pics button{position:absolute; top:-6px; right:-6px; width:20px; height:20px; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center}
+.cx-pics button svg{width:12px; height:12px}
+.cx-warn{display:flex; gap:8px; align-items:center; margin:0 0 8px; padding:8px 10px; border-radius:10px; background:var(--warn-soft); color:var(--warn); font-size:12.5px}
+.cx-warn[hidden]{display:none}
+.cx-warn svg{width:15px; height:15px}
+.cx-dropzone{position:absolute; inset:8px; z-index:5; display:none; place-items:center; align-content:center; gap:8px; border:2px dashed var(--accent); border-radius:16px; background:rgba(230,242,243,.9); color:var(--accent); font-weight:500; pointer-events:none}
+.cx-dropzone svg{width:28px; height:28px; margin:0 auto}
+.cx-main.dragging .cx-dropzone{display:grid}
+
+/* 生圖選項 */
+.cx-pop{position:absolute; left:8px; bottom:calc(100% + 8px); z-index:8; width:min(460px, calc(100% - 16px)); background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 50px -20px rgba(26,34,44,.45); padding:14px 16px 12px}
+.cx-pop[hidden]{display:none}
+.cx-main.is-empty .cx-pop, .cx-main.is-proj .cx-pop{bottom:auto; top:calc(100% + 8px)}
+.cx-pop h3{margin:0; font-size:14px}
+.cx-pop .k{display:block; font-size:12px; color:var(--ink-3); margin:12px 0 6px}
+.cx-sizes{display:grid; grid-template-columns:repeat(4, 1fr); gap:6px}
+.cx-sizes button{display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 2px 6px; border:1px solid var(--line); border-radius:10px; font-size:11.5px; color:var(--ink-2)}
+.cx-sizes button:hover{background:var(--bg)}
+.cx-sizes button i{display:block; height:20px; border:1.5px solid currentColor; border-radius:3px; margin-bottom:2px}
+.cx-sizes button[aria-pressed="true"]{border-color:var(--accent); background:var(--accent-soft); color:var(--accent)}
+.cx-sizes small{font-size:10.5px; color:var(--ink-3)}
+.cx-ns{display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+.cx-ns button{width:46px; height:32px; font-size:13px; color:var(--ink-2)}
+.cx-ns button + button{border-left:1px solid var(--line)}
+.cx-ns button[aria-pressed="true"]{background:var(--ink); color:#fff}
+.cx-seed{display:flex; gap:6px}
+.cx-seed input{flex:1; min-width:0; height:34px; border:1px solid var(--line); border-radius:8px; padding:0 10px; font:inherit; font-size:13px; color:var(--ink)}
+.cx-seed input:focus{outline:2px solid var(--accent); outline-offset:-1px}
+.cx-pop-hint{margin:12px 0 0; font-size:12px; color:var(--ink-3); line-height:1.5}
+
+/* ── 專案頁 ── */
+.cx-main.is-proj .cx-proj{display:block; flex:1; overflow:auto; min-height:0}
+.cx-proj-in{max-width:860px; margin:0 auto; padding:8px 24px 48px}
+.cx-proj-head{display:flex; align-items:center; gap:12px; margin:6px 0 18px}
+.cx-proj-head .ico{width:40px; height:40px; border-radius:11px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent)}
+.cx-proj-head .ico svg{width:20px; height:20px}
+.cx-proj-head h1{margin:0; font-size:24px; font-weight:600; line-height:1.3; min-width:0; overflow-wrap:anywhere}
+.cx-proj-grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); align-items:start; gap:14px; margin-top:22px}
+.cx-card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; min-width:0}
+.cx-card header{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px}
+.cx-card h2{margin:0; font-size:14.5px; font-weight:600}
+.cx-link{display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 8px; border-radius:7px; font-size:13px; color:var(--accent)}
+.cx-link:hover{background:var(--accent-soft)}
+.cx-link svg{width:14px; height:14px}
+.cx-muted{margin:0; font-size:13px; color:var(--ink-3); line-height:1.55}
+.cx-inst-view{margin:0; font-size:13.5px; color:var(--ink); white-space:pre-wrap; overflow-wrap:anywhere; max-height:220px; overflow:auto; line-height:1.6}
+.cx-inst{width:100%; min-height:160px; resize:vertical; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font:inherit; font-size:13.5px; line-height:1.6; color:var(--ink)}
+.cx-inst:focus{outline:2px solid var(--accent); outline-offset:-1px}
+.cx-card-btns{display:flex; justify-content:flex-end; gap:8px; margin-top:8px}
+.cx-meter{height:6px; border-radius:999px; background:var(--line-2); overflow:hidden; margin:2px 0 6px}
+.cx-meter i{display:block; height:100%; background:var(--accent); border-radius:inherit}
+.cx-meter.over i{background:var(--warn)}
+.cx-over{display:flex; gap:6px; align-items:flex-start; margin:8px 0 0; padding:8px 10px; border-radius:8px; background:var(--warn-soft); color:var(--warn); font-size:12.5px; line-height:1.5}
+.cx-over svg{width:15px; height:15px; margin-top:2px}
+.cx-files{display:flex; flex-direction:column; gap:4px; margin-top:10px}
+.cx-file{display:flex; align-items:center; gap:10px; padding:6px 4px 6px 8px; border:1px solid var(--line-2); border-radius:8px; min-width:0}
+.cx-file > svg{width:17px; height:17px; color:var(--ink-3)}
+.cx-file > div{flex:1; min-width:0}
+.cx-file b{display:block; font-weight:500; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cx-file small{font-size:11.5px; color:var(--ink-3)}
+.cx-file.cut small, .cx-file.skip small{color:var(--warn)}
+.cx-file .cx-ibtn{width:28px; height:28px}
+.cx-file .cx-ibtn svg{width:15px; height:15px}
+.cx-pconvs{margin-top:26px}
+.cx-pconvs h2{margin:0 0 8px; font-size:14.5px; font-weight:600}
+.cx-pconvs h2 span{color:var(--ink-3); font-weight:400; font-size:13px; margin-left:4px}
+.cx-prow{display:flex; align-items:center; border-bottom:1px solid var(--line-2)}
+.cx-prow a{flex:1; min-width:0; display:flex; align-items:center; gap:12px; padding:12px 6px; text-decoration:none; color:var(--ink); font-size:14px}
+.cx-prow a:hover .t{color:var(--accent)}
+.cx-prow .t{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cx-prow small{color:var(--ink-3); font-size:12px}
+.cx-prow .cx-more{opacity:.7}
+
+/* ── 浮動選單、對話框、放大檢視 ── */
+.cx-menu{position:fixed; z-index:55; min-width:180px; max-width:280px; padding:5px; background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:0 14px 40px -16px rgba(26,34,44,.4)}
+.cx-menu button{display:flex; align-items:center; gap:9px; width:100%; height:36px; padding:0 10px; border-radius:6px; font-size:13.5px; color:var(--ink); text-align:left}
+.cx-menu button:hover, .cx-menu button:focus-visible{background:var(--bg); outline:0}
+.cx-menu svg{width:16px; height:16px; color:var(--ink-2); flex:none}
+.cx-menu .danger, .cx-menu .danger svg{color:var(--danger)}
+.cx-menu em{margin-left:auto; font-style:normal; font-size:11.5px; padding:1px 8px; border-radius:999px; background:var(--warn-soft); color:var(--warn)}
+.cx-menu em.ok{background:var(--ok-soft); color:var(--ok)}
+.cx-menu hr{border:0; border-top:1px solid var(--line-2); margin:4px 2px}
+.cx-menu-info{margin:4px 10px 6px; font-size:12px; color:var(--ink-3); line-height:1.5}
+.cx-modal{position:fixed; inset:0; z-index:70; background:rgba(26,34,44,.36); display:grid; place-items:center; padding:16px}
+.cx-dialog{width:min(440px, 100%); background:var(--surface); border-radius:14px; padding:20px; box-shadow:0 24px 60px -20px rgba(26,34,44,.5)}
+.cx-dialog h2{margin:0 0 6px; font-size:17px}
+.cx-dialog p{margin:0 0 14px; color:var(--ink-2); font-size:13.5px; line-height:1.6; overflow-wrap:anywhere}
+.cx-input{width:100%; height:40px; border:1px solid var(--line); border-radius:8px; padding:0 12px; font:inherit; font-size:14px; color:var(--ink)}
+.cx-input:focus{outline:2px solid var(--accent); outline-offset:-1px}
+.cx-dlg-btns{display:flex; justify-content:flex-end; gap:8px; margin-top:16px}
+.cx-dialog .btn.danger{background:var(--danger); border-color:var(--danger); color:#fff}
+.cx-lb{position:fixed; inset:0; z-index:60; background:rgba(14,18,24,.9); display:flex; flex-direction:column}
+.cx-lb-bar{display:flex; align-items:center; gap:8px; padding:10px 14px; color:#E9EDF1; font-size:13px}
+.cx-lb-bar .sp{flex:1}
+.cx-lb-bar button{display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 12px; border-radius:8px; color:#fff; background:rgba(255,255,255,.1)}
+.cx-lb-bar button:hover{background:rgba(255,255,255,.18)}
+.cx-lb-bar svg{width:16px; height:16px}
+.cx-lb-img{flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:0 56px 20px; position:relative}
+.cx-lb-img img{max-width:100%; max-height:100%; object-fit:contain; border-radius:6px}
+.cx-lb-nav{position:absolute; top:50%; transform:translateY(-50%); width:42px; height:42px; border-radius:50%; display:grid; place-items:center; color:#fff; background:rgba(255,255,255,.12)}
+.cx-lb-nav:hover{background:rgba(255,255,255,.22)}
+.cx-lb-nav svg{width:22px; height:22px}
+.cx-lb-nav.prev{left:8px} .cx-lb-nav.next{right:8px}
+
+@keyframes cx-spin{to{transform:rotate(360deg)}}
+@keyframes cx-pulse{0%,100%{opacity:.35} 50%{opacity:1}}
+@keyframes cx-bounce{0%,60%,100%{transform:translateY(0); opacity:.35} 30%{transform:translateY(-4px); opacity:1}}
+@keyframes cx-blink{50%{opacity:0}}
+@keyframes cx-shimmer{from{background-position:100% 0} to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){
+  .cx-dots i, .cx-spin, .cx-item .busy, .cx-shot.ph, .cx-md.streaming > :last-child::after{animation:none}
+}
+@media (hover:none){
+  .cx-turn.user .cx-actions, .cx-item .cx-more{opacity:1}
+}
+
+/* ── TOOL-01 頁的對話入口卡 ── */
+.cx-entry{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:18px 20px}
+.cx-entry-top{display:flex; align-items:center; gap:16px; flex-wrap:wrap}
+.cx-entry-top .ico{width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); flex:none}
+.cx-entry-top .ico svg{width:22px; height:22px}
+.cx-entry-top > div:nth-child(2){flex:1; min-width:220px}
+.cx-entry-top h3{margin:0; font-size:15.5px}
+.cx-entry-top p{margin:2px 0 0; font-size:13px; color:var(--ink-2); max-width:62ch}
+.cx-entry-recent{margin-top:14px; padding-top:10px; border-top:1px solid var(--line-2); display:flex; flex-direction:column; gap:2px}
+.cx-entry-recent .k{font-size:12px; color:var(--ink-3); margin:0 0 4px 8px}
+.cx-entry-recent a{display:flex; gap:10px; align-items:center; padding:7px 8px; border-radius:6px; text-decoration:none; color:var(--ink); font-size:13.5px}
+.cx-entry-recent a:hover{background:var(--bg)}
+.cx-entry-recent a span{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.cx-entry-recent a small{color:var(--ink-3); font-size:12px}
+
+/* ── 手機 ── */
+.cx-scrim{display:none}
+@media (max-width:760px){
+  .cx-side{position:fixed; top:0; left:0; bottom:0; z-index:45; width:min(300px, 86vw); margin-left:0 !important; transform:translateX(-100%)}
+  .cx.side-open .cx-side{transform:none; box-shadow:12px 0 40px -20px rgba(26,34,44,.45)}
+  .cx-scrim{display:block; position:fixed; inset:0; z-index:44; background:rgba(26,34,44,.32); opacity:0; pointer-events:none; transition:opacity var(--t)}
+  .cx.side-open .cx-scrim{opacity:1; pointer-events:auto}
+  .cx-open{display:grid}
+  .cx-head{padding:0 6px; height:48px}
+  .cx-new kbd, .cx-search kbd{display:none}
+  .cx-ptag{max-width:120px}
+  .cx-thread{padding:8px 14px 24px; gap:20px}
+  .cx-dock{padding:0 8px; padding-bottom:max(8px, env(safe-area-inset-bottom))}
+  .cx-fine{display:none}
+  .cx-main.is-empty:not(.is-proj) .cx-hero{padding:0 10px 4vh}
+  .cx-hello{font-size:22px; gap:10px; margin-bottom:20px}
+  .cx-hello svg{width:30px; height:30px}
+  .cx-bubble{max-width:88%; font-size:15px}
+  .cx-composer{padding:8px 8px 6px 12px; border-radius:20px}
+  .cx-tools{gap:4px}
+  .cx-chip{padding:0 9px}
+  .cx-chip[data-a="think"]{width:32px; padding:0; justify-content:center}
+  .cx-chip[data-a="think"] span{display:none}
+  .cx-model select{max-width:128px; padding-left:6px}
+  .cx-geninfo{padding:0 4px; font-size:12px}
+  .cx-pop{left:0; width:100%}
+  .cx-proj-in{padding:4px 14px 40px}
+  .cx-proj-grid{grid-template-columns:1fr}
+  .cx-proj-head h1{font-size:20px}
+  .cx-lb-img{padding:0 8px 12px}
+  .cx-lb-nav{top:auto; bottom:20px; transform:none}
+}
+@media (max-width:360px){
+  .cx-chipgrp .cx-chip:first-child span{display:none}
+  .cx-model select{max-width:96px}
+}
