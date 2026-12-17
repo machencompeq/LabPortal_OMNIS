@@ -161,7 +161,7 @@ def read_project_file(ctx: Ctx, path: str, start: int = 1, lines: int = 120) -> 
 
 
 def _diff(old: str, new: str, path: str) -> str:
-    return "\n".join(difflib.unified_diff(old.split("\n"), new.split("\n"), f"a/{path}", f"b/{path}", lineterm=""))
+    return "\n".join(difflib.unified_diff(old.split("\n") if old else [], new.split("\n"), f"a/{path}", f"b/{path}", lineterm=""))
 
 
 def _edited(ctx: Ctx, path: str, old: str, new: str) -> tuple[Path, str, str]:

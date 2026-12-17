@@ -12,6 +12,11 @@ LEVELS = ["R0", "R1", "R2", "R3", "R4"]
 EFFECT_LEVEL = {"read": "R0", "web": "R0", "propose": "R1", "write": "R2", "exec": "R3", "network": "R4"}
 
 
+# 模式只決定「要不要停下來問人」，不會讓等級變高。空字串是沒有選模式的舊行為：讀取不問，其他都問
+MODES = {"manual": "手動", "edits": "接受修改", "plan": "規劃", "auto": "自動"}
+EFFORT_STEPS = [4, 12, 16, 24]            # 思考程度 0 到 3，最多查幾輪；2 以上才開模型的思考模式
+
+
 def level_min(*levels: str) -> str:
     return min(levels, key=LEVELS.index)
 
@@ -62,9 +67,12 @@ class Settings:
     workers: int = field(default_factory=lambda: int(_env("OMNIS_AGENT_WORKERS", "1")))
     # 連網。search_url 是自架的 SearXNG；沒有設定就改查維基百科與論文索引，不需要金鑰
     search_url: str = field(default_factory=lambda: _env("OMNIS_SEARCH_URL"))
-    # 校內網段也擋：從 VM 連出去算校內 IP，有些只看 IP 的服務會因此放行
-    web_block: list[str] = field(default_factory=lambda: _list("OMNIS_WEB_BLOCK", "140.115.0.0/16"))
-    web_allow: list[str] = field(default_factory=lambda: _list("OMNIS_WEB_ALLOW"))     # 校內網段裡的例外，寫網站名稱
+    # 另外不准連的公開網段，例如 140.115.0.0/16。校內網站可以讀是 2026-12-17 負責人決定的；私人位址永遠不行
+    web_block: list[str] = field(default_factory=lambda: _list("OMNIS_WEB_BLOCK"))
+    web_allow: list[str] = field(default_factory=lambda: _list("OMNIS_WEB_ALLOW"))     # 上面網段裡的例外，寫網站名稱
+    # 網站對話查資料（/tools/）用的共用金鑰，跟反向代理 /v1/ 那把一樣；不填就只收個人金鑰
+    tools_key: str = field(default_factory=lambda: _env("OMNIS_TOOLS_KEY"))
+    tools_per_min: int = field(default_factory=lambda: int(_env("OMNIS_TOOLS_PER_MIN", "40")))
     # 正式站一律 https；只有本機用 http 測試時才設成 0
     secure_cookie: bool = field(default_factory=lambda: _env("OMNIS_AGENT_SECURE_COOKIE", "1") != "0")
 

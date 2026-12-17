@@ -2,7 +2,10 @@
 
 地端模型的 Agent：先查專案、再回答；要改檔會先給差異，等人按核准才動手。
 專案開放後可以打開「連網」，搜尋並讀公開網頁，答案下面列出讀過哪些網頁。
-網頁在 `/agent/`，API 在 `/agent/api/`，MCP 在 `/agent/mcp/`。
+平常從 Portal 的對話頁（`#/chat`）用：輸入框下面選一個實驗室專案就好。`/agent/` 那一頁管工具箱、金鑰和用量。
+API 在 `/agent/api/`，MCP 在 `/agent/mcp/`，網站對話查資料在 `/tools/`。
+
+想先看畫面，不裝模型也不用金鑰：在 repo 最外層跑 `python 工具/本機試看.py chat`。
 
 ## 在自己電腦試跑
 
@@ -41,10 +44,12 @@ $env:OMNIS_LLM_API_KEY  = Read-Host "金鑰"
    `projects.json` 的路徑是**容器裡**的路徑。只讀的 repo 在 `/repo`，可以改的專案副本放 `data/work`，容器裡是 `/srv/work`。
    所以 OMNIS 的 `path` 填 `/repo`、`level_max` 填 `R0`。
 
-2. **啟動**（第一行只做一次，產生搜尋服務要用的亂碼，存在不進 git 的 `.env`）
+2. **啟動**（前三行只做一次，存在不進 git 的 `.env`。第二行會問你對話頁正在用的那把 `/v1/` 金鑰，貼上時畫面不會顯示）
 
    ```bash
    echo "SEARXNG_SECRET=$(openssl rand -hex 32)" >> .env
+   read -rsp "對話頁的金鑰：" K && echo "OMNIS_TOOLS_KEY=$K" >> .env; unset K
+   chmod 600 .env
    docker compose up -d --build
    docker inspect -f '{{.State.Health.Status}}' omnis-agent      # 要看到 healthy
    ```
@@ -56,8 +61,9 @@ $env:OMNIS_LLM_API_KEY  = Read-Host "金鑰"
    docker exec omnis-agent python -m omnis_agent key <代號>
    ```
 
-4. **接上網址**：把 `deploy/vm/agent-location.conf` 第一段貼進 NPM 的 omnis 網域，存檔。
-   打開 `https://<omnis 網域>/agent/`，登入後問「這個專案在做什麼？」。
+4. **接上網址**：把 `deploy/vm/agent-location.conf` 第一段（`/agent/` 和 `/tools/` 兩塊）貼進 NPM 的 omnis 網域，存檔。
+   打開 Portal 的對話頁，重新整理。輸入框下面會多一個「一般對話」按鈕，按它登入、選專案，問「這個專案在做什麼？」。
+   再開一個一般對話問「今天有什麼新聞？」，答案下面要列出讀過的網頁。
 
 5. **跑基準**，通過 8 題以上才開放給其他人
 
@@ -75,7 +81,7 @@ $env:OMNIS_LLM_API_KEY  = Read-Host "金鑰"
    然後在 `projects.json` 要開放的專案加上 `"web": true`。改這個檔不用重啟。
 
 7. **一把金鑰通用**（第 5 步過了、每個人也都拿到新金鑰之後才做）：
-   照 `agent-location.conf` 第二段改 `/v1/`。改完舊的共用金鑰立刻失效。
+   照 `agent-location.conf` 第二段改 `/v1/`。改完舊的共用金鑰立刻失效，`.env` 的 `OMNIS_TOOLS_KEY` 也要清空並重啟。
    有問題就把原本的 `/v1/` 設定貼回去。
 
 出錯先看 `docker logs omnis-agent`。
@@ -100,7 +106,19 @@ omnis_machen_llm_opencode-nb_…    只給筆電上的 OpenCode
 
 ## 權限怎麼算
 
-實際等級取 **Agent、專案、金鑰、這次要求** 四者最小。除了讀取，每個動作都要人按核准。
+實際等級取 **Agent、專案、金鑰、這次要求** 四者最小。模式只決定要不要停下來問人，不會讓等級變高。
+
+| 模式 | 搜尋、讀網頁 | 改檔 | 跑登記過的檢查 | 外掛、MCP、模型自己拼的網址 |
+|---|---|---|---|---|
+| 手動（選專案時的預設） | 問 | 問 | 問 | 問 |
+| 接受修改 | 不問 | 不問 | 問 | 問 |
+| 規劃 | 不問 | 不能做 | 不能做 | 拼的網址要問，其他不能做 |
+| 自動 | 不問 | 不問 | 不問 | 問 |
+
+一般對話（沒選專案）不會碰檔案，預設是自動，也沒有「接受修改」。
+
+思考程度 0 到 3，一次最多查 4、12、16、24 輪。2 以上會打開模型的思考模式，只有 `../models.json` 標了 `"think": true` 的模型有用。
+
 等核准時檔案被別人改過，核准會失效，要重新產生差異。
 產學專案（`"industry": true`）不能用外接 MCP，也不能連網。
 
@@ -110,13 +128,14 @@ omnis_machen_llm_opencode-nb_…    只給筆電上的 OpenCode
 
 | 工具 | 做什麼 | 要不要核准 |
 |---|---|---|
-| `web_search` | 搜尋，回標題、網址、摘要 | 不用 |
-| `web_fetch` | 讀一個網頁的文字 | 網址是使用者貼的、搜尋結果給的、讀過的頁面上列出的，不用；模型自己拼的，要 |
+| `web_search` | 搜尋，回標題、網址、摘要 | 手動模式才要 |
+| `web_fetch` | 讀一個網頁的文字 | 網址是使用者貼的、搜尋結果給的、讀過的頁面上列出的，手動模式才要；模型自己拼的，什麼模式都要 |
 
 - 搜尋的關鍵字會送到外面。看起來像金鑰的、超過 120 個字的不會送。
-- 內網、校內網段（`140.115.0.0/16`）都連不到，轉址過去也不行。要開放某個校內網站，填 `OMNIS_WEB_ALLOW`。
+- 校內網站可以讀（負責人 2026-12-17 決定）。私人位址（10、172.16、192.168 開頭等）連不到，轉址過去也不行。想多擋某個網段就填 `OMNIS_WEB_BLOCK`，裡面的例外填 `OMNIS_WEB_ALLOW`。
 - 一次執行最多連網 10 次。只讀網頁與文字，PDF、要登入的、靠程式產生內容的網頁讀不到。
-- 沒有設定 `OMNIS_SEARCH_URL` 時只查維基百科（繁中）與論文索引（Crossref），查不到新聞。
+- 沒有設定 `OMNIS_SEARCH_URL` 時只查維基百科（繁中）與論文索引（Crossref），新聞查 Google 新聞的標題。
+- 網站對話用 `/tools/search` 和 `/tools/fetch`，收 `OMNIS_TOOLS_KEY` 或個人金鑰，全部的人合起來一分鐘 40 次（`OMNIS_TOOLS_PER_MIN`）。
 - 伺服器要能直接連外。程式不走代理伺服器，因為走代理就不能檢查實際連到哪裡。
 
 ## 擴充

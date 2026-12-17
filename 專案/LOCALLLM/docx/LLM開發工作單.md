@@ -8,6 +8,7 @@
 |---|---|---|
 | 模型與入口 `/v1` | 主機 Ollama、VM 的 NPM | 運作中 |
 | Agent 服務（LangGraph） | `agent/` | 程式完成，測試全過（假模型） |
+| 對話頁：模式、實驗室專案 | `portal/chat.js` | 完成，用假模型試過桌機與手機；Agent 服務上線後自動出現 |
 | 連網：搜尋、讀網頁 | `agent/omnis_agent/web.py` | 程式完成，用真的網站試過；搜尋服務 SearXNG 還沒跑過 |
 | 工具：MCP、外掛、Skills | `agent/mcp.json`、`agent/plugins/`、`skills/` | 完成，能在網頁工具箱開關 |
 | OpenCode 設定包 | `opencode/` | 完成，用 OpenCode 2.5.1 實測過（假模型） |
@@ -24,8 +25,8 @@
 
 ### 2. 把 Agent 服務放上 VM（1 小時，有 VM 權限的人）
 - 做：`agent/README.md`「實驗室串接」第 1 到 4 步。
-- 完成：`docker inspect` 顯示 healthy；從校內電腦打開 `/agent/`，問「這個專案在做什麼？」有回答，而且附檔名。
-- 退回：`docker compose down`，拿掉 NPM 的 `/agent/` 那段。其他服務不受影響。
+- 完成：`docker inspect` 顯示 healthy；從校內電腦打開對話頁，選得到實驗室專案，問「這個專案在做什麼？」有回答，而且附檔名；一般對話問今天的新聞，答案下面有「讀過的網頁」。
+- 退回：`docker compose down`，拿掉 NPM 的 `/agent/` 和 `/tools/` 兩段。對話頁會變回一般對話，不能查網頁，其他照常。
 
 ### 3. 跑 10 題基準（1 小時，碩博生）
 - 做：`docker exec omnis-agent python -m omnis_agent bench --label first`。結果在 `agent/data/bench-results/`。
@@ -35,7 +36,7 @@
 ### 3-1. 開連網（30 分鐘，有 VM 權限的人）
 - 前提：第 2 張完成。
 - 做：`agent/README.md`「實驗室串接」第 6 步。
-- 完成：`webcheck` 六行都是「過」；連網考卷 5 題過 4 題；在網頁打開「連網」問一題，答案下面有「讀過的網頁」。
+- 完成：`webcheck` 六行都是「過」；連網考卷 5 題過 4 題；在對話頁選專案、打開「連網」問一題，答案下面有「讀過的網頁」。
 - 沒過：「讀公開網頁」沒過，代表 VM 不能直接連外，問網管。「搜尋」沒過，看 `docker logs omnis-search`，先拿掉 `OMNIS_SEARCH_URL` 也能用。
 - 退回：把 `projects.json` 的 `"web": true` 拿掉，不用重啟。
 

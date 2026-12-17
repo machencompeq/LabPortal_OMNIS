@@ -33,6 +33,19 @@ REFUSED = "使用者拒絕了這個動作。"
 WEB = ("這次可以連網，今天是 {today}。專案裡的事查專案；外面的、會變的、你不確定的，先用 web_search 找，再用 web_fetch 讀一到三個網頁，讀過才寫進答案。"
        "寫出是哪個網站說的。網頁說法不一致就都寫出來。網頁沒寫的不要猜。")
 
+PLAN = ("現在是規劃模式：只能讀，不能改任何東西。先把需要知道的查清楚，再列出計畫：要改哪些檔案、每一步做什麼、怎麼確認做對了。"
+        "不要說已經做了。最後一行問使用者要不要照這個計畫做。")
+
+
+def asks(mode: str, tool: Tool, ctx: Ctx, args: dict) -> bool:
+    """這個動作要不要停下來問人。外掛、MCP 與其他連外的動作，什麼模式都要問。"""
+    if tool.effect == "read":
+        return False
+    if tool.effect == "web":
+        return mode == "manual" or not (tool.auto and tool.auto(ctx, args))
+    free = {"edits": ("write",), "auto": ("write", "exec")}.get(mode, ())
+    return not (tool.source == "內建" and tool.effect in free)
+
 
 def known_urls(messages: list) -> set[str]:
     """可以直接開的網址：使用者貼過的，加上搜尋結果與讀過的網頁給的。模型自己寫的不算。"""
@@ -87,6 +100,8 @@ class Run:
     before: list
     after: list
     web: bool = False
+    mode: str = ""
+    max_steps: int = 12
 
 
 def estimate(text: str) -> int:
@@ -142,9 +157,9 @@ def build(settings: Settings, llm, checkpointer):
     async def model(state: State, config) -> dict:
         run = run_of(config)
         schemas = [t.schema() for t in run.tools]
-        last_step = state["steps"] >= settings.max_steps
+        last_step = state["steps"] >= run.max_steps
         system = "\n\n".join(filter(None, [run.agent.prompt, COMMON, f"專案：{run.ctx.project.name}",
-                                           WEB.format(today=datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")) if run.web else "", run.skills_text,
+                                           WEB.format(today=datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")) if run.web else "", PLAN if run.mode == "plan" else "", run.skills_text,
                                            "已經查夠多次了，現在用手上的資料直接回答。" if last_step else ""]))
         budget = settings.context_tokens - settings.output_tokens - estimate(system) - estimate(json.dumps(schemas, ensure_ascii=False)) - 200
         prompt = [SystemMessage(system), *fit(state["messages"], max(budget, 1000), run.vision)]
@@ -173,7 +188,7 @@ def build(settings: Settings, llm, checkpointer):
         last = next((m for m in reversed(state["messages"]) if isinstance(m, (HumanMessage, ToolMessage))), None)
         if isinstance(last, ToolMessage) and REFUSED in str(last.content):     # 使用者說不，就不要催它再試
             return END
-        if run.agent.evidence and state["reads"] == 0 and state["nudges"] < 2 and state["steps"] < settings.max_steps:
+        if run.agent.evidence and state["reads"] == 0 and state["nudges"] < 2 and state["steps"] < run.max_steps:
             return "nudge"
         return END
 
@@ -211,7 +226,11 @@ def build(settings: Settings, llm, checkpointer):
             try:
                 for hook in run.before:
                     v["args"] = hook(run.ctx, tool.name, v["args"]) or v["args"]
-                if tool.effect == "read" or (tool.auto and tool.auto(run.ctx, v["args"])):
+                if tool.effect == "read":
+                    v["ok"] = True
+                    continue
+                ask = asks(run.mode, tool, run.ctx, v["args"])
+                if tool.effect == "web" and not ask:
                     v["ok"] = True
                     continue
                 known = {k: a for k, a in v["args"].items() if k in tool.params}
@@ -222,6 +241,11 @@ def build(settings: Settings, llm, checkpointer):
                 continue
             except Exception as e:
                 v["why"] = f"參數有問題：{e}"
+                continue
+            if tool.effect != "web":          # 改了什麼要留給人看，不管有沒有問過
+                v["view"] = {k: view[k] for k in ("kind", "title", "body")}
+            if not ask:
+                v["ok"] = True
                 continue
             seal = hashlib.sha256(json.dumps([tool.name, v["args"], view["digest"]], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
             pending.append({"id": v["id"], "tool": tool.name, "source": tool.source, "effect": tool.effect,
@@ -259,7 +283,8 @@ def build(settings: Settings, llm, checkpointer):
                 except Exception as e:
                     text = f"工具出錯：{type(e).__name__}: {e}"
             run.emit("tool_end", {"id": v["id"], "name": v["name"], "args": v["args"], "ok": ok, "denied": v["denied"],
-                                  "ms": int((time.monotonic() - began) * 1000), "bytes": len(text.encode()), "text": text[:2000]})
+                                  "ms": int((time.monotonic() - began) * 1000), "bytes": len(text.encode()), "text": text[:2000],
+                                  **({"view": v["view"]} if ok and v.get("view") else {})})
             out.append(ToolMessage((DATA_MARK if ok else "錯誤：") + text, tool_call_id=v["id"], name=v["name"], status="success" if ok else "error"))
         return {"messages": out, "verdicts": [], "reads": reads}
 

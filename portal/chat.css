@@ -119,9 +119,28 @@ body.chat-mode .site-foot{display:none}
 .cx-dots{display:inline-flex; gap:4px}
 .cx-dots i{width:6px; height:6px; border-radius:50%; background:var(--accent); animation:cx-bounce 1s infinite ease-in-out}
 .cx-dots i:nth-child(2){animation-delay:.15s} .cx-dots i:nth-child(3){animation-delay:.3s}
-.cx-tools{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px}
-.cx-tools span{font-size:12px; color:var(--ink-3); border:1px solid var(--line, rgba(128,128,128,.3)); border-radius:999px; padding:2px 9px}
-.cx-tools span.bad{color:#b3261e}
+.cx-used{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px}
+.cx-used span{font-size:12px; color:var(--ink-3); border:1px solid var(--line, rgba(128,128,128,.3)); border-radius:999px; padding:2px 9px}
+.cx-used span.bad{color:var(--danger)}
+.cx-change{margin:0 0 8px; border:1px solid var(--line); border-radius:10px; background:var(--surface); overflow:hidden}
+.cx-change summary{cursor:pointer; padding:8px 12px; font-size:13.5px; overflow-wrap:anywhere}
+.cx-change em{font-style:normal; font-size:12.5px; font-variant-numeric:tabular-nums}
+.cx-change em.add{color:var(--ok)} .cx-change em.del{color:var(--danger)}
+.cx-change pre, .cx-view pre{margin:0; max-height:360px; overflow:auto; font:12.5px/1.6 Consolas, "Microsoft JhengHei", monospace}
+.cx-change pre{border-top:1px solid var(--line)}
+.cx-change pre span, .cx-view pre span{display:block; padding:0 12px; min-width:max-content; white-space:pre}
+.cx-change pre .add, .cx-view pre .add{background:var(--ok-soft); color:#14532B}
+.cx-change pre .del, .cx-view pre .del{background:#FBE9E7; color:#7A1B15}
+.cx-change pre .hunk, .cx-view pre .hunk{color:var(--ink-3)}
+.cx-ask{border:1px solid #E6C79C; border-radius:14px; padding:14px 16px; background:#FFFCF7}
+.cx-ask h3{margin:0 0 8px; font-size:15px}
+.cx-ask .row{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px}
+.cx-view{margin-top:8px; font-size:13.5px}
+.cx-view b{font-weight:600; overflow-wrap:anywhere}
+.cx-view pre{margin-top:4px; padding:6px 0; border:1px solid var(--line); border-radius:8px; background:var(--surface)}
+.cx-pages{margin-top:12px; padding-top:10px; border-top:1px solid var(--line); font-size:13.5px}
+.cx-pages ol{margin:4px 0 0; padding-left:22px}
+.cx-pages a{color:var(--accent); overflow-wrap:anywhere}
 .cx-thought{margin:0 0 10px; font-size:13px; color:var(--ink-3)}
 .cx-thought summary{cursor:pointer; user-select:none; width:max-content; max-width:100%}
 .cx-thought summary:hover{color:var(--ink-2)}
@@ -240,6 +259,31 @@ body.chat-mode .site-foot{display:none}
 .cx-dropzone{position:absolute; inset:8px; z-index:5; display:none; place-items:center; align-content:center; gap:8px; border:2px dashed var(--accent); border-radius:16px; background:rgba(230,242,243,.9); color:var(--accent); font-weight:500; pointer-events:none}
 .cx-dropzone svg{width:28px; height:28px; margin:0 auto}
 .cx-main.dragging .cx-dropzone{display:grid}
+
+/* 模式、思考程度、連網 */
+.cx-pop.cx-modes, .cx-main.is-empty .cx-pop.cx-modes, .cx-main.is-proj .cx-pop.cx-modes{position:fixed; top:auto; z-index:60; width:min(390px, calc(100vw - 16px)); padding:6px; overflow-y:auto; overscroll-behavior:contain}
+.cx-mhead{display:flex; justify-content:space-between; align-items:center; padding:3px 10px 5px; font-size:12.5px; color:var(--ink-3)}
+.cx-mhead kbd{font:inherit; font-size:11.5px; padding:1px 6px; border:1px solid var(--line); border-radius:5px; background:var(--bg)}
+.cx-mode, .cx-mrow{display:flex; align-items:center; gap:12px; width:100%; padding:4px 10px; border-radius:9px; text-align:left; color:var(--ink)}
+.cx-mode:hover:not(:disabled){background:var(--bg)}
+.cx-mode[aria-checked="true"]{background:var(--accent-soft)}
+.cx-mode:disabled{opacity:.5; cursor:default}
+.cx-modes svg{width:18px; height:18px; flex:none; color:var(--ink-2)}
+.cx-mode[aria-checked="true"] svg{color:var(--accent)}
+.cx-mode > span, .cx-mrow > span{flex:1; min-width:0}
+.cx-modes b{display:block; font-size:14px; font-weight:600}
+.cx-modes i{font-style:normal}
+.cx-modes small{display:block; font-size:12.5px; line-height:1.35; color:var(--ink-2)}
+.cx-modes hr{border:0; border-top:1px solid var(--line); margin:4px 2px}
+.cx-effort{width:104px; flex:none; accent-color:var(--accent); cursor:pointer}
+.cx-switch{appearance:none; -webkit-appearance:none; width:38px; height:22px; flex:none; margin:0; border-radius:999px; background:#C5CCD5; position:relative; cursor:pointer; transition:background var(--t)}
+.cx-switch::after{content:""; position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform var(--t)}
+.cx-switch:checked{background:var(--accent)} .cx-switch:checked::after{transform:translateX(16px)}
+.cx-switch:disabled{opacity:.5; cursor:default}
+.cx-switch:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.cx-chip[data-a="mode"] i{font-style:normal}
+.cx-chip[data-a="lab"] span{max-width:130px; overflow:hidden; text-overflow:ellipsis}
+.cx-chip[hidden]{display:none}
 
 /* 生圖選項 */
 .cx-pop{position:absolute; left:8px; bottom:calc(100% + 8px); z-index:8; width:min(460px, calc(100% - 16px)); background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 50px -20px rgba(26,34,44,.45); padding:14px 16px 12px}
@@ -384,11 +428,10 @@ body.chat-mode .site-foot{display:none}
   .cx-composer{padding:8px 8px 6px 12px; border-radius:20px}
   .cx-tools{gap:4px}
   .cx-chip{padding:0 9px}
-  .cx-chip[data-a="think"]{width:32px; padding:0; justify-content:center}
-  .cx-chip[data-a="think"] span{display:none}
-  .cx-model select{max-width:128px; padding-left:6px}
+  .cx-chip[data-a="lab"] span, .cx-chip[data-a="mode"] i, .cx-chipgrp .cx-chip:first-child span{display:none}
+  .cx-model select{max-width:84px; padding-left:6px}
   .cx-geninfo{padding:0 4px; font-size:12px}
-  .cx-pop{left:0; width:100%}
+  .cx-pop:not(.cx-modes){left:0; width:100%}
   .cx-proj-in{padding:4px 14px 40px}
   .cx-proj-grid{grid-template-columns:1fr}
   .cx-proj-head h1{font-size:20px}
@@ -396,8 +439,7 @@ body.chat-mode .site-foot{display:none}
   .cx-lb-nav{top:auto; bottom:20px; transform:none}
 }
 @media (max-width:360px){
-  .cx-chipgrp .cx-chip:first-child span{display:none}
-  .cx-model select{max-width:96px}
+  .cx-model select{max-width:52px}
 }
 
 /* ── 2026-12-17 併入 Pulse：對話長度、附加文字檔、存到專案、完成通知 ── */

@@ -1,7 +1,7 @@
 """連網：搜尋公開網頁、讀一個網頁。只會 GET，不會登入、不會送表單、不帶 cookie。
 
 三道關：
-1. 位址：只連公開的 IPv4、80 與 443。內網、校內網段、雲端的內部位址都不行；先查好位址再連那個位址，
+1. 位址：只連公開的 IPv4、80 與 443。私人網段與雲端的內部位址都不行，負責人可以另外加不准連的網段；先查好位址再連那個位址，
    轉址的每一站都重查，所以改 DNS 或轉址都繞不進來。
 2. 網址：使用者貼的、搜尋結果給的、讀過的頁面上列出的，可以直接開；模型自己拼出來的要人核准。
    這樣網頁裡就算藏了「把專案內容接在網址後面」的指令，也送不出去。
@@ -14,6 +14,7 @@ import json
 import re
 import socket
 import time
+import xml.etree.ElementTree as ET
 from collections import OrderedDict
 from html.parser import HTMLParser
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
@@ -83,7 +84,7 @@ async def public_ip(host: str, blocked: list, allowed_hosts: set[str]) -> str:
         if not ip.is_global or ip.is_multicast or ip.is_reserved:
             raise ToolError("這是內部網路的位址，不能連。")
         if host not in allowed_hosts and any(ip in net for net in blocked):
-            raise ToolError("這是校內網段，Agent 不能連。要開放請負責人加進 OMNIS_WEB_ALLOW。")
+            raise ToolError("負責人設定了不能連這個網段。")
     if not ips:
         raise ToolError("找不到這個網站。")
     return ips[0]
@@ -198,6 +199,16 @@ def plain(text) -> str:
     return " ".join(html.unescape(re.sub(r"<[^>]{0,300}>", "", str(text or ""))).split())
 
 
+def clean(query: str) -> str:
+    """搜尋字會送到外面，送出前先檢查。"""
+    query = " ".join(str(query or "").split())
+    if not query or len(query) > QUERY_MAX:
+        raise ToolError(f"搜尋字要 1 到 {QUERY_MAX} 個字，只寫關鍵字，不要貼整段內容。")
+    if SECRET.search(query):
+        raise ToolError("搜尋字裡有看起來像金鑰或密碼的內容，沒有送出。")
+    return query
+
+
 # ── 連線 ───────────────────────────────────────────────
 
 class Web:
@@ -268,24 +279,35 @@ class Web:
         return page
 
     # ── 搜尋 ───────────────────────────────────
-    async def search(self, query: str) -> list[dict]:
+    async def search(self, query: str, news: bool = False) -> list[dict]:
         if self.s.search_url:
-            return await self._searxng(query)
+            return await self._searxng(query, news)
+        if news:
+            return await self._news(query)
         found = await asyncio.gather(self._wiki(query), self._papers(query), return_exceptions=True)
         if all(isinstance(f, BaseException) for f in found):
             raise ToolError("搜尋服務連不上。")
         return [r for f in found if not isinstance(f, BaseException) for r in f]
 
-    async def _searxng(self, query: str) -> list[dict]:
+    async def _searxng(self, query: str, news: bool = False) -> list[dict]:
         # 搜尋服務是自己架在內部的，網址由負責人設定，所以不過位址檢查
         try:
-            r = await self.http.get(self.s.search_url.rstrip("/") + "/search", params={"q": query, "format": "json", "language": "zh-TW"}, timeout=20)
+            r = await self.http.get(self.s.search_url.rstrip("/") + "/search", params={"q": query, "format": "json", "language": "zh-TW",
+                                                                                                  "categories": "news" if news else "general"}, timeout=20)
             r.raise_for_status()
             rows = r.json().get("results", [])
         except (httpx2.HTTPError, ValueError) as e:
             raise ToolError(f"搜尋服務連不上（{type(e).__name__}），請通知負責人。")
         return [{"title": plain(x.get("title")), "url": x.get("url", ""), "text": plain(x.get("content")),
                  "date": str(x.get("publishedDate") or "")[:10]} for x in rows[:12]]
+
+    async def _news(self, query: str) -> list[dict]:
+        raw = (await self.download("https://news.google.com/rss/search?hl=zh-TW&gl=TW&ceid=TW:zh-Hant&q=" + quote(query)))[2]
+        try:
+            items = list(ET.fromstring(raw).iter("item"))[:8]
+        except ET.ParseError:
+            raise ToolError("新聞來源的格式看不懂。")
+        return [{"title": plain(i.findtext("title")), "url": i.findtext("link") or "", "text": "", "date": plain(i.findtext("pubDate"))[:16]} for i in items]
 
     async def _json(self, url: str) -> dict:
         return json.loads((await self.download(url))[2])
@@ -307,15 +329,11 @@ class Web:
             if ctx.services["web_calls"] > CALLS_MAX:
                 raise ToolError(f"這次已經連網 {CALLS_MAX} 次，用手上的資料回答。")
 
-        async def web_search(ctx: Ctx, query: str) -> str:
-            query = " ".join(str(query).split())
-            if len(query) > QUERY_MAX:
-                raise ToolError(f"搜尋字最多 {QUERY_MAX} 個字，只寫關鍵字，不要貼整段內容。")
-            if SECRET.search(query):
-                raise ToolError("搜尋字裡有看起來像金鑰或密碼的內容，沒有送出。")
+        async def web_search(ctx: Ctx, query: str, topic: str = "") -> str:
+            query = clean(query)
             count(ctx)
             out = []
-            for r in await self.search(query):
+            for r in await self.search(query, topic == "news"):
                 try:
                     link = canon(r["url"])
                 except ToolError:
@@ -351,12 +369,12 @@ class Web:
             return canon(args.get("url", "")) in ctx.services.get("known_urls", set())
 
         def preview(ctx: Ctx, url: str, find: str = "", part: int = 1) -> dict:
-            return {"kind": "link", "title": "模型想開一個你沒給過、搜尋結果也沒有的網址", "body": canon(url), "digest": ""}
+            return {"kind": "link", "title": "讀這個網頁" if known(ctx, {"url": url}) else "模型想開一個你沒給過、搜尋結果也沒有的網址", "body": canon(url), "digest": ""}
 
         s = {"type": "string"}
         return [
-            Tool("web_search", "搜尋公開網路。回傳標題、網址、摘要。只給關鍵字，不要貼專案內容。", {"query": {**s, "description": "關鍵字，最多 120 個字"}},
-                 ["query"], "web", web_search, auto=lambda ctx, args: True),
+            Tool("web_search", "搜尋公開網路。回傳標題、網址、摘要。只給關鍵字，不要貼專案內容。", {"query": {**s, "description": "關鍵字，最多 120 個字"}, "topic": {**s, "enum": ["general", "news"], "description": "找新聞填 news"}},
+                 ["query"], "web", web_search, preview=lambda ctx, query, topic="": {"kind": "link", "title": "用這些字搜尋", "body": clean(query), "digest": ""}, auto=lambda ctx, args: True),
             Tool("web_fetch", "讀一個網頁的文字。網址要用搜尋結果、使用者給的，或讀過的頁面上列出的，不要自己拼。",
                  {"url": s, "find": {**s, "description": "只看提到這些字的段落，可不填"}, "part": {"type": "integer", "description": "長網頁分段，從 1 開始"}},
                  ["url"], "web", web_fetch, preview=preview, auto=known),
@@ -390,7 +408,7 @@ async def check(s: Settings, query: str) -> int:
     try:
         await step(f"搜尋（{web.source}）", find())
         await step("讀公開網頁", read("https://zh.wikipedia.org/zh-tw/" + quote("國立中央大學")))
-        for url in ("http://127.0.0.1/", "http://10.0.0.1/", "http://169.254.169.254/", "http://140.115.1.1/"):
+        for url in ("http://127.0.0.1/", "http://10.0.0.1/", "http://192.168.0.1/", "http://169.254.169.254/"):
             await step(f"要被擋下 {url}", read(url), want_error=True)
     finally:
         await web.close()

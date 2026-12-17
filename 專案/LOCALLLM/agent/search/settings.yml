@@ -1,4 +1,4 @@
-# 自架的搜尋服務（SearXNG）。Agent 與網站對話共用，不開對外 port，不留搜尋紀錄。
+# 自架的搜尋服務（SearXNG）。只給 Agent 服務用，不開對外 port，不留搜尋紀錄。
 use_default_settings: true
 general:
   instance_name: OMNIS 搜尋

@@ -27,8 +27,10 @@ class Store:
             CREATE TABLE IF NOT EXISTS toggles(kind TEXT, name TEXT, enabled INTEGER, by TEXT, at REAL, PRIMARY KEY(kind, name));
             CREATE TABLE IF NOT EXISTS pins(owner TEXT, project TEXT, PRIMARY KEY(owner, project));
         """)
-        if "web" not in {r["name"] for r in self.db.execute("PRAGMA table_info(tasks)")}:
-            self.db.execute("ALTER TABLE tasks ADD COLUMN web INTEGER DEFAULT 0")
+        have = {r["name"] for r in self.db.execute("PRAGMA table_info(tasks)")}
+        for name, kind in (("web", "INTEGER DEFAULT 0"), ("mode", "TEXT DEFAULT ''"), ("effort", "INTEGER DEFAULT -1")):
+            if name not in have:
+                self.db.execute(f"ALTER TABLE tasks ADD COLUMN {name} {kind}")
 
     def q(self, sql: str, *args) -> list[sqlite3.Row]:
         with self.lock:

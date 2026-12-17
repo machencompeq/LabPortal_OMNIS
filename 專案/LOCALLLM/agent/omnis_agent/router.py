@@ -22,6 +22,9 @@ class Router:
     def vision(self, model: str) -> bool:
         return bool(self.rules["models"].get(model, {}).get("vision"))
 
+    def thinks(self, model: str) -> bool:
+        return bool(self.rules["models"].get(model, {}).get("think"))
+
     def pick(self, wanted: str, text: str, image: bool) -> Choice:
         if wanted and wanted != "auto":
             base = wanted.removesuffix("-think")

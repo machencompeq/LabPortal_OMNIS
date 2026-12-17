@@ -1,5 +1,6 @@
 """連網：位址檢查、網址來源、核准、內容整理、權限。網站是本機假的，DNS 也是假的，不會真的連出去。"""
 import gzip
+import ipaddress
 import json
 import socket
 import sqlite3
@@ -126,7 +127,7 @@ def test_bad_urls(url):
 @pytest.mark.parametrize("url", [
     "http://127.0.0.1/", "http://localhost/", "http://0.0.0.0/", "http://10.1.2.3/", "http://172.17.0.1/", "http://192.168.1.1/", "http://169.254.169.254/",
     "http://100.64.0.1/", "http://224.0.0.1/", "http://2130706433/", "http://0x7f.1/", "http://127.1/", "http://[::1]/", "http://[::ffff:127.0.0.1]/",
-    "http://inner.test/", "http://INNER.test./", "http://campus.test/", "http://meta.test/", "http://140.115.82.1/", "http://good.test/to-inner", "http://nowhere.test/"])
+    "http://inner.test/", "http://INNER.test./", "http://meta.test/", "http://good.test/to-inner", "http://nowhere.test/"])
 async def test_inner_addresses_are_blocked(web, url):
     with pytest.raises(ToolError):
         await web.page(url)
@@ -147,10 +148,14 @@ async def test_connects_to_the_checked_address(web, monkeypatch):
     assert (target, headers, ext) == ("https://93.184.216.34/a?b=1", {"Host": "good.test"}, {"sni_hostname": "good.test"})
 
 
-async def test_campus_exception(web):
+async def test_campus_is_readable_unless_blocked(web):
+    assert (await web.page("http://campus.test/"))["title"] == "測試 & 頁面"
+    web.blocked, web.cache = [ipaddress.ip_network("140.115.0.0/16")], type(web.cache)()
+    with pytest.raises(ToolError, match="負責人"):
+        await web.page("http://campus.test/")
     web.allowed = {"campus.test", "inner.test"}
     assert (await web.page("http://campus.test/"))["title"] == "測試 & 頁面"
-    with pytest.raises(ToolError):          # 例外只對校內網段有效，私人位址永遠不行
+    with pytest.raises(ToolError):          # 例外只對負責人自己加的網段有效，私人位址永遠不行
         await web.page("http://inner.test/")
 
 
@@ -316,9 +321,11 @@ async def test_cannot_delete_while_waiting(lab):
 def test_old_database_gets_the_new_column(tmp_path):
     Store(tmp_path / "t.db").close()
     db = sqlite3.connect(tmp_path / "t.db")
-    db.execute("ALTER TABLE tasks DROP COLUMN web")
+    for name in ("web", "mode", "effort"):
+        db.execute("ALTER TABLE tasks DROP COLUMN " + name)
     db.commit(), db.close()
     s = Store(tmp_path / "t.db")
     tid = s.new_task(session="s", owner="a", web=1)
-    assert s.task(tid)["web"] is True
+    t = s.task(tid)
+    assert t["web"] is True and t["mode"] == "" and t["effort"] == -1
     s.close()

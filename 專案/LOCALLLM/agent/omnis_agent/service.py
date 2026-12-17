@@ -8,7 +8,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
 from . import graph as g
-from .config import Settings, allows, level_min
+from .config import EFFORT_STEPS, MODES, Settings, allows, level_min
 from .keys import ROLES, KeyStore, Who
 from .llm import LLM, on_wait
 from .mcp_hub import Hub
@@ -177,7 +177,8 @@ class Service:
 
     # ── 送出、核准、取消 ───────────────────────
     async def submit(self, who: Who, agent: str, project: str, text: str, model: str = "auto", session: str = "",
-                     level_max: str = "", images: list[str] | None = None, web: bool = False) -> dict:
+                     level_max: str = "", images: list[str] | None = None, web: bool = False,
+                     mode: str = "", effort: int = -1) -> dict:
         a, images = self.agents.get(agent), images or []
         if not a:
             raise Reject(404, "沒有這個 Agent")
@@ -188,6 +189,8 @@ class Service:
             raise Reject(400, "產學專案不能連網。" if proj.industry else "這個專案沒有開放連網，請負責人在 projects.json 打開。")
         if web and who.role == "guest":
             raise Reject(403, "訪客不能連網。")
+        if mode and mode not in MODES:
+            raise Reject(400, f"模式只有 {'、'.join(MODES)}")
         if not text.strip():
             raise Reject(400, "內容是空的")
         if any(not i.startswith(IMAGE_HEAD) for i in images):
@@ -201,6 +204,8 @@ class Service:
             choice = self.router.pick(model, text, bool(images) or await self._recent_image(session))
         except ValueError as e:
             raise Reject(400, str(e))
+        if effort >= 0:
+            choice.think = effort >= 2 and self.router.thinks(choice.model)
         if images and not self.router.vision(choice.model):
             raise Reject(400, "這個模型看不懂圖片，請改用「自動」或 Gemma 4。")
         # 檢查與建立之間不能有 await，不然同一個工作階段可能同時進來兩則
@@ -210,7 +215,8 @@ class Service:
             raise Reject(429, f"你已經有 {QUEUE_PER_USER} 件在排隊，等做完一件再送。")
         session = session or self.store.new_session(who.handle, project, agent, text.strip().split("\n")[0])
         tid = self.store.new_task(session=session, owner=who.handle, project=project, agent=agent, level_used=level,
-                                  model=choice.model, think=int(choice.think), why=choice.why, input=text, web=int(web))
+                                  model=choice.model, think=int(choice.think), why=choice.why, input=text, web=int(web),
+                                  mode=mode, effort=effort)
         self.extra[tid] = {"images": images}
         self.emit(tid, "model", {"model": choice.model, "think": choice.think, "why": choice.why, "auto": choice.auto})
         await self._enqueue(tid)
@@ -310,13 +316,16 @@ class Service:
         web = t["web"] and project.web and role != "guest"
         tools = [x for x in self.registry.select([*agent.tools, *(["web_search", "web_fetch"] if web else [])])
                  if allows(level, x.effect) and (web or x.effect != "web")]
+        if t["mode"] == "plan":
+            tools = [x for x in tools if x.effect in ("read", "web")]
         if project.industry:                          # 產學專案：不掛 MCP、不連外
             tools = [x for x in tools if not x.source.startswith("MCP") and x.effect != "network"]
         active = [p for p in self.plugins if p.on]
         return g.Run(agent, Ctx(project, t["owner"]), level, Choice(t["model"], t["think"], t["why"], True), tools,
                      self.skills.catalog() if "load_skill" in agent.tools else "", self.router.vision(t["model"]),
                      lambda kind, data: self.emit(t["task_id"], kind, data),
-                     [h for p in active for h in p.before], [h for p in active for h in p.after], web)
+                     [h for p in active for h in p.before], [h for p in active for h in p.after], web, t["mode"],
+                     EFFORT_STEPS[t["effort"]] if t["effort"] >= 0 else self.s.max_steps)
 
     def _message(self, t: dict, images: list[str]) -> HumanMessage:
         text = t["input"]

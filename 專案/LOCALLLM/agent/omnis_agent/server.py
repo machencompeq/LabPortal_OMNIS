@@ -1,5 +1,7 @@
 """HTTP 入口。全部掛在 /agent 底下，反向代理只要轉一個路徑。"""
+import hmac
 import json
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Query, Request, Response
@@ -10,6 +12,8 @@ from . import mcp_server
 from .config import Settings, level_min
 from .keys import APPS, Who
 from .service import Reject, Service
+from .web import canon, clean
+from .workspace import ToolError
 
 COOKIE = "omnis_agent"
 BODY_MAX = 6_000_000
@@ -25,6 +29,18 @@ class RunIn(BaseModel):
     images: list[str] = Field(default_factory=list, max_length=4)
     stream: bool = False
     web: bool = False
+    mode: str = Field("", pattern="^(manual|edits|plan|auto)?$")
+    effort: int = Field(-1, ge=-1, le=3)
+
+
+class SearchIn(BaseModel):
+    query: str = Field(max_length=300)
+    topic: str = "general"
+    max_results: int = 5
+
+
+class FetchIn(BaseModel):
+    url: str = Field(max_length=2000)
 
 
 class LoginIn(BaseModel):
@@ -247,7 +263,7 @@ def create(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/agent/api/agents/{agent}/run", status_code=202)
     async def run(agent: str, body: RunIn, who: Who = Depends(me)):
-        t = await svc().submit(who, agent, body.project, body.input, body.model, body.session, body.level_max, body.images, body.web)
+        t = await svc().submit(who, agent, body.project, body.input, body.model, body.session, body.level_max, body.images, body.web, body.mode, body.effort)
         return sse(t["task_id"]) if body.stream else t
 
     @app.get("/agent/api/sessions")
@@ -304,6 +320,38 @@ def create(settings: Settings | None = None) -> FastAPI:
     async def health():
         """不用登入，給監控用，所以只回有沒有活著。"""
         return {"ok": True}
+
+    # ── 網站對話查資料用的兩個工具（沒有選實驗室專案的一般對話）──
+    hits: list[float] = []
+
+    def tools_user(request: Request) -> None:
+        given = request.headers.get("authorization", "")[7:].strip()
+        if not (s.tools_key and hmac.compare_digest(given.encode(), s.tools_key.encode())) and not identify(request):
+            raise Reject(401, "需要金鑰")
+        now = time.monotonic()
+        hits[:] = [t for t in hits if now - t < 60]
+        if len(hits) >= s.tools_per_min:
+            raise Reject(429, "查詢太頻繁，稍後再試")
+        hits.append(now)
+
+    @app.exception_handler(ToolError)
+    async def tool_failed(_, e: ToolError):
+        return JSONResponse({"error": str(e)}, 400)
+
+    @app.post("/tools/search", dependencies=[Depends(tools_user)])
+    async def tools_search(body: SearchIn):
+        rows = []
+        for r in await svc().web.search(clean(body.query), body.topic == "news"):
+            try:
+                rows.append({"title": r["title"][:120], "url": canon(r["url"]), "snippet": r["text"][:300], **({"date": r["date"]} if r["date"] else {})})
+            except ToolError:
+                continue
+        return {"source": svc().web.source, "results": rows[:max(1, min(body.max_results, 8))]}
+
+    @app.post("/tools/fetch", dependencies=[Depends(tools_user)])
+    async def tools_fetch(body: FetchIn):
+        p = await svc().web.page(body.url)
+        return {"url": p["url"], "title": p["title"], "text": p["text"][:6000], "truncated": len(p["text"]) > 6000}
 
     # ── 網頁 ───────────────────────────────────
     app.mount("/agent/mcp", mcp_app)
