@@ -545,7 +545,7 @@
       </section>
       <form class="cx-composer" data-composer novalidate>
         <div class="cx-pics" data-pics></div>
-        <div class="cx-warn" data-warn hidden>${ic("alert")}<span>修圖模型評估中，暫時只能文字生圖；送出時不會附上圖片。</span></div>
+        <div class="cx-warn" data-warn hidden>${ic("image")}<span data-warn-text></span></div>
         <label class="sr-only" for="cx-input">訊息</label>
         <textarea id="cx-input" rows="1" data-ta></textarea>
         <div class="cx-tools">
@@ -1239,7 +1239,7 @@
     V.labBtn.innerHTML = `${ic("folder")}<span>${esc(lab || "一般對話")}</span>`; V.labBtn.setAttribute("aria-pressed", String(!!lab));
     V.labBtn.title = lab ? `實驗室專案：${lab}` : "選實驗室專案，模型就能讀和改那個專案的檔案"; V.labBtn.setAttribute("aria-label", V.labBtn.title);
     V.modelWrap.hidden = S.gen;
-    if (V.genInfo) { V.genInfo.hidden = !S.gen; V.genInfo.textContent = `${S.genOpts.size.replace("x", "×")} · ${S.genOpts.n} 張${S.genOpts.seed !== "" ? ` · seed ${S.genOpts.seed}` : ""}`; }
+    drawGenInfo();
     drawPop(); drawPics(); syncSend();
   }
   function syncSend() {
@@ -1256,7 +1256,12 @@
   function drawPics() {
     V.pics.innerHTML = S.pics.map((u, i) => `<div class="pic"><img src="${esc(u)}" alt="待送出的圖片 ${i + 1}"><button type="button" data-a="rm-pic" data-i="${i}" aria-label="移除第 ${i + 1} 張圖">${ic("x")}</button></div>`).join("")
       + (S.gen ? "" : S.files.map((f, i) => fileChip(f, i, true)).join(""));
-    V.warn.hidden = !(S.gen && S.pics.length && !editOn());
+    drawGenInfo();
+    // 生圖開著又附了圖＝圖生圖：明白告訴使用者會怎麼做
+    V.warn.hidden = !(S.gen && S.pics.length);
+    if (!V.warn.hidden) V.warn.querySelector("[data-warn-text]").textContent = editOn()
+      ? `圖生圖：以${S.pics.length > 1 ? "第一張" : "這張"}圖為底，用 RealVisXL 重繪（重繪幅度 ${S.genOpts.strength}，可在「生圖」旁的箭頭調整）`
+      : "修圖模型評估中，暫時只能文字生圖；送出時不會附上圖片。";
   }
   function drawPop() {
     if (!V.pop) return;
@@ -1271,6 +1276,11 @@
     const show = open == null ? V.pop.hidden : open;
     V.pop.hidden = !show; if (V.caret) V.caret.setAttribute("aria-expanded", String(show));
     if (show) { drawPop(); (V.pop.querySelector('[data-size][aria-pressed="true"]') || V.pop.querySelector("button")).focus(); }
+  }
+  function drawGenInfo() {
+    if (!V.genInfo) return;
+    V.genInfo.hidden = !S.gen;
+    V.genInfo.textContent = `${S.pics.length && editOn() ? `圖生圖 · 重繪 ${S.genOpts.strength} · ` : ""}${S.genOpts.size.replace("x", "×")} · ${S.genOpts.n} 張${S.genOpts.seed !== "" ? ` · seed ${S.genOpts.seed}` : ""}`;
   }
   function clearComposer() { V.ta.value = ""; grow(); S.pics = []; S.files = []; drawPics(); syncSend(); }
   const shrink = async file => {
