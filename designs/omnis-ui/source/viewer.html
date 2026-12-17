@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMNIS 介面前端設計</title>
+<!-- © 2026 Ming-An Chen. All rights reserved. -->
+<style>
+  :root { --navy:#12333A; --accent:#7FD3DA; }
+  * { box-sizing:border-box; } [hidden] { display:none !important; }
+  html, body { height:100%; } body { margin:0; background:#C9D1D8; color:#1A222C; font:15px/1.6 "Noto Sans TC","Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC",sans-serif; display:grid; grid-template-columns:232px minmax(0,1fr); overflow:hidden; }
+  button { font:inherit; color:inherit; cursor:pointer; } a:focus-visible, button:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:-2px; }
+  aside { background:var(--navy); color:#fff; overflow-y:auto; padding:16px 10px 24px; scrollbar-width:thin; scrollbar-color:#3E6068 transparent; }
+  .brand { margin:0 10px 10px; font-weight:700; font-size:16px; } .brand small { display:block; font-weight:400; font-size:12.5px; color:#B7CDD1; }
+  #q { width:100%; height:36px; border:1px solid #3E6068; background:#0D282E; color:#fff; border-radius:8px; padding:0 11px; font:inherit; font-size:14px; } #q::placeholder { color:#9DB5BA; }
+  h2 { margin:18px 10px 4px; font-size:12.5px; font-weight:500; color:var(--accent); }
+  aside a { display:flex; align-items:center; gap:8px; min-height:36px; padding:5px 10px; border-radius:8px; color:#E6F1F2; text-decoration:none; font-size:14.5px; } aside a:hover { background:#1D4650; } aside a.on { background:#fff; color:#12333A; font-weight:600; }
+  aside a i { margin-left:auto; font-style:normal; font-size:12px; padding:0 8px; border-radius:999px; background:#F2A600; color:#2B1D00; font-weight:500; }
+  main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .bar { display:flex; align-items:center; gap:6px; min-height:46px; padding:5px 12px; background:#fff; border-bottom:1px solid #D5DBE2; overflow-x:auto; scrollbar-width:none; white-space:nowrap; } .bar b { font-size:15px; margin-right:6px; }
+  .bar button { height:34px; border:1px solid #D5DBE2; background:#fff; border-radius:8px; padding:0 12px; font-size:13.5px; flex:none; } .bar button:hover { background:#F1F4F6; } .bar button[aria-pressed="true"] { background:#0E7C86; border-color:#0E7C86; color:#fff; } .sp { flex:1; }
+  #menu { display:none; }
+  .vs { flex:1; min-height:0; position:relative; display:flex; justify-content:center; } .vs iframe { border:0; background:#fff; width:100%; height:100%; } .vs[data-w="tab"] iframe { width:820px; } .vs[data-w="phone"] iframe { width:390px; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); max-width:min(560px,calc(100vw - 32px)); background:var(--navy); color:#fff; padding:11px 18px; border-radius:10px; opacity:0; pointer-events:none; transition:opacity .18s; z-index:9; } .toast.show { opacity:1; }
+  @media (max-width:860px) { body { grid-template-columns:minmax(0,1fr); } aside { position:fixed; inset:0 auto 0 0; width:min(280px,86vw); z-index:8; transform:translateX(-102%); transition:transform .2s; visibility:hidden; } body.open aside { transform:none; visibility:visible; box-shadow:0 0 0 100vw rgba(10,25,30,.45); } #menu { display:inline-block; } .dev { display:none; } .bar button { min-height:40px; } }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<aside id="side"><div class="brand">OMNIS 介面設計<small>正式總成版，__DATE__<br>畫面裡的資料都是示範</small></div><input id="q" type="search" placeholder="找頁面" aria-label="找頁面"><nav id="nav" aria-label="所有頁面"></nav></aside>
+<main>
+  <div class="bar"><button id="menu" type="button" aria-controls="side">頁面</button><b id="nm"></b><span id="st" style="display:flex;gap:6px"></span><span class="sp"></span>
+    <button class="dev" type="button" data-w="full" aria-pressed="true">桌機</button><button class="dev" type="button" data-w="tab" aria-pressed="false">平板</button><button class="dev" type="button" data-w="phone" aria-pressed="false">手機</button></div>
+  <div class="vs" id="vs" data-w="full"></div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function () {
+  /*__DATA__*/
+  var $ = function (id) { return document.getElementById(id); }, all = [], by = {};
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  GROUPS.forEach(function (g) { g[1].forEach(function (p) { p.states = p.states || [[p.label, p.hash]]; p.states.forEach(function (s, i) { var v = { g: g[0], id: p.key + (i ? "." + (i + 1) : ""), p: p, n: s[0], app: p.app, hash: s[1], act: s[2] }; all.push(v); by[v.id] = v; }); }); });
+  $("nav").innerHTML = GROUPS.map(function (g) { return '<div class="g"><h2>' + esc(g[0]) + "</h2>" + g[1].map(function (p) { return '<a href="#' + p.key + '" data-k="' + p.key + '">' + esc(p.label) + (p.review ? "<i>等你看</i>" : "") + "</a>"; }).join("") + "</div>"; }).join("");
+  var frames = {}, cur = null, w = "full";
+  function norm(h) { return h === "" || h === "#" ? "#/" : h.replace(/^#\/[A-Z]+\/([A-Z]+-\d+)$/, "#/$1"); }
+  function find(app, h) { h = norm(h); var hit = null; all.forEach(function (v) { if (!hit && v.app === app && !v.act && norm(v.hash) === h) hit = v; }); return hit; }
+  function send(f) { f.ready && f.want && f.el.contentWindow.postMessage(f.want, "*"); }
+  function open(v, h) {
+    var f = frames[v.app];
+    if (!f) { f = frames[v.app] = { el: document.createElement("iframe"), app: v.app }; f.el.title = "畫面"; f.el.setAttribute("allow", "clipboard-write"); f.el.srcdoc = DOCS[v.app]; $("vs").appendChild(f.el); }
+    Object.keys(frames).forEach(function (k) { frames[k].el.hidden = k !== v.app; });
+    f.want = { omnisGo: 1, hash: h || v.hash, action: v.act, wide: v.app === "portal" }; f.at = norm(h || v.hash); send(f); label(v);
+  }
+  function label(v) {
+    cur = v; $("nm").textContent = v.g + "：" + v.p.label; document.title = v.p.label + "｜OMNIS 介面前端設計";
+    $("st").innerHTML = v.p.states.length < 2 ? "" : v.p.states.map(function (s, i) { var id = v.p.key + (i ? "." + (i + 1) : ""); return '<button type="button" data-s="' + id + '" aria-pressed="' + (id === v.id) + '">' + esc(s[0]) + "</button>"; }).join("");
+    document.querySelectorAll("#nav a").forEach(function (a) { var on = a.dataset.k === v.p.key; a.classList.toggle("on", on); if (on) { a.setAttribute("aria-current", "page"); a.scrollIntoView({ block: "nearest" }); } else a.removeAttribute("aria-current"); });
+    $("toast").classList.remove("show"); document.body.classList.remove("open");
+  }
+  function toast(t) { var el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("show"); }, 3600); }
+  var skip = null;
+  function route() { var k = decodeURIComponent(location.hash.slice(1)); if (k === skip) { skip = null; return; } skip = null; open(by[k] || by.home); }
+  function go(id) { if (location.hash === "#" + id) open(by[id]); else location.hash = id; }
+  function quiet(v) { skip = v.id; if (decodeURIComponent(location.hash.slice(1)) === v.id) skip = null; else location.hash = v.id; label(v); }
+  addEventListener("message", function (e) {
+    var d = e.data, f = null; if (!d || !d.omnis) return;
+    Object.keys(frames).forEach(function (k) { if (frames[k].el.contentWindow === e.source) f = frames[k]; }); if (!f) return;
+    if (d.type === "ready") { f.ready = true; send(f); return; }
+    if (f.app !== cur.app) return;
+    if (d.type === "note") return toast(d.text);
+    var app = f.app, h = norm(d.hash || "");
+    if (d.type === "open") { if (d.target === "portal") app = "portal"; else if (d.target === "voxlink") { app = "next"; h = "#/vox/home"; } else if (d.target === "eeclass-pack") return go("eeclass"); }
+    else if (d.type !== "route") return;
+    if (app === "next" && h === "#/") app = "portal";
+    if (app === "portal" && TO[h.split("?")[0]]) { h = TO[h.split("?")[0]]; app = "next"; }
+    var v = find(app, h);
+    if (app === f.app) { if (f.at === h) return; f.at = h; if (v) quiet(v); return; }
+    if (v) go(v.id); else if (app === "portal") { quiet(by.home); open(by.home, h); }
+  });
+  addEventListener("hashchange", route);
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-s],.dev,#menu,#nav a"); if (!b) { if (!e.target.closest("aside")) document.body.classList.remove("open"); return; }
+    if (b.id === "menu") document.body.classList.toggle("open"); else if (b.dataset.s) go(b.dataset.s);
+    else if (b.dataset.w) { $("vs").dataset.w = b.dataset.w; document.querySelectorAll(".dev").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); }); }
+    else if (b.dataset.k && location.hash === "#" + b.dataset.k) { e.preventDefault(); open(by[b.dataset.k]); }
+  });
+  addEventListener("keydown", function (e) { if (e.key === "Escape") document.body.classList.remove("open"); });
+  $("q").addEventListener("input", function () { var t = this.value.trim().toLowerCase(); document.querySelectorAll("#nav .g").forEach(function (g) { var any = false; g.querySelectorAll("a").forEach(function (a) { var p = by[a.dataset.k].p, s = (p.label + p.states.map(function (x) { return x[0]; }).join(" ")).toLowerCase(); a.hidden = !!t && s.indexOf(t) < 0; any = any || !a.hidden; }); g.hidden = !any; }); });
+  route();
+})();
+</script>
+</body>
+</html>

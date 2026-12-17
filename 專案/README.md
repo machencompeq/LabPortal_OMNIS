@@ -27,6 +27,7 @@
 | LEARNING-03 | 過去課程 SKILLS | [PastCourseSkills](PastCourseSkills/) | Portal 內開發 |
 | LEARNING-04 | EEClass 課程包與行事曆 | [EEClass](EEClass/) | 捷徑 |
 | LEARNING-05 | 計劃案 | [Proposals](Proposals/) | 捷徑 |
+| LEARNING-06 | 學習資料庫（歷年課程） | [VoxLink](VoxLink/) | Portal 內開發 |
 | WEBAPP-01 | SDGS | [SDGS](SDGS/) | 捷徑 |
 | WEBAPP-02 | STATAI | [STATAI](STATAI/) | 捷徑 |
 | WEBAPP-03 | 股市／期貨／比特幣 研究報告 | [MarketReport](MarketReport/) | 捷徑 |
@@ -41,3 +42,4 @@
 | SYSTEM-05 | 自動化排程與通知中樞 | [Scheduler](Scheduler/) | Portal 內開發 |
 | SYSTEM-06 | 產學工作區隔離與稽核 | [IndustryIsolation](IndustryIsolation/) | Portal 內開發 |
 | SYSTEM-07 | 微服務狀態與容器控制台 | [ContainerConsole](ContainerConsole/) | Portal 內開發 |
+| SYSTEM-08 | OMNIS 整合後台 | [OmnisAdmin](OmnisAdmin/) | Portal 內開發 |

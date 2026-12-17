@@ -1,0 +1,1848 @@
+<!DOCTYPE html>
+<!-- LabPortal OMNIS — © 2026 Ming-An Chen. All rights reserved. -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<script>
+(function(){
+  var APP = "portal";
+  // srcdoc 文件的網址是 about:srcdoc；原程式用 replaceState 改 #，這裡讓它只改 # 不出錯
+  ['replaceState','pushState'].forEach(function(m){
+    var o = history[m].bind(history);
+    history[m] = function(s, t, u){
+      try { return o(s, t, u); } catch (e) {
+        var base = location.href.split('#')[0], v = u == null ? '' : String(u), i = v.indexOf('#');
+        try { return o(s, t, i >= 0 ? base + v.slice(i) : base); } catch (e2) {}
+      }
+    };
+  });
+  // 複製版不連任何伺服器：有示範資料的回示範資料，其餘當作連不上
+  var realFetch = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function(input, init){
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (window.__omnisMock) { var r = window.__omnisMock(url, init || {}); if (r) return r; }
+    if (/^(data|blob):/.test(url) && realFetch) return realFetch(input, init);
+    return Promise.reject(new TypeError('Failed to fetch'));
+  };
+  function post(m){ m.omnis = 1; m.app = APP; try { parent.postMessage(m, '*'); } catch (e) {} }
+  window.__omnisNote = function(text){ post({ type: 'note', text: text }); };
+  addEventListener('hashchange', function(){ post({ type: 'route', hash: location.hash }); });
+  addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ post({ type: 'ready', hash: location.hash }); }, 0); });
+  addEventListener('click', function(ev){
+    if (ev.defaultPrevented) return;
+    var a = ev.target && ev.target.closest && ev.target.closest('a[href]');
+    if (!a) return;
+    var h = a.getAttribute('href') || '';
+    if (a.hasAttribute('download') || /^blob:/.test(h)) { ev.preventDefault(); post({ type: 'note', text: '複製版不提供下載（原本會下載：' + (a.getAttribute('download') || '檔案') + '）' }); return; }
+    if (h.charAt(0) === '#') { ev.preventDefault(); if (h === '#') return; if (location.hash !== h) location.hash = h; else window.scrollTo(0, 0); return; }
+    var m = h.match(/^\/(voxlink|eeclass-pack|design-preview\.html)\/?(#.*)?$/);
+    if (m) { ev.preventDefault(); post({ type: 'open', target: m[1], hash: m[2] || '' }); return; }
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(h) || h.charAt(0) === '/') { ev.preventDefault(); post({ type: 'note', text: '這個入口在實驗室伺服器上，複製版不開：' + h }); return; }
+    if (!a.target) { ev.preventDefault(); window.open(h, '_blank', 'noopener'); }
+  });
+  addEventListener('message', function(ev){
+    var d = ev.data; if (!d || !d.omnisGo) return;
+    if (d.wide) document.documentElement.classList.add('wide');
+    var act = window.__omnisAct || {};
+    if (act.before) try { act.before(d); } catch (e) {}
+    var h = d.hash || '', cur = location.hash;
+    if (h !== cur && !(h === '' && (cur === '' || cur === '#'))) location.hash = h; else window.scrollTo(0, 0);
+    if (d.action && act[d.action]) setTimeout(function(){ try { act[d.action](); } catch (e) {} }, 80);
+  });
+})();
+</script><script>
+window.__omnisAct = {
+  before: function(){
+    var t = document.getElementById('nav-toggle'); if (t && t.getAttribute('aria-expanded') === 'true') t.click();
+    var q = document.getElementById('q'); if (q && q.value) { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); }
+  },
+  menu: function(){ var t = document.getElementById('nav-toggle'); if (t && t.getAttribute('aria-expanded') !== 'true') t.click(); },
+  search: function(){ var q = document.getElementById('q'); if (!q) return; q.value = 'VoxLink'; q.dispatchEvent(new Event('input', { bubbles: true })); }
+};
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LabPortal OMNIS</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0MCA0MCIgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Ik9NTklTIOWVhuaomSI+CiAgPGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iMTYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzFBMjIyQyIgc3Ryb2tlLXdpZHRoPSIyIi8+CiAgPGcgc3Ryb2tlPSIjMUEyMjJDIiBzdHJva2Utd2lkdGg9IjEuNCIgc3Ryb2tlLW9wYWNpdHk9Ii40NSI+CiAgICA8cGF0aCBkPSJNMjAgMjAgMjAgNE0yMCAyMCAzNS4yMiAxNS4wNk0yMCAyMCAyOS40IDMyLjk0TTIwIDIwIDEwLjYgMzIuOTRNMjAgMjAgNC43OCAxNS4wNiIvPgogIDwvZz4KICA8ZyBmaWxsPSIjMUEyMjJDIj4KICAgIDxjaXJjbGUgY3g9IjIwIiBjeT0iNCIgcj0iMi42Ii8+PGNpcmNsZSBjeD0iMzUuMjIiIGN5PSIxNS4wNiIgcj0iMi42Ii8+PGNpcmNsZSBjeD0iMjkuNCIgY3k9IjMyLjk0IiByPSIyLjYiLz48Y2lyY2xlIGN4PSIxMC42IiBjeT0iMzIuOTQiIHI9IjIuNiIvPjxjaXJjbGUgY3g9IjQuNzgiIGN5PSIxNS4wNiIgcj0iMi42Ii8+CiAgPC9nPgogIDxjaXJjbGUgY3g9IjIwIiBjeT0iMjAiIHI9IjMuNiIgZmlsbD0iIzBFN0M4NiIvPgo8L3N2Zz4K" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ───────── 設計代幣 ───────── */
+:root{
+  --bg:#F7F8FA;
+  --surface:#FFFFFF;
+  --ink:#1A222C;
+  --ink-2:#6B7580;
+  --ink-3:#9AA3AC;
+  --line:#E3E6EA;
+  --line-2:#EEF0F3;
+  --accent:#0E7C86;
+  --accent-soft:#E6F2F3;
+  --warn:#B4600F;  --warn-soft:#FBF1E6;
+  --danger:#A83A3A; --danger-soft:#F9E9E9;
+  --ok:#1F7A5C;    --ok-soft:#E6F3EE;
+  --r:12px; --r-s:6px;
+  --font:"IBM Plex Sans","Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+  --t:180ms;
+  --topbar:60px;
+  --nav-w:272px;
+  --ctl:34px;          /* 控制元件高度；觸控裝置會加高 */
+}
+@media (prefers-reduced-motion:reduce){ :root{ --t:0ms; } }
+@media (pointer:coarse){ :root{ --ctl:42px; } }
+
+*{box-sizing:border-box}
+html{font-size:16px; -webkit-text-size-adjust:100%}
+body{margin:0; background:var(--bg); color:var(--ink); font-family:var(--font); font-feature-settings:"tnum" 1; line-height:1.55}
+a{color:var(--accent)}
+button{font:inherit; color:inherit; cursor:pointer; background:none; border:0; padding:0}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg{display:block}
+img{max-width:100%}
+
+/* ───────── 頂欄 ───────── */
+.topbar{
+  position:sticky; top:0; z-index:20; height:var(--topbar);
+  display:flex; align-items:center; gap:16px; padding:0 20px;
+  background:var(--surface); border-bottom:1px solid var(--line);
+}
+.icon-btn{width:40px; height:40px; border-radius:var(--r-s); display:grid; place-items:center; color:var(--ink-2); transition:background var(--t), color var(--t); flex:none}
+.icon-btn:hover{background:var(--bg); color:var(--ink)}
+.logo{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink); min-width:0}
+.logo .mark{width:30px; height:30px; flex:none}
+.logo .word{font-weight:600; font-size:17px; letter-spacing:.18em; line-height:1}
+.logo .sub{display:none; color:var(--ink-3); font-size:12px; letter-spacing:0; margin-left:12px; font-weight:400; white-space:nowrap}
+@media (min-width:1100px){ .logo .sub{display:inline} }
+.search{
+  margin-left:auto; width:min(380px,100%); height:40px; display:flex; align-items:center; gap:8px;
+  background:var(--bg); border:1px solid transparent; border-radius:var(--r-s); padding:0 12px; transition:border-color var(--t), background var(--t);
+}
+.search:focus-within{background:var(--surface); border-color:var(--accent)}
+.search svg{color:var(--ink-3); flex:none; width:16px; height:16px}
+.search input{flex:1; min-width:0; border:0; background:transparent; font:inherit; color:var(--ink); height:100%}
+.search input:focus{outline:0}
+.search kbd{font:inherit; font-size:11px; color:var(--ink-3); border:1px solid var(--line); border-radius:4px; padding:0 5px; background:var(--surface)}
+
+/* ───────── 側欄（預設收合，抽屜式） ───────── */
+.scrim{position:fixed; inset:0; z-index:30; background:rgba(26,34,44,.32); opacity:0; pointer-events:none; transition:opacity var(--t)}
+.nav{
+  position:fixed; top:0; left:0; bottom:0; z-index:31; width:min(var(--nav-w),88vw); background:var(--surface);
+  border-right:1px solid var(--line); transform:translateX(-100%); transition:transform var(--t) ease;
+  display:flex; flex-direction:column; overflow:auto;
+}
+body.nav-open .scrim{opacity:1; pointer-events:auto}
+body.nav-open .nav{transform:none; box-shadow:12px 0 40px -24px rgba(26,34,44,.35)}
+.nav-head{height:var(--topbar); display:flex; align-items:center; gap:12px; padding:0 14px 0 20px; border-bottom:1px solid var(--line); flex:none}
+.nav-head .logo .word{font-size:16px}
+.nav-head .icon-btn{margin-left:auto}
+.nav-body{padding:12px 12px 24px}
+.nav h3{margin:16px 10px 6px; font-size:12px; font-weight:500; color:var(--ink-3)}
+.nav h3:first-child{margin-top:4px}
+.nav-item{
+  width:100%; display:flex; align-items:center; gap:10px; padding:10px 10px; border-radius:var(--r-s);
+  color:var(--ink-2); font-size:14px; text-align:left; transition:background var(--t), color var(--t); text-decoration:none;
+}
+.nav-item:hover{background:var(--bg); color:var(--ink)}
+.nav-item[aria-current="page"]{background:var(--accent-soft); color:var(--accent); font-weight:500}
+.nav-item svg{width:18px; height:18px; flex:none; color:var(--c, currentColor)}
+.nav-item .n{margin-left:auto; font-size:12.5px; color:var(--ink-3)}
+.nav-item.child{padding-left:38px; font-size:13.5px}
+.nav-foot{margin-top:auto; padding:14px 20px; border-top:1px solid var(--line); font-size:12px; color:var(--ink-3)}
+
+/* ───────── 內容 ───────── */
+.page{max-width:1120px; margin:0 auto; padding:32px 24px 72px}
+.crumbs{display:flex; align-items:center; gap:6px; font-size:13.5px; color:var(--ink-3); margin-bottom:22px; flex-wrap:wrap}
+.crumbs a{color:var(--ink-2); text-decoration:none}
+.crumbs a:hover{color:var(--ink); text-decoration:underline}
+.crumbs svg{width:14px; height:14px}
+.crumbs .here{color:var(--ink)}
+
+.hero{display:flex; align-items:flex-start; gap:18px; margin-bottom:28px; min-width:0}
+.hero > div:last-child{min-width:0}
+.hero .ico{width:52px; height:52px; border-radius:14px; display:grid; place-items:center; background:var(--c-soft); color:var(--c); flex:none}
+.hero .ico svg{width:26px; height:26px}
+.hero h1{margin:0; font-size:24px; font-weight:600; line-height:1.25; overflow-wrap:anywhere}
+.hero h1 span{color:var(--ink-3); font-weight:400; margin-left:10px; font-size:16px}
+.hero p{margin:4px 0 0; color:var(--ink-2); font-size:14.5px; max-width:60ch}
+.hero .meta{margin-top:8px; display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--ink-3); align-items:center}
+.hero .meta button{color:var(--warn); text-decoration:underline; text-underline-offset:3px}
+.hero .actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px}
+
+/* 第一層：分類磚 */
+.tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px}
+.tile{
+  display:flex; flex-direction:column; gap:14px; padding:22px 22px 18px; min-height:168px;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r); text-align:left; text-decoration:none; color:inherit;
+  transition:border-color var(--t), box-shadow var(--t);
+}
+.tile:hover{border-color:var(--c); box-shadow:0 10px 30px -22px rgba(26,34,44,.45)}
+.tile .ico{width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--c-soft); color:var(--c)}
+.tile .ico svg{width:22px; height:22px}
+.tile .code{font-size:12px; color:var(--ink-3); letter-spacing:.04em}
+.tile h2{margin:2px 0 0; font-size:17px; font-weight:600; line-height:1.3}
+.tile p{margin:4px 0 0; font-size:13px; color:var(--ink-2); flex:1}
+.tile .foot{display:flex; align-items:center; gap:10px; font-size:13px; color:var(--ink-2); margin-top:auto}
+.tile .foot .n{font-weight:500; color:var(--ink)}
+.tile .foot .gap{color:var(--warn)}
+.tile .foot svg{width:16px; height:16px; margin-left:auto; color:var(--ink-3)}
+.tile.sub{min-height:0; flex-direction:row; align-items:center; gap:14px; padding:16px 18px}
+.tile.sub .ico{width:36px; height:36px; border-radius:10px}
+.tile.sub .ico svg{width:18px; height:18px}
+.tile.sub h2{font-size:15px}
+.tile.sub .foot{margin:0 0 0 auto}
+
+/* 區塊 */
+.section{margin-top:34px}
+.section-head{display:flex; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap}
+.section-head h2{margin:0; font-size:15px; font-weight:600}
+.section-head .n{color:var(--ink-3); font-size:13px}
+.section-head .hint{color:var(--ink-3); font-size:13px}
+.section-head .tools{margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:var(--r-s); overflow:hidden; height:var(--ctl); background:var(--surface)}
+.seg button{padding:0 12px; color:var(--ink-2); display:flex; align-items:center; gap:6px; font-size:13.5px}
+.seg button svg{width:15px; height:15px}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink); color:#fff}
+.btn{height:var(--ctl); padding:0 12px; border:1px solid var(--line); background:var(--surface); border-radius:var(--r-s); display:inline-flex; align-items:center; gap:7px; font-size:13.5px; color:var(--ink-2); transition:background var(--t), color var(--t); text-decoration:none; white-space:nowrap; max-width:100%}
+.btn:hover{background:var(--bg); color:var(--ink)}
+.btn svg{width:15px; height:15px; flex:none}
+.btn span{overflow:hidden; text-overflow:ellipsis}
+.btn[aria-pressed="true"]{background:var(--warn-soft); border-color:var(--warn); color:var(--warn)}
+.btn.primary{background:var(--ink); border-color:var(--ink); color:#fff}
+.btn.primary:hover{background:#2A3542}
+.btn[aria-disabled="true"]{opacity:.45; pointer-events:none}
+
+/* 應用卡 */
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px}
+.card{
+  position:relative; display:flex; flex-direction:column; gap:6px; padding:18px 18px 14px; min-height:136px;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r); text-align:left; text-decoration:none; color:inherit;
+  transition:border-color var(--t), box-shadow var(--t);
+}
+.card::before{content:""; position:absolute; left:18px; top:0; width:28px; height:3px; border-radius:0 0 3px 3px; background:var(--c)}
+.card:hover{border-color:var(--ink-3); box-shadow:0 10px 30px -22px rgba(26,34,44,.45)}
+.card .id{font-size:12px; color:var(--ink-3)}
+.card h3{margin:0; font-size:15.5px; font-weight:600; line-height:1.35; padding-right:22px}
+.card p{margin:0; font-size:13px; color:var(--ink-2); flex:1}
+.card .foot{display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--ink-2); margin-top:6px}
+.card .lock{position:absolute; right:14px; top:14px; width:15px; height:15px; color:var(--danger)}
+.status{display:inline-flex; align-items:center; gap:6px; white-space:nowrap}
+.status::before{content:""; width:8px; height:8px; border-radius:50%; border:2px solid var(--ink-3); box-sizing:border-box}
+.status.運作中::before{background:var(--ok); border-color:var(--ok)}
+.status.開發中::before{background:var(--warn); border-color:var(--warn)}
+.status.停用::before{background:var(--line); border-color:var(--line)}
+.status.停用{color:var(--ink-3); text-decoration:line-through}
+.pill{font-size:11.5px; padding:1px 8px; border-radius:999px; white-space:nowrap}
+.pill.gap{color:var(--warn); background:var(--warn-soft); margin-left:auto}
+.pill.conf{color:var(--danger); background:var(--danger-soft)}
+.pill.new{color:var(--ok); background:var(--ok-soft)}
+
+/* 對帳表 */
+.table-wrap{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:auto; -webkit-overflow-scrolling:touch}
+table{width:100%; border-collapse:collapse; font-size:13.5px; min-width:900px}
+thead th{position:sticky; top:0; background:var(--surface); text-align:left; font-weight:500; color:var(--ink-3); padding:11px 14px; border-bottom:1px solid var(--line); white-space:nowrap; font-size:12.5px}
+tbody td{padding:11px 14px; border-bottom:1px solid var(--line-2); vertical-align:top}
+tbody tr:last-child td{border-bottom:0}
+tbody tr{cursor:pointer; transition:background var(--t)}
+tbody tr:hover{background:var(--bg)}
+tbody tr.gap td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+td.cat{white-space:nowrap; color:var(--ink-2)}
+td.cat i{display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c); margin-right:8px; vertical-align:0}
+td .id{color:var(--ink-3); font-size:12px; display:block}
+td .name{font-weight:500}
+td .miss{color:var(--warn); font-size:12.5px}
+td.deps span{display:inline-block; background:var(--bg); border-radius:4px; padding:0 6px; margin:0 4px 4px 0; font-size:12px; color:var(--ink-2)}
+td.st{white-space:nowrap}
+td.num{text-align:right; color:var(--ink-3); white-space:nowrap}
+.table-hint{display:none; font-size:12.5px; color:var(--ink-3); margin:8px 0 0}
+.filters{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center}
+.chip{white-space:nowrap; height:var(--ctl); padding:0 12px; border-radius:999px; border:1px solid var(--line); background:var(--surface); font-size:13px; color:var(--ink-2); display:inline-flex; align-items:center; gap:6px}
+.chip[aria-pressed="true"]{background:var(--ink); color:#fff; border-color:var(--ink)}
+.chip .n{opacity:.7}
+.chip svg{width:14px; height:14px}
+
+/* 搜尋結果 */
+.results{display:flex; flex-direction:column; gap:8px}
+.result{display:flex; align-items:center; gap:14px; padding:12px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); text-align:left; text-decoration:none; color:inherit; transition:border-color var(--t); min-width:0}
+.result:hover{border-color:var(--ink-3)}
+.result i{width:8px; height:8px; border-radius:50%; background:var(--c); flex:none}
+.result > div{min-width:0}
+.result .t{font-weight:500}
+.result .b{color:var(--ink-2); font-size:13px}
+.result .path{margin-left:auto; color:var(--ink-3); font-size:12.5px; white-space:nowrap}
+
+.empty{padding:48px 20px; text-align:center; color:var(--ink-2); background:var(--surface); border:1px dashed var(--line); border-radius:var(--r)}
+.empty b{display:block; color:var(--ink); font-size:15px; margin-bottom:6px}
+.empty button{color:var(--accent); text-decoration:underline}
+
+/* ───────── 第三層：應用頁 ───────── */
+.facts{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:18px 22px; display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px 28px}
+.facts dl{display:grid; grid-template-columns:72px 1fr; gap:10px 12px; margin:0; font-size:14px}
+.facts dt{color:var(--ink-3)}
+.facts dd{margin:0; min-width:0; overflow-wrap:anywhere}
+.facts dd.miss{color:var(--warn)}
+.facts .tags span, .facts .deps a{display:inline-block; margin:0 6px 6px 0; font-size:13px; padding:2px 10px; border-radius:999px; background:var(--bg); color:var(--ink); text-decoration:none}
+.facts .deps a:hover{background:var(--line)}
+.note{margin-top:14px; padding:12px 14px; border-radius:var(--r-s); font-size:13.5px}
+.note.gap{background:var(--warn-soft); color:var(--warn)}
+.note.ok{background:var(--ok-soft); color:var(--ok)}
+.note.sample{background:var(--line-2); color:var(--ink-2)}
+.note b{display:block; margin-bottom:2px}
+.note code{background:#fff; padding:0 5px; border-radius:3px}
+.hint{font-size:12.5px; color:var(--ink-3); margin-top:12px; overflow-wrap:anywhere}
+
+.server{display:flex; align-items:center; gap:14px; padding:14px 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r); margin-top:14px; font-size:14px; flex-wrap:wrap}
+.server .ico{width:36px; height:36px; border-radius:10px; display:grid; place-items:center; background:var(--bg); color:var(--ink-2); flex:none}
+.server .ico svg{width:18px; height:18px}
+.server > div{min-width:0}
+.server .k{color:var(--ink-3); font-size:12.5px; display:block}
+.server .btn{margin-left:auto}
+
+.linklist{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:10px}
+.linklist a{display:flex; align-items:center; gap:12px; padding:12px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); text-decoration:none; color:inherit; transition:border-color var(--t); min-width:0}
+.linklist a:hover{border-color:var(--ink-3)}
+.linklist a svg{width:16px; height:16px; color:var(--ink-3); flex:none}
+.linklist a > div{min-width:0}
+.linklist .t{font-weight:500; font-size:14px}
+.linklist .b{font-size:12.5px; color:var(--ink-2)}
+.linklist .u{margin-left:auto; font-size:12px; color:var(--ink-3); max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+.dl{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:hidden}
+.dl .row{display:flex; align-items:center; gap:14px; padding:12px 18px; border-bottom:1px solid var(--line-2); font-size:14px; flex-wrap:wrap}
+.dl .row:last-child{border-bottom:0}
+.dl .row .t{font-weight:500; min-width:180px}
+.dl .row .m{color:var(--ink-2); font-size:13px; display:flex; gap:12px; flex-wrap:wrap}
+.dl .row .m span{white-space:nowrap}
+.dl .row .notes{flex-basis:100%; color:var(--ink-3); font-size:12.5px; margin-top:-4px}
+.dl .row .btn{margin-left:auto}
+.dl details{border-top:1px solid var(--line-2)}
+.dl summary{padding:10px 18px; font-size:13px; color:var(--ink-2); cursor:pointer; list-style:none; display:flex; align-items:center; gap:6px; min-height:var(--ctl)}
+.dl summary::-webkit-details-marker{display:none}
+.dl summary svg{width:14px; height:14px; transition:transform var(--t)}
+.dl details[open] summary svg{transform:rotate(90deg)}
+
+.rec-tools{display:flex; gap:8px; align-items:center; margin-bottom:12px}
+.rec-tools .search{margin:0; width:min(320px,100%); height:var(--ctl); background:var(--surface); border-color:var(--line)}
+.grp{margin:0 0 8px}
+.grp > summary{display:flex; align-items:center; gap:8px; padding:10px 14px; min-height:var(--ctl); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); cursor:pointer; list-style:none; font-weight:500; font-size:14px}
+.grp > summary::-webkit-details-marker{display:none}
+.grp > summary svg{width:15px; height:15px; color:var(--ink-3); transition:transform var(--t)}
+.grp[open] > summary svg{transform:rotate(90deg)}
+.grp > summary .n{color:var(--ink-3); font-weight:400; font-size:13px}
+.grp > .body{padding:10px 0 4px 18px; border-left:1px solid var(--line); margin:4px 0 4px 16px}
+.recs{display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; margin-bottom:8px}
+.rec{display:flex; flex-direction:column; gap:6px; padding:14px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s); text-decoration:none; color:inherit; transition:border-color var(--t); min-width:0}
+a.rec:hover{border-color:var(--ink-3)}
+.rec .t{font-weight:500; font-size:14.5px; line-height:1.35}
+.rec .d{font-size:12.5px; color:var(--ink-3)}
+.rec .s{font-size:13px; color:var(--ink-2)}
+.rec .m{display:flex; gap:6px; flex-wrap:wrap; margin-top:2px}
+.rec .m span{font-size:12px; padding:1px 8px; border-radius:999px; background:var(--bg); color:var(--ink-2)}
+.rec .m span.tag{background:var(--accent-soft); color:var(--accent)}
+.rec .m span.on{background:var(--ok-soft); color:var(--ok)}
+.rec .m span.off{background:var(--line-2); color:var(--ink-3)}
+.rec .cost{display:flex; gap:12px; flex-wrap:wrap; font-size:13px; padding:8px 10px; background:var(--bg); border-radius:var(--r-s); margin-top:2px}
+.rec .cost i{font-style:normal; color:var(--ink-3); margin-right:5px; font-size:12px}
+.rec .cost .todo{color:var(--ink-3)}
+.rec .cost .over{color:var(--warn); font-weight:500}
+.rec .cost .under{color:var(--ok); font-weight:500}
+.rec .imgs{display:flex; gap:6px; flex-wrap:wrap; margin-top:2px}
+.rec .imgs a{display:block; width:72px; height:54px; border-radius:4px; overflow:hidden; border:1px solid var(--line); background:var(--bg)}
+.rec .imgs img{width:100%; height:100%; object-fit:cover; display:block}
+.rec .open{align-self:flex-start; display:inline-flex; align-items:center; gap:5px; font-size:13px; color:var(--accent); text-decoration:none; margin-top:2px}
+.rec .open svg{width:14px; height:14px}
+/* 打包模式：卡片可勾選 */
+.rec{position:relative}
+.rec .pick{display:none; position:absolute; top:10px; right:10px; width:22px; height:22px; border-radius:50%; border:2px solid var(--line); background:var(--surface); color:#fff; place-items:center}
+.rec .pick svg{width:13px; height:13px}
+.tree.picking .rec{cursor:pointer; padding-right:40px}
+.tree.picking .rec .pick{display:grid}
+.tree.picking .rec.selected{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+.tree.picking .rec.selected .pick{background:var(--accent); border-color:var(--accent)}
+.tree.picking .rec .open, .tree.picking .rec .imgs a{pointer-events:none}
+.packbar{position:sticky; bottom:12px; z-index:5; margin-top:12px; display:flex; align-items:center; gap:10px 14px; flex-wrap:wrap; padding:10px 14px; background:var(--surface); border:1px solid var(--accent); border-radius:var(--r); box-shadow:0 12px 30px -16px rgba(26,34,44,.4); font-size:13.5px}
+.packbar[hidden]{display:none}
+.packbar label{display:inline-flex; align-items:center; gap:6px; color:var(--ink-2); min-height:var(--ctl)}
+.packbar input{width:16px; height:16px; accent-color:var(--accent)}
+.packbar .msg{color:var(--ink-3); font-size:12.5px; flex-basis:100%}
+.packbar .btn:disabled{opacity:.45; cursor:default}
+@media (max-width:720px){ .packbar .cnt{flex-basis:100%} .packbar .btn{flex:1 1 auto; justify-content:center} }
+
+/* 對話視窗 */
+.chat{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; display:flex; flex-direction:column}
+.chat-top{display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; font-size:13.5px}
+.chat-top label{display:flex; align-items:center; gap:8px; color:var(--ink-2)}
+.chat-top select{font:inherit; height:var(--ctl); border:1px solid var(--line); border-radius:var(--r-s); background:var(--bg); color:var(--ink); padding:0 8px; max-width:60vw}
+.chat-top .ep{color:var(--ink-3); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1}
+.chat-top .btn{margin-left:auto}
+.msgs{padding:16px; max-height:min(520px,60vh); min-height:200px; overflow:auto; display:flex; flex-direction:column; gap:10px; background:var(--bg)}
+.msg{max-width:min(78%,640px); padding:10px 14px; border-radius:14px; font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5}
+.msg.user{align-self:flex-end; background:var(--ink); color:#fff; border-bottom-right-radius:4px}
+.msg.assistant{align-self:flex-start; background:var(--surface); border:1px solid var(--line); border-bottom-left-radius:4px}
+.msg.err{align-self:flex-start; background:var(--danger-soft); color:var(--danger)}
+.msg.sys{align-self:center; color:var(--ink-3); font-size:13px; text-align:center; background:none; max-width:100%}
+.msg.wait{align-self:flex-start; color:var(--ink-3); background:none}
+.typing{display:inline-flex; align-items:center; gap:4px; margin-right:6px; vertical-align:middle}
+.typing i{width:6px; height:6px; border-radius:50%; background:currentColor; animation:typing 1s infinite ease-in-out}
+.typing i:nth-child(2){animation-delay:.15s} .typing i:nth-child(3){animation-delay:.3s}
+@keyframes typing{0%,60%,100%{transform:translateY(0); opacity:.35} 30%{transform:translateY(-4px); opacity:1}}
+@media (prefers-reduced-motion:reduce){ .typing i{animation:none; opacity:.6} }
+.chat-form{display:flex; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:flex-end}
+.chat-form.drop{background:var(--surface)}
+.chat-pics{display:flex; gap:8px; flex-wrap:wrap; padding:8px 12px 0}
+.chat-pics:empty{display:none}
+.chat-pics .pic{position:relative}
+.chat-pics img{width:64px; height:64px; object-fit:cover; border-radius:8px; border:1px solid var(--line); display:block}
+.chat-pics button{position:absolute; top:-6px; right:-6px; width:20px; height:20px; border-radius:50%; border:0; background:var(--ink); color:#fff; font-size:12px; line-height:20px; cursor:pointer}
+.msg .imgs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px}
+.msg .imgs img{max-width:180px; max-height:180px; border-radius:8px; display:block}
+.msg details.thought{margin-bottom:8px; color:var(--ink-3); font-size:12.5px}
+.msg details.thought summary{cursor:pointer; user-select:none}
+.msg details.thought div{margin-top:6px; padding-left:10px; border-left:2px solid var(--line); max-height:260px; overflow:auto}
+.chat-form textarea{flex:1; min-width:0; font:inherit; font-size:14px; line-height:1.4; resize:none; border:1px solid var(--line); border-radius:var(--r-s); padding:9px 12px; min-height:var(--ctl); max-height:140px; background:var(--surface); color:var(--ink)}
+.chat-form textarea:focus{outline:2px solid var(--accent); outline-offset:0; border-color:transparent}
+
+/* ───────── TOOL-01 專屬導覽 ───────── */
+.project-nav{position:sticky; top:var(--topbar); z-index:10; display:flex; gap:4px; overflow-x:auto; margin:0 0 20px; padding:8px; background:rgba(255,255,255,.96); border:1px solid var(--line); border-radius:var(--r); scrollbar-width:thin}
+.project-nav button{flex:none; min-height:var(--ctl); padding:0 12px; border-radius:var(--r-s); color:var(--ink-2); font-size:13.5px; white-space:nowrap}
+.project-nav button:hover{background:var(--bg); color:var(--ink)}
+.project-nav button[aria-pressed="true"]{background:var(--accent-soft); color:var(--accent); font-weight:500}
+.tool-section{scroll-margin-top:calc(var(--topbar) + 72px)}
+.llm-chat .msgs{min-height:112px; max-height:min(420px,52vh)}
+.tool-lead{display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-4px 0 12px; color:var(--ink-2); font-size:13px}
+.tool-lead p{margin:0}
+.tool-lead .pill{color:var(--accent); background:var(--accent-soft)}
+.runtime-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px}
+.runtime-item{min-width:0; padding:14px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s)}
+.runtime-item .k{display:block; color:var(--ink-3); font-size:12px; margin-bottom:4px}
+.runtime-item .v{font-size:14px; font-weight:500; overflow-wrap:anywhere}
+.runtime-item code{font:12.5px var(--font); color:var(--accent); overflow-wrap:anywhere}
+.runtime-note{margin-top:10px; padding:10px 12px; background:var(--bg); border-radius:var(--r-s); color:var(--ink-2); font-size:12.5px}
+.related-apps{margin-top:10px; padding:12px 14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s)}
+.related-apps summary{cursor:pointer; color:var(--ink-2); font-size:13.5px}
+.related-apps .deps{display:flex; flex-wrap:wrap; gap:8px; padding-top:12px}
+.related-apps .deps a{margin:0}
+
+/* ───────── 共用後台原型 ───────── */
+.admin-head{display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:18px}
+.admin-head h1{margin:0; font-size:24px; line-height:1.25}
+.admin-head p{margin:6px 0 0; color:var(--ink-2); font-size:14px; max-width:66ch}
+.admin-badge{flex:none; padding:4px 10px; border-radius:999px; background:var(--warn-soft); color:var(--warn); font-size:12px; font-weight:500}
+.admin-notice{display:flex; align-items:flex-start; gap:10px; padding:12px 14px; margin:0 0 18px; border:1px solid #E8D4B8; border-radius:var(--r-s); background:var(--warn-soft); color:#70420F; font-size:13px}
+.admin-notice svg{width:17px; height:17px; flex:none; margin-top:1px}
+.admin-layout{display:grid; grid-template-columns:210px minmax(0,1fr); align-items:start; gap:18px}
+.admin-nav{position:sticky; top:calc(var(--topbar) + 14px); display:flex; flex-direction:column; gap:4px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r)}
+.admin-nav a{display:flex; align-items:center; gap:9px; min-height:40px; padding:7px 10px; border-radius:var(--r-s); color:var(--ink-2); font-size:13.5px; text-decoration:none; white-space:nowrap}
+.admin-nav a:hover{background:var(--bg); color:var(--ink)}
+.admin-nav a[aria-current="page"]{background:var(--accent-soft); color:var(--accent); font-weight:500}
+.admin-nav svg{width:17px; height:17px}
+.admin-panel{min-width:0}
+.admin-panel h2{margin:0; font-size:17px}
+.admin-panel > p{margin:5px 0 14px; color:var(--ink-2); font-size:13px}
+.admin-stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:18px}
+.admin-stat{padding:14px 16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s)}
+.admin-stat .k{display:block; color:var(--ink-3); font-size:12px}
+.admin-stat strong{display:block; margin:2px 0; font-size:23px; font-weight:600}
+.admin-stat .n{color:var(--ink-2); font-size:12px}
+.admin-cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px}
+.admin-card{display:flex; flex-direction:column; gap:8px; min-width:0; padding:15px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r)}
+.admin-card h3{margin:0; font-size:14.5px}
+.admin-card p{margin:0; color:var(--ink-2); font-size:13px}
+.admin-card .admin-card-foot{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:4px}
+.admin-card .admin-card-foot .btn{min-height:32px}
+.admin-card .btn:disabled{opacity:.5; cursor:not-allowed; background:var(--bg)}
+.admin-list{display:flex; flex-direction:column; gap:8px}
+.admin-row{display:flex; align-items:center; gap:12px; min-width:0; padding:12px 14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-s)}
+.admin-row .cat-dot{width:9px; height:9px; border-radius:50%; background:var(--c); flex:none}
+.admin-row > div{min-width:0}
+.admin-row .title{font-weight:500; font-size:13.5px}
+.admin-row .sub{color:var(--ink-2); font-size:12px; overflow-wrap:anywhere}
+.admin-row .state{margin-left:auto; color:var(--ink-3); font-size:12px; white-space:nowrap}
+.admin-row a{color:inherit; text-decoration:none}
+.admin-row a:hover .title{color:var(--accent)}
+.admin-empty{padding:16px; background:var(--bg); border:1px dashed var(--line); border-radius:var(--r-s); color:var(--ink-2); font-size:13px}
+
+html.wide .page, html.wide .site-foot{max-width:none}
+html.wide .tiles{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+@media (min-width:721px){ html.wide .page{padding-left:28px; padding-right:28px} html.wide .site-foot{padding-left:28px} }
+.site-foot{max-width:1120px; margin:0 auto; padding:0 24px 28px; font-size:12px; color:var(--ink-3)}
+@media (max-width:720px){ .site-foot{padding:0 14px 24px} }
+.toast{position:fixed; left:50%; bottom:28px; z-index:50; transform:translate(-50%,16px); background:var(--ink); color:#fff; padding:10px 16px; border-radius:var(--r-s); font-size:14px; opacity:0; transition:all var(--t); pointer-events:none; max-width:90vw}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+
+/* ───────── 響應式 ───────── */
+@media (max-width:1000px){
+  .page{padding:26px 20px 64px}
+}
+@media (max-width:720px){
+  .topbar{padding:0 10px; gap:6px}
+  .topbar .logo .word{display:none}
+  .search{width:auto; flex:1; margin-left:4px}
+  .search kbd{display:none}
+  .page{padding:20px 14px 56px}
+  .crumbs{margin-bottom:16px}
+  .hero{gap:12px; margin-bottom:20px}
+  .hero .ico{width:44px; height:44px; border-radius:12px}
+  .hero .ico svg{width:22px; height:22px}
+  .hero h1{font-size:21px}
+  .hero h1 span{display:block; margin:2px 0 0; font-size:13.5px}
+  .hero .actions .btn{flex:1 1 auto; justify-content:center}
+  .section{margin-top:26px}
+  .section-head .tools{margin-left:0; flex-basis:100%}
+  .section-head .tools .seg{flex:1}
+  .section-head .tools .seg button{flex:1; justify-content:center}
+  .facts{padding:16px; gap:12px}
+  .facts dl{grid-template-columns:64px 1fr}
+  .server .btn{margin-left:0; flex-basis:100%; justify-content:flex-start}
+  .server .btn span{overflow:hidden; text-overflow:ellipsis}
+  .linklist .u{display:none}
+  .dl .row{padding:12px 14px; gap:8px 14px}
+  .dl .row .t{min-width:0; flex-basis:100%}
+  .dl .row .btn{margin-left:auto}
+  .grp > .body{padding-left:10px; margin-left:8px}
+  .recs{grid-template-columns:1fr}
+  .chat-top .ep{display:none}
+  .chat-top select{max-width:100%}
+  .msg{max-width:92%}
+  .project-nav{margin:0 -4px 16px; border-radius:var(--r-s)}
+  .tool-lead{align-items:flex-start; flex-direction:column}
+  .admin-head h1{font-size:21px}
+  .admin-layout{grid-template-columns:1fr; gap:12px}
+  .admin-nav{position:sticky; top:var(--topbar); z-index:9; flex-direction:row; overflow-x:auto; padding:6px; scrollbar-width:thin}
+  .admin-nav a{flex:none; min-height:36px; padding:6px 9px}
+  .admin-row{align-items:flex-start; flex-wrap:wrap; gap:6px 10px}
+  .admin-row .state{margin-left:0; flex-basis:100%}
+  .table-hint{display:block}
+  .filters .chip{flex:1 1 auto; justify-content:center}
+  .filters #f-gap{margin-left:0 !important}
+  .filters .btn{flex-basis:100%; justify-content:center}
+}
+@media (max-width:420px){
+  .tiles{grid-template-columns:1fr}
+  .tile{min-height:0; padding:18px}
+  .cards{grid-template-columns:1fr}
+  .card{min-height:0}
+  .result .path{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button class="icon-btn" id="nav-toggle" aria-label="開啟選單" aria-expanded="false" aria-controls="nav">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="logo" href="#/" aria-label="OMNIS 首頁">
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#omnis-mark"/></svg>
+    <span class="word">OMNIS</span>
+    <span class="sub" id="brand-full"></span>
+  </a>
+  <label class="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <span class="sr-only">搜尋應用</span>
+    <input id="q" type="search" placeholder="搜尋應用、標籤或代號" autocomplete="off">
+    <kbd>/</kbd>
+  </label>
+</header>
+
+<div class="scrim" id="scrim"></div>
+<nav class="nav" id="nav" aria-label="主選單">
+  <div class="nav-head">
+    <a class="logo" href="#/"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#omnis-mark"/></svg><span class="word">OMNIS</span></a>
+    <button class="icon-btn" id="nav-close" aria-label="關閉選單"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="nav-body" id="nav-body"></div>
+  <div class="nav-foot" id="nav-foot"></div>
+</nav>
+
+<main class="page" id="page"></main>
+<footer class="site-foot">© 2026 Ming-An Chen. All rights reserved.　LabPortal OMNIS</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<!-- 商標 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="omnis-mark">
+      <circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M20 20 20 4M20 20 35.22 15.06M20 20 29.4 32.94M20 20 10.6 32.94M20 20 4.78 15.06" stroke="currentColor" stroke-width="1.4" stroke-opacity=".45" fill="none"/>
+      <g fill="currentColor"><circle cx="20" cy="4" r="2.6"/><circle cx="35.22" cy="15.06" r="2.6"/><circle cx="29.4" cy="32.94" r="2.6"/><circle cx="10.6" cy="32.94" r="2.6"/><circle cx="4.78" cy="15.06" r="2.6"/></g>
+      <circle cx="20" cy="20" r="3.6" fill="#0E7C86"/>
+    </g>
+  </defs>
+</svg>
+
+<script>
+/* =====================================================================
+   LabPortal OMNIS ── 應用對帳表（唯一正本）
+   © 2026 Ming-An Chen. All rights reserved.
+   ---------------------------------------------------------------------
+   這是整個 Portal 的資料來源。要新增、修改、下架應用，只改這個檔案，
+   index.html 開啟時會自動重算分類比例、計數、缺漏欄位與關聯。
+
+   分層：OMNIS_CATEGORIES 是第一層（首頁的圖示磚）。要在某一類底下再分一層，
+   新增一個分類並填 parent（例：{ parent: "TOOL", label: "語音", icon: "mic" }），
+   應用的 cat 填最底層那個分類的 key。層數不限，麵包屑與側欄會自動長出來。
+   icon 可用的名稱：wrench, book, globe, factory, server, mic, map, chart, shield, layers, folder, cpu, bell, users
+
+   欄位說明（★ 必填）
+     id       ★ 唯一代號，格式「分類-兩位數」，例如 TOOL-04。新增一列就往下編號，不要重用舊號。
+     cat      ★ 分類，只能是下方 OMNIS_CATEGORIES 的 key：TOOL / LEARNING / WEBAPP / INDUSTRY / SYSTEM
+     name     ★ 應用名稱（卡片標題）
+     brief      一句話說明（30 字內最好）
+     status     運作中 / 開發中 / 規劃中 / 停用   （空白視為 規劃中）
+     owner      負責人（空白會被對帳表標成「待補」）
+     url        入口網址（空白會被標成「待補」）
+     tags       標籤陣列，供搜尋
+     deps       依賴的其他應用 id 陣列（會在明細抽屜顯示並可點擊）
+     confidential  true 代表機密／地端限定，卡片會多一個紅色標記
+     updated    這一列最後修改日 YYYY-MM-DD
+     note       備註（只在應用頁顯示）
+     content    應用內容檔路徑，例如 "content/TOOL-02.js"；放下載、後台、紀錄（結構見 docs/應用內容規劃.md）
+   ===================================================================== */
+
+window.OMNIS_META = {
+  title: "LabPortal OMNIS",
+  fullName: "Operational Monitoring & Network Intelligence System",
+  tableName: "實驗室應用對帳表",
+};
+
+window.OMNIS_CATEGORIES = {
+  TOOL:     { label: "工具",     desc: "給實驗室所有人共用的底層能力",         color: "#B4600F", icon: "wrench",  parent: null },
+  LEARNING: { label: "學習",     desc: "課程知識的取得、提煉與封裝",           color: "#1F7A5C", icon: "book",    parent: null },
+  WEBAPP:   { label: "網頁應用", desc: "對外或對內提供服務的獨立網站",         color: "#5B4BB5", icon: "globe",   parent: null },
+  INDUSTRY: { label: "產學",     desc: "合作企業的機密工作區，一律地端處理",   color: "#A83A3A", icon: "factory", parent: null },
+  SYSTEM:   { label: "系統",     desc: "支撐以上所有應用的平台基礎設施",       color: "#2F5F9E", icon: "server",  parent: null },
+};
+
+window.OMNIS_STATUSES = ["運作中", "開發中", "規劃中", "停用"];
+
+window.OMNIS_APPS = [
+  /* ── TOOL ──────────────────────────────────────────────────────── */
+  { id: "TOOL-01", cat: "TOOL", name: "地端 LLM 模型",
+    brief: "自架大型語言模型，OpenAI 相容 API；先做 Portal 對話，之後接 OpenCode",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/v1",
+    tags: ["LLM", "LangChain", "OpenCode", "API", "Agent"], deps: [],
+    confidential: false, updated: "2026-12-15", note: "需 API key；只限校內", content: "content/TOOL-01.js" },
+
+  { id: "TOOL-02", cat: "TOOL", name: "VoxLink（聲鏈）",
+    brief: "Voice eXtraction & Linkage：錄音轉成逐字稿",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/voxlink/",
+    tags: ["語音", "逐字稿", "ASR"], deps: ["TOOL-01"],
+    confidential: false, updated: "2026-12-14", note: "", content: "content/TOOL-02.js" },
+
+  { id: "TOOL-04", cat: "TOOL", name: "地端 OCR 與掃描件結構化提取器",
+    brief: "掃描件、照片先 OCR，再抽成結構化欄位（表格、表單、發票），全程地端",
+    status: "規劃中", owner: "", url: "",
+    tags: ["OCR", "掃描", "結構化", "表單"], deps: ["TOOL-01"],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "TOOL-03", cat: "TOOL", name: "課程知識鏈轉 SKILLS",
+    brief: "把一門課的逐字稿與講義，轉成 AI 可以直接掛載的 SKILL 包",
+    status: "規劃中", owner: "", url: "",
+    tags: ["SKILL", "課程", "知識鏈"], deps: ["TOOL-02", "TOOL-04", "LEARNING-01"],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  /* ── LEARNING ──────────────────────────────────────────────────── */
+  { id: "LEARNING-01", cat: "LEARNING", name: "NoteDistill（筆記蒸餾器）",
+    brief: "把兩小時密密麻麻的逐字稿，提煉成高純度的核心知識",
+    status: "規劃中", owner: "", url: "",
+    tags: ["筆記", "摘要", "蒸餾", "逐字稿"], deps: ["TOOL-01", "TOOL-02"],
+    confidential: false, updated: "2026-12-14", note: "", content: "content/LEARNING-01.js" },
+
+  { id: "LEARNING-02", cat: "LEARNING", name: "SKILLS / PLUGIN 包",
+    brief: "實驗室自製的 Skill 與 Plugin 套件庫",
+    status: "規劃中", owner: "", url: "",
+    tags: ["SKILL", "PLUGIN"], deps: [],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "LEARNING-03", cat: "LEARNING", name: "過去課程 SKILLS",
+    brief: "歷年課程已轉成 SKILL 的知識包，可直接掛載",
+    status: "規劃中", owner: "", url: "",
+    tags: ["SKILL", "課程", "歷年"], deps: ["TOOL-03"],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "LEARNING-04", cat: "LEARNING", name: "EEClass 課程包與行事曆",
+    brief: "受邀者輸入自己的 EEClass 帳密，爬下課程公告、作業、教材與行事曆，打包成 zip 下載",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/eeclass-pack/",
+    tags: ["EEClass", "行事曆", "課程", "打包"], deps: ["SYSTEM-05"],
+    confidential: false, updated: "2026-12-14", note: "密碼不保存；需邀請碼；只限校內", content: "content/LEARNING-04.js" },
+
+  { id: "LEARNING-05", cat: "LEARNING", name: "計劃案",
+    brief: "研究計畫與申請案的文件與進度",
+    status: "規劃中", owner: "", url: "",
+    tags: ["計畫", "申請"], deps: [],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  /* ── WEBAPP ────────────────────────────────────────────────────── */
+  { id: "WEBAPP-01", cat: "WEBAPP", name: "SDGS",
+    brief: "SDGs 卡牌學習遊戲（CardLearn SDGs 5.0）",
+    status: "運作中", owner: "", url: "https://www.cathylanguagehub.com/",
+    tags: ["SDGs", "卡牌", "遊戲", "教育", "CardLearn"], deps: [],
+    confidential: false, updated: "2026-12-15", note: "正式站在實驗室 VM（2026-11-09 起），Railway 備援；對外公開", content: "content/WEBAPP-01.js" },
+
+  { id: "WEBAPP-02", cat: "WEBAPP", name: "STATAI",
+    brief: "設計規範 RAG 知識庫問答",
+    status: "開發中", owner: "", url: "",
+    tags: ["RAG", "知識庫", "設計規範"], deps: ["TOOL-01"],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "WEBAPP-03", cat: "WEBAPP", name: "股市／期貨／比特幣 研究報告",
+    brief: "環境、政府、市場、產業研究，加上技術／基本／籌碼／消息面分析，自動產出報告",
+    status: "規劃中", owner: "", url: "",
+    tags: ["股市", "期貨", "比特幣", "財經", "報告"], deps: ["TOOL-01", "SYSTEM-05"],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "WEBAPP-04", cat: "WEBAPP", name: "旅遊",
+    brief: "3D 互動旅遊手冊：行程、路線規劃與景點地圖（第一版：小琉球）",
+    status: "開發中", owner: "", url: "",
+    tags: ["旅遊", "3D", "Three.js", "地圖", "行程"], deps: [],
+    confidential: false, updated: "2026-12-14", note: "", content: "content/WEBAPP-04.js" },
+
+  { id: "WEBAPP-05", cat: "WEBAPP", name: "試衣間",
+    brief: "線上試衣間",
+    status: "開發中", owner: "", url: "",
+    tags: ["試衣", "影像"], deps: [],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  /* ── INDUSTRY ──────────────────────────────────────────────────── */
+  { id: "INDUSTRY-01", cat: "INDUSTRY", name: "COMPEQ",
+    brief: "敬鵬產學合作工作區",
+    status: "規劃中", owner: "", url: "",
+    tags: ["產學", "機密"], deps: ["SYSTEM-06"],
+    confidential: true, updated: "2026-12-14", note: "" },
+
+  { id: "INDUSTRY-02", cat: "INDUSTRY", name: "麥味登",
+    brief: "麥味登產學合作工作區",
+    status: "規劃中", owner: "", url: "",
+    tags: ["產學", "機密"], deps: ["SYSTEM-06"],
+    confidential: true, updated: "2026-12-14", note: "" },
+
+  /* ── SYSTEM ────────────────────────────────────────────────────── */
+  { id: "SYSTEM-01", cat: "SYSTEM", name: "監控分析",
+    brief: "GPU／CPU 算力負載、API 延遲與 Token 消耗觀測",
+    status: "規劃中", owner: "", url: "",
+    tags: ["監控", "GPU", "Token", "延遲"], deps: ["TOOL-01"],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "SYSTEM-02", cat: "SYSTEM", name: "權限系統（RBAC）",
+    brief: "角色分級：教授、碩博生、專題生與產學專案的權限控管",
+    status: "規劃中", owner: "", url: "",
+    tags: ["RBAC", "權限", "角色"], deps: [],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "SYSTEM-03", cat: "SYSTEM", name: "算力排程與任務佇列",
+    brief: "統一調度語音轉錄、筆記蒸餾、財經分析與地端 LLM 的顯存資源",
+    status: "開發中", owner: "", url: "",
+    tags: ["排程", "佇列", "GPU", "顯存"], deps: ["TOOL-01", "TOOL-02", "LEARNING-01", "WEBAPP-03"],
+    confidential: false, updated: "2026-12-14", note: "", content: "content/SYSTEM-03.js" },
+
+  { id: "SYSTEM-04", cat: "SYSTEM", name: "SKILLS / MCP 註冊市集",
+    brief: "一鍵掛載、更新與管理課程知識包及內部工具插件",
+    status: "規劃中", owner: "", url: "",
+    tags: ["SKILL", "MCP", "市集", "插件"], deps: ["LEARNING-02", "LEARNING-03"],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "SYSTEM-05", cat: "SYSTEM", name: "自動化排程與通知中樞",
+    brief: "定時觸發每日市場研究報告、EEClass 同步與完稿推播",
+    status: "開發中", owner: "", url: "",
+    tags: ["排程", "通知", "推播", "cron", "保留時段"], deps: ["WEBAPP-03", "LEARNING-04"],
+    confidential: false, updated: "2026-12-14", note: "", content: "content/SYSTEM-05.js" },
+
+  { id: "SYSTEM-06", cat: "SYSTEM", name: "產學工作區隔離與稽核",
+    brief: "COMPEQ、麥味登等機密資料獨立儲存、強制走地端模型並留存操作日誌",
+    status: "規劃中", owner: "", url: "",
+    tags: ["隔離", "稽核", "日誌", "機密"], deps: ["INDUSTRY-01", "INDUSTRY-02", "TOOL-01", "SYSTEM-02"],
+    confidential: false, updated: "2026-12-14", note: "" },
+
+  { id: "SYSTEM-07", cat: "SYSTEM", name: "微服務狀態與容器控制台",
+    brief: "監控 SDGS、STATAI 等 WebApp 的運行健康度、錯誤日誌與重啟管理",
+    status: "規劃中", owner: "", url: "",
+    tags: ["容器", "健康度", "日誌", "重啟"], deps: ["WEBAPP-01", "WEBAPP-02", "WEBAPP-03", "WEBAPP-04", "WEBAPP-05"],
+    confidential: false, updated: "2026-12-14", note: "" },
+];
+
+</script>
+<!-- LEARNING-01.js -->
+<script>
+/* NoteDistill 筆記蒸餾器的應用內容（範例資料，換成真的後把 sample 刪掉） */
+window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
+window.OMNIS_CONTENT["LEARNING-01"] = {
+  sample: true,
+  sections: [
+    { kind: "links", label: "後台與入口", items: [
+      { label: "蒸餾佇列", url: "", note: "尚未上線" },
+      { label: "筆記資料夾", url: "", note: "尚未上線" },
+    ] },
+    { kind: "records", label: "蒸餾筆記", hint: "學期 → 課程 → 週，一週一份；可勾多週打包", pack: true, items: [
+      { title: "第 14 週：Transformer 與注意力", date: "2026-12-11", path: ["114-1", "機器學習", "第 14 週"], source: "逐字稿 2026-12-10", tags: ["Transformer"], url: "#", summary: "自注意力把序列中每個位置對其他位置的關聯算成權重；位置編碼補上順序資訊；多頭讓模型同時看不同關係。" },
+      { title: "第 13 週：RNN 與 LSTM", date: "2026-12-04", path: ["114-1", "機器學習", "第 13 週"], source: "逐字稿 2026-12-03", tags: ["RNN", "LSTM"], url: "#", summary: "梯度消失是 RNN 記不住長距離的原因；LSTM 用三個閘門決定記什麼、忘什麼、輸出什麼。" },
+      { title: "第 12 週：CNN 實作", date: "2026-11-27", path: ["114-1", "機器學習", "第 12 週"], source: "逐字稿 2026-11-26", tags: ["CNN"], url: "#", summary: "卷積核大小、步幅、padding 怎麼影響輸出尺寸；池化層的取捨。" },
+      { title: "第 14 週：永續報告書架構", date: "2026-12-12", path: ["114-1", "永續發展", "第 14 週"], source: "逐字稿 2026-12-11", tags: ["SDGs", "ESG"], url: "#", summary: "GRI 與 SASB 的差別；台灣上市公司的揭露時程。" },
+      { title: "第 13 週：碳盤查流程", date: "2026-12-05", path: ["114-1", "永續發展", "第 13 週"], source: "逐字稿 2026-12-04", tags: ["碳盤查"], url: "#", summary: "範疇一、二、三的界線與常見錯誤。" },
+      { title: "第 16 週：期末總整理", date: "2026-06-20", path: ["113-2", "資料庫系統", "第 16 週"], source: "逐字稿 2026-06-19", tags: ["正規化", "索引"], url: "#", summary: "三個正規化步驟的判斷順序；什麼時候該加索引、什麼時候不該。" },
+    ] },
+  ],
+};
+
+</script>
+<!-- LEARNING-04.js -->
+<script>
+/* EEClass 課程包的應用內容（真實內容） */
+window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
+window.OMNIS_CONTENT["LEARNING-04"] = {
+  sections: [
+    { kind: "records", label: "進度", hint: "", items: [
+      { title: "自助打包工具上線", date: "2026-12-14", path: ["已完成"], status: "可用",
+        summary: "受邀請碼限定的人輸入自己的 EEClass 帳密，伺服器幫他爬一次自己的課程資料（公告、作業、教材、行事曆、個人紀錄），打包成 zip 下載。" },
+      { title: "密碼不保存", date: "2026-12-14", path: ["已完成"], status: "可用",
+        summary: "EEClass 密碼只在登入那一刻用於換 cookie，之後立刻丟棄，不寫檔、不進 log、不進資料庫。稽核只記帳號、IP、時間、課程與檔案數、zip 大小與下載時間，不含密碼。" },
+      { title: "邀請碼限定對象", date: "2026-12-14", path: ["已完成"], status: "可用",
+        summary: "不對全校開放；只有拿到負責人發的邀請碼才能用。邀請碼可設使用次數上限、可停用。" },
+      { title: "一次一個、24 小時後刪除", date: "2026-12-14", path: ["已完成"], status: "可用",
+        summary: "同時只處理一位使用者，其他人排隊，避免拖垮同台 VM 的 CardLearn。打包好的 zip 保留 24 小時後連同資料自動刪除。" },
+      { title: "共用爬蟲", date: "2026-12-14", path: ["說明"], status: "可用",
+        summary: "爬蟲沿用 115_1_curriculum 的 crawler；每個工作用獨立暫存目錄與一份空白手動提醒，不會把別人的提醒或 cookie 帶過去。zip 不含原始快取與助教端學生個資。" },
+    ] },
+    { kind: "links", label: "入口", items: [
+      { label: "EEClass 課程打包", url: "https://omnis.140-115-82-165.sslip.io/eeclass-pack/", note: "輸入自己的帳密、拿 zip；需邀請碼，只限校內" },
+    ] },
+    { kind: "links", label: "文件", items: [
+      { label: "說明與設計", url: "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/EEClass/pack/README.md", note: "密碼不留、邀請碼、稽核、部署" },
+    ] },
+  ],
+};
+
+</script>
+<!-- SYSTEM-03.js -->
+<script>
+/* 算力排程與任務佇列（SYSTEM-03）：GPU 與模型使用規則 */
+window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
+(() => {
+  const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/";
+  window.OMNIS_CONTENT["SYSTEM-03"] = {
+    sections: [
+      { kind: "records", label: "優先順序", hint: "數字小的先；別人的保留時段（SYSTEM-05）時大家都讓", items: [
+        { title: "P0 互動 LLM", date: "2026-12-14", path: ["優先順序"], tags: ["Ollama"],
+          summary: "Portal 對話窗、OpenCode、NoteDistill 互動問答。隨時可用，其他工作都讓它。" },
+        { title: "P1 課程批次（VoxLink 定稿轉錄）", date: "2026-12-14", path: ["優先順序"], tags: ["Qwen3-ASR"],
+          summary: "只在 GPU 空著時用；全主機一次一個；每段 3 分鐘，段與段之間檢查，LLM 一來就讓出，剩下改用 CPU。" },
+        { title: "P2 LLM 批次", date: "2026-12-14", path: ["優先順序"], tags: ["Ollama"],
+          summary: "NoteDistill 批次蒸餾、MarketReport、STATAI。一次只送 1 個請求、固定一個模型，大量工作排在 00:00–07:00。" },
+        { title: "P3 大量運算", date: "2026-12-14", path: ["優先順序"], tags: ["CPU"],
+          summary: "知識庫向量（bge-m3）、OCR 批次。只用 CPU，不上 GPU。" },
+      ] },
+      { kind: "records", label: "核准模型", hint: "只從官方來源、固定版本、權重只收 safetensors／GGUF，執行時不連網", items: [
+        { title: "gpt-oss:20b", date: "2026-12-14", path: ["LLM（Ollama）"], vram: "13–14 GB", summary: "預設 LLM。" },
+        { title: "qwen3:14b", date: "2026-12-14", path: ["LLM（Ollama）"], vram: "約 9.3 GB＋上下文", summary: "中文 LLM。" },
+        { title: "gemma4:12b", date: "2026-12-14", path: ["LLM（Ollama）"], vram: "約 7.6 GB＋上下文", summary: "看圖 LLM。" },
+        { title: "Qwen3-ASR-1.7B", date: "2026-12-14", path: ["語音（VoxLink）"], vram: "峰值 7.7 GB（申報 9000 MiB）",
+          summary: "Qwen/Qwen3-ASR-1.7B @ 7278e1e，Apache-2.0。VoxLink 定稿轉錄。" },
+        { title: "Qwen3-ForcedAligner-0.6B", date: "2026-12-14", path: ["語音（VoxLink）"], vram: "含在上一列",
+          summary: "Qwen/Qwen3-ForcedAligner-0.6B @ c7cbfc2，Apache-2.0。逐字時間戳。" },
+        { title: "Whisper large-v3-turbo／small", date: "2026-12-14", path: ["語音（VoxLink）"], vram: "CPU",
+          summary: "turbo 是 Qwen 的 CPU 備援；small 給即時預覽。" },
+      ] },
+      { kind: "links", label: "文件", items: [
+        { label: "GPU 與模型使用規則", url: DOC + "ComputeQueue/docx/GPU使用規則.md", note: "所有專案都要照做" },
+        { label: "排程總表與保留時段", url: DOC + "Scheduler/docx/排程總表.md", note: "SYSTEM-05" },
+      ] },
+    ],
+  };
+})();
+
+</script>
+<!-- SYSTEM-05.js -->
+<script>
+/* 自動化排程與通知中樞（SYSTEM-05）：排程總表與保留時段 */
+window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
+(() => {
+  const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/Scheduler/";
+  const job = (title, when, where, load, project, summary) =>
+    ({ title, date: "2026-12-14", path: [where], when, load, project, summary });
+  window.OMNIS_CONTENT["SYSTEM-05"] = {
+    sections: [
+      { kind: "records", label: "保留時段", hint: "時段內只有主人照常用；其他專案（連主人自己的部署、備份）都等", items: [
+        { title: "目前沒有保留時段", date: "2026-12-14", path: ["保留時段"],
+          summary: "例：SDGS 每週二 13:20–15:10。時段內 Ollama 停、VoxLink 不轉錄、EEClass 同步延後。VM 的部署、備份與 EEClass 爬蟲還沒接上，要負責人同意。" },
+      ] },
+      { kind: "records", label: "定時工作", hint: "新增工作前先找空檔：同一時間最多一個重工作；03:00–05:30 是備份時段", items: [
+        job("Start hcsi-web VM", "開機／登入", "主機", "常駐", "CardLearn", "正式站 VM，約 12 GB RAM。"),
+        job("Ollama 地端 LLM", "登入", "主機", "常駐", "LOCALLLM", "只聽本機；保留時段自動停、結束自動開。"),
+        job("VoxLink 轉錄", "登入", "主機", "常駐", "VoxLink", "向 VM 領工作，GPU 照規則用；保留時段讓路。"),
+        job("CardLearn 備份複製到本機", "05:00", "主機", "重", "CardLearn", "從 VM 拉備份到主機磁碟。"),
+        job("EEClass 同步到 Datacenter", "07:40、17:40", "主機", "輕", "EEClass", "平常幾秒；遇保留時段會等。"),
+        job("EEClass 爬蟲", "07:00、11:00、17:00、22:00", "VM", "中", "EEClass", "eeclass 容器內排程。"),
+        job("cardlearn/backup.sh", "03:30", "VM", "重", "CardLearn", "資料庫與錄音備份。"),
+        job("cardlearn/sync-railway.sh", "04:10", "VM", "重", "CardLearn", "資料庫同步到 Railway 備援。"),
+        job("cardlearn/deploy.sh", "每小時 :15", "VM", "輕", "CardLearn", "有更新時才重建。"),
+        job("omnis git pull", "每 30 分", "VM", "輕", "OMNIS", "Portal 自動更新。"),
+        job("stack/backup-github.sh", "每小時 :00", "VM", "輕", "共用", ""),
+        job("stack/backup-npm.sh", "週日 03:00", "VM", "輕", "共用", ""),
+        job("cardlearn/renew-cert.sh", "週一 04:40", "VM", "輕", "共用", "https 憑證更新。"),
+        job("cardlearn/update-geoip.sh", "每月 3 日 05:10", "VM", "輕", "CardLearn", ""),
+      ] },
+      { kind: "links", label: "文件", items: [
+        { label: "排程總表與保留時段", url: DOC + "docx/排程總表.md", note: "怎麼登記、怎麼指定保留時段" },
+        { label: "保留時段檢查程式", url: DOC + "reservation.py", note: "各專案用它判斷要不要讓路" },
+      ] },
+    ],
+  };
+})();
+
+</script>
+<!-- TOOL-01.js -->
+<script>
+/* 地端 LLM 模型的應用內容（2026-12-14 起為真實資料） */
+window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
+(() => {
+  const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/";
+  window.OMNIS_CONTENT["TOOL-01"] = {
+    sections: [
+      { kind: "chat", label: "對話", hint: "OpenCode 之後再接；先用這個對話視窗。選專案和模型就能談",
+        endpoint: "/v1/chat/completions", auth: true, think: true,
+        notice: "第一次使用請輸入管理者核發的 API key；金鑰保存在此瀏覽器本機，共用設備請勿輸入。模型切換可能需要約 1 分鐘載入。",
+        models: [
+          { id: "qwen3:14b", label: "Qwen3 14B（中文）" },
+          { id: "gemma4:12b", label: "Gemma 4 12B（看圖）", vision: true },
+        ],
+        projects: [
+          { key: "general", label: "一般", system: "你是實驗室的開發助理，用繁體中文回答。" },
+          { key: "SDGS", label: "SDGS 卡牌遊戲", system: "你是 SDGS 卡牌學習遊戲（CardLearn SDGs 5.0）的開發助理，熟悉遊戲規則與前端程式。用繁體中文回答。" },
+          { key: "STATAI", label: "STATAI 知識庫", system: "你是 STATAI 設計規範 RAG 知識庫的開發助理，熟悉向量檢索與分段策略。用繁體中文回答。" },
+          { key: "OMNIS", label: "LabPortal OMNIS", system: "你是 LabPortal OMNIS 入口網站的開發助理，資料正本在 apps.js，內容檔在 content/。用繁體中文回答。" },
+          { key: "VoxLink", label: "聲鏈 VoxLink", system: "你是聲鏈 VoxLink 語音轉逐字稿工具的開發助理。用繁體中文回答。" },
+        ] },
+      { kind: "records", label: "模型", hint: "顯卡上同時只放一個，換模型要等幾秒；閒置 5 分鐘自動卸載", items: [
+        { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "13–14 GB", status: "故障：CUDA 啟動失敗，已從對話選單移除", tags: ["待修"],
+          summary: "推理、英文、寫程式、agent。MoE，每個 token 只用 3.6B 參數，約 90 tok/s。中文較弱。" },
+        { title: "qwen3:14b", date: "2026-12-14", path: ["Ollama"], vram: "約 9.3 GB＋上下文", status: "已安裝", tags: ["中文"],
+          summary: "中文最好，給 NoteDistill 整理筆記與課堂摘要。常輸出簡體，接 OpenCC 轉台灣繁體。" },
+        { title: "gemma4:12b", date: "2026-12-14", path: ["Ollama"], vram: "約 7.6 GB＋上下文", status: "已安裝", tags: ["看圖"],
+          summary: "看投影片照片、板書、截圖；前兩個不能看圖。" },
+        { title: "bge-m3", date: "2026-12-14", path: ["向量"], vram: "不用 GPU", status: "規劃中",
+          summary: "知識庫（RAG）向量，由 Open WebUI 內建引擎用 CPU 跑，不佔顯卡。" },
+      ] },
+      { kind: "links", label: "文件", items: [
+        { label: "部署架構（現行）", url: DOC + "LOCALLLM/docx/部署架構.md", note: "Windows 原生 Ollama，入口走 VM 的 NPM" },
+        { label: "Ollama 啟動設定", url: DOC + "LOCALLLM/host/start-ollama.ps1", note: "一次一個模型、上下文 16K、KV q8_0、保留時段自動讓路" },
+        { label: "GPU 與模型使用規則", url: DOC + "ComputeQueue/docx/GPU使用規則.md", note: "所有專案共用（SYSTEM-03）" },
+      ] },
+    ],
+  };
+})();
+
+</script>
+<!-- TOOL-02.js -->
+<script>
+/* 聲鏈 VoxLink 的應用內容（2026-12-14 起為真實資料） */
+window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
+(() => {
+  const DOC = "https://github.com/machencompeq/LabPortal_OMNIS/blob/main/專案/VoxLink/";
+  window.OMNIS_CONTENT["TOOL-02"] = {
+    sections: [
+      { kind: "records", label: "進度", hint: "已完成與進行中的功能", items: [
+        { title: "需求清單 2026-12：佇列、轉錄紀錄、堂次、依課程收合", date: "2026-12-15", path: ["已完成"], status: "可用", tags: ["錄音紀錄"],
+          summary: "工作台與錄音紀錄頁有「轉錄佇列」：每個工作有 task ID（VL-編號），看得到正在轉哪一個、進度與排隊順序。每筆錄音可看自己的轉錄紀錄（開始、進度、完成、失敗原因）。同一門課多堂自動加「第 N 堂」，檔名不再重複。錄音紀錄依學期 → 課程 → 堂次收合，先依課程再依時間排。修好勾選框（全選、部分選、篩選後），改成只下載所選，拿掉「打包全部逐字稿」。上傳時顯示百分比、成功後顯示排隊位置與轉錄進度。PPT 對應改由知識蒸餾負責。" },
+        { title: "定稿轉錄改用 Qwen3-ASR-1.7B", date: "2026-12-14", path: ["已完成"], status: "可用", tags: ["GPU", "中文"],
+          summary: "40 分鐘課堂約 2 分鐘轉完、峰值顯存 7.7 GB；合成語音測試錯字率 0.85%（Whisper turbo 4.18%）。GPU 空著才用，每段 60 秒；LLM 一來就停手，剩下改用 Whisper 在 CPU 補完。模型只從官方 Qwen 下載、固定版本、執行時離線。" },
+        { title: "照架構規劃改版：工作台、錄音紀錄、課表與設定", date: "2026-12-14", path: ["已完成"], status: "可用",
+          summary: "工作台顯示今天的課程、課表同步狀態與最近錄音；即時錄音顯示網路與課程；有逐字稿的錄音可開「逐字稿確認」直接改字、確認課程、下載 TXT／Markdown／SRT／VTT。課表與設定只看同步狀態與預設值。" },
+        { title: "OMNIS 後台", date: "2026-12-14", path: ["進行中"], status: "規劃中",
+          summary: "重新匯入課表、轉錄主機與佇列等管理功能移出 VoxLink，改放全系統後台。" },
+        { title: "邊錄邊轉逐字稿", date: "2026-12-14", path: ["已完成"], status: "可用", tags: ["即時"],
+          summary: "手機或電腦網頁錄音，每 0.5 秒上傳一段；灰色暫定文字約 1～2 秒內出現（2026-12-15 實測中位數 1.6 秒，原本約 15 秒），十幾秒後換成較準的預覽。預覽用 CPU，不佔 LLM 的顯卡。" },
+        { title: "EEClass 課表自動同步", date: "2026-12-14", path: ["已完成"], status: "可用", tags: ["EEClass"],
+          summary: "每天 07:40、17:40 同步，停課與公告都會算進去；錄音依時間自動配對課程，不用再手動匯入。" },
+        { title: "手動修正錄音基本資料", date: "2026-12-14", path: ["已完成"], status: "可用",
+          summary: "改時段、沒有對應課程時，可改課程（或標成非課程）、主題與時間，也能改回自動配對。" },
+        { title: "錄音紀錄表", date: "2026-12-14", path: ["已完成"], status: "可用",
+          summary: "依學期 → 課程 → 堂次收合；每筆可分別勾「錄音」「逐字稿」，也可全選或整組勾選，下載所選：一個檔直接下載，多個打包成 ZIP。" },
+        { title: "部署到 VM", date: "2026-12-14", path: ["已完成"], status: "上線",
+          summary: "網頁與 API 在 VM 容器、經 NPM 走 omnis 網域 /voxlink/；轉錄程式在主機登入後自動啟動。HTTPS 上傳到轉錄完成已實測。還要測 iPhone 長時間錄音；校外（手機網路）連不到。" },
+      ] },
+      { kind: "links", label: "後台與入口", items: [
+        { label: "VoxLink 網頁", url: "https://omnis.140-115-82-165.sslip.io/voxlink/", note: "校內網路直接開，不用登入" },
+        { label: "錄音紀錄", url: "https://omnis.140-115-82-165.sslip.io/voxlink/#recordings", note: "轉錄佇列、依課程收合、下載所選、轉錄紀錄、逐字稿確認" },
+        { label: "課表與設定", url: "https://omnis.140-115-82-165.sslip.io/voxlink/#settings", note: "EEClass 同步狀態、近兩週課程、公告、預設值" },
+      ] },
+      { kind: "links", label: "文件", items: [
+        { label: "README", url: DOC + "README.md", note: "元件、已做、待做、已知問題" },
+        { label: "架構規劃", url: DOC + "docx/架構規劃.md", note: "GPU 政策、即時轉錄流程、EEClass 串接" },
+        { label: "顯存估算", url: DOC + "docx/顯存估算.md", note: "ASR 與地端 LLM 共用一張 16 GB 卡" },
+      ] },
+    ],
+  };
+})();
+
+</script>
+<!-- WEBAPP-01.js -->
+<script>
+/* SDGS（CardLearn）的應用內容（真實內容，2026-12-15 核對）
+   程式在另一個私有 repo：machencompeq/SDGsCardGame；細節見該 repo 的 CLAUDE.md 與 docs/handoff/。 */
+window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
+window.OMNIS_CONTENT["WEBAPP-01"] = {
+  sections: [],
+};
+
+</script>
+<!-- WEBAPP-04.js -->
+<script>
+/* 旅遊的應用內容：各次旅遊規劃依 年／月 收納，點一筆開那次的手冊或紀錄
+   （url 目前是佔位，手冊上線後換成真網址；換好後把 sample 刪掉） */
+window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
+window.OMNIS_CONTENT["WEBAPP-04"] = {
+  sample: true,
+  sections: [
+    { kind: "records", label: "旅遊規劃", hint: "年 → 月，一次旅行一張卡；點開看行程手冊", items: [
+      { title: "小琉球＋東港 6 天", date: "2027-01-29", path: ["2027", "1 月"], days: "6 天", place: "屏東東港、小琉球", tags: ["離島", "機車環島"], url: "#", summary: "3D 互動手冊：真實地形地圖、沿路線排程、潮汐提醒、交通船時刻。",
+        budget: 18000, spent: null },
+      { title: "（範例）台南兩日", date: "2026-10-10", path: ["2026", "10 月"], days: "2 天", place: "台南", tags: ["美食"], url: "#", summary: "範例資料，示範同一年多次旅行怎麼排。",
+        budget: 6000, spent: 6850 },
+      { title: "（範例）日本東京 5 天", date: "2026-04-03", path: ["2026", "4 月"], days: "5 天", place: "東京", tags: ["海外", "賞櫻"], url: "#", summary: "範例資料。",
+        budget: 45000, spent: 41200 },
+    ] },
+  ],
+};
+
+</script>
+<script>
+(function(){
+  /* ── 圖示庫（Lucide 風格線條圖示） ── */
+  const ICONS = {
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    factory: '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M17 18h1M12 18h1M7 18h1"/>',
+    server: '<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>',
+    map: '<path d="M14.1 6.2 9.9 4.1a1 1 0 0 0-.8 0l-5.5 2.4A1 1 0 0 0 3 7.4v12a1 1 0 0 0 1.4.9l5.5-2.4 4.2 2.1a1 1 0 0 0 .8 0l5.5-2.4a1 1 0 0 0 .6-.9v-12a1 1 0 0 0-1.4-.9Z"/><path d="M15 5.8v14.4M9 4v14.4"/>',
+    chart: '<path d="M3 3v18h18"/><path d="m7 15 4-5 4 3 5-7"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m2.6 12.1 8.57 3.9a2 2 0 0 0 1.66 0l8.57-3.9"/><path d="m2.6 17.1 8.57 3.9a2 2 0 0 0 1.66 0l8.57-3.9"/>',
+    folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+    cpu: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    table: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+    grid: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    alert: '<path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
+    chevron: '<path d="m9 18 6-6-6-6"/>',
+    arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>',
+    external: '<path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    package: '<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  };
+  const icon = (name, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.folder}</svg>`;
+
+  /* ── 資料 ── */
+  const META = window.OMNIS_META, CATS = window.OMNIS_CATEGORIES, STATUSES = window.OMNIS_STATUSES;
+  const APPS = (window.OMNIS_APPS || []).map(a => ({ ...a, status: a.status || "規劃中", tags: a.tags || [], deps: a.deps || [] }));
+  const byId = Object.fromEntries(APPS.map(a => [a.id, a]));
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const soft = hex => hex + "1A";
+  const catVars = key => `--c:${CATS[key].color};--c-soft:${soft(CATS[key].color)}`;
+
+  /* 分層 */
+  const childrenOf = key => Object.keys(CATS).filter(k => (CATS[k].parent || null) === key);
+  const chainOf = key => { const out = []; let k = key; while (k && CATS[k]) { out.unshift(k); k = CATS[k].parent || null; } return out; };
+  const descendants = key => [key, ...childrenOf(key).flatMap(descendants)];
+  const appsUnder = key => { const set = new Set(descendants(key)); return APPS.filter(a => set.has(a.cat)); };
+  const rootOf = key => chainOf(key)[0];
+  const appHref = a => `#/${chainOf(a.cat).join("/")}/${a.id}`;
+
+  /* 對帳 */
+  const REQUIRED = [["brief", "說明"], ["owner", "負責人"], ["url", "入口"]];
+  const gapsOf = a => REQUIRED.filter(([k]) => !String(a[k] || "").trim()).map(([, l]) => l);
+
+  /* ── 狀態與路由 ── */
+  const ADMIN_PAGES = [
+    { id: "overview", label: "總覽", icon: "home" },
+    { id: "services", label: "服務清單", icon: "layers" },
+    { id: "compute", label: "算力與佇列", icon: "cpu" },
+    { id: "voxlink", label: "VoxLink 作業", icon: "mic" },
+    { id: "access", label: "權限與稽核", icon: "shield" },
+  ];
+  const state = { path: [], mode: "home", app: null, adminTab: "overview", q: "", view: "cards", onlyGap: false, status: null };
+  try { if (localStorage.getItem("omnis.view") === "table") state.view = "table"; } catch {}
+
+  function parseHash() {
+    const h = decodeURIComponent(location.hash.replace(/^#\/?/, "")).split("?")[0];
+    state.app = null;
+    if (h === "table") { state.mode = "table"; state.path = []; return; }
+    const parts = h.split("/").filter(Boolean);
+    if (parts[0] === "admin") {
+      state.mode = "admin";
+      state.adminTab = ADMIN_PAGES.some(p => p.id === parts[1]) ? parts[1] : "overview";
+      state.path = [];
+      return;
+    }
+    if (parts.length && byId[parts[parts.length - 1]]) { const a = byId[parts[parts.length - 1]]; state.mode = "app"; state.app = a.id; state.path = chainOf(a.cat); return; }
+    if (parts.length && parts.every(p => CATS[p])) { state.mode = "cat"; state.path = chainOf(parts[parts.length - 1]); return; }
+    state.mode = "home"; state.path = [];
+  }
+  const go = h => { location.hash = h; };
+
+  $("#brand-full").textContent = META.fullName;
+
+  /* ── 側欄 ── */
+  function renderNav() {
+    const body = $("#nav-body");
+    const cur = state.mode === "cat" ? state.path[state.path.length - 1] : null;
+    const item = (href, label, ico, n, current, extra = "") =>
+      `<a class="nav-item ${extra}" href="${href}" ${current ? 'aria-current="page"' : ""} style="${ico.vars || ""}">${icon(ico.name)}<span>${esc(label)}</span>${n != null ? `<span class="n">${n}</span>` : ""}</a>`;
+    const tree = (key, depth) => {
+      const c = CATS[key];
+      return item(`#/${chainOf(key).join("/")}`, `${key} ${c.label}`, { name: c.icon, vars: catVars(key) }, appsUnder(key).length, cur === key, depth ? "child" : "")
+        + childrenOf(key).map(k => tree(k, depth + 1)).join("");
+    };
+    const gapRows = APPS.filter(a => gapsOf(a).length).length;
+    body.innerHTML = `
+      <h3>導覽</h3>
+      ${item("#/", "首頁", { name: "home" }, null, state.mode === "home")}
+      ${item("#/table", "應用對帳表", { name: "table" }, APPS.length, state.mode === "table")}
+      <h3>分類</h3>
+      ${childrenOf(null).map(k => tree(k, 0)).join("")}
+      <h3>管理</h3>
+      ${item("#/admin", "共用後台", { name: "server" }, "預覽", state.mode === "admin")}
+      <h3>對帳</h3>
+      ${item("#/table?gap=1", "待補欄位的應用", { name: "alert" }, gapRows, false)}`;
+    body.querySelectorAll("a").forEach(a => a.addEventListener("click", closeNav));
+    const last = APPS.map(a => a.updated || "").sort().pop() || "—";
+    $("#nav-foot").innerHTML = `資料正本 portal/apps.js，${APPS.length} 項，最後更新 ${esc(last)}<br>© 2026 Ming-An Chen`;
+  }
+  function openNav() { document.body.classList.add("nav-open"); $("#nav-toggle").setAttribute("aria-expanded", "true"); $("#nav-close").focus(); }
+  function closeNav() { document.body.classList.remove("nav-open"); $("#nav-toggle").setAttribute("aria-expanded", "false"); }
+  $("#nav-toggle").onclick = openNav; $("#nav-close").onclick = closeNav; $("#scrim").onclick = closeNav;
+
+  /* ── 頁面 ── */
+  function render() {
+    renderNav();
+    const page = $("#page");
+    if (state.q.trim()) return renderSearch(page);
+    if (state.mode === "table") return renderTablePage(page);
+    if (state.mode === "admin") return renderAdmin(page);
+    if (state.mode === "app") return renderApp(page);
+    if (state.mode === "cat") return renderCat(page);
+    renderHome(page);
+  }
+
+  function crumbs(path, tail) {
+    const parts = [`<a href="#/">首頁</a>`];
+    path.forEach((k, i) => parts.push(`<a href="#/${path.slice(0, i + 1).join("/")}">${esc(k)} ${esc(CATS[k].label)}</a>`));
+    if (tail) parts.push(`<span class="here">${esc(tail)}</span>`);
+    else if (parts.length > 1) parts[parts.length - 1] = parts[parts.length - 1].replace("<a ", `<a class="here" `);
+    return `<nav class="crumbs" aria-label="路徑">${parts.join(icon("chevron"))}</nav>`;
+  }
+
+  function tile(key, sub = false) {
+    const c = CATS[key], apps = appsUnder(key), gaps = apps.filter(a => gapsOf(a).length).length, kids = childrenOf(key).length;
+    return `<a class="tile ${sub ? "sub" : ""}" href="#/${chainOf(key).join("/")}" style="${catVars(key)}">
+      <div class="ico">${icon(c.icon)}</div>
+      <div><div class="code">${esc(key)}</div><h2>${esc(c.label)}</h2>${sub ? "" : `<p>${esc(c.desc || "")}</p>`}</div>
+      <div class="foot"><span class="n">${apps.length} 項</span>${kids ? `<span>${kids} 個子分類</span>` : ""}${gaps ? `<span class="gap">待補 ${gaps}</span>` : ""}${icon("arrow")}</div>
+    </a>`;
+  }
+
+  function renderHome(page) {
+    const gapRows = APPS.filter(a => gapsOf(a).length).length, roots = childrenOf(null);
+    page.innerHTML = `
+      <div class="hero"><div>
+        <h1>實驗室應用入口</h1>
+        <div class="meta"><span>${APPS.length} 項應用</span><span>${roots.length} 個分類</span>${gapRows ? `<button id="go-gap">${gapRows} 項還有欄位待補</button>` : `<span>資料齊全</span>`}</div>
+      </div></div>
+      <div class="tiles">${roots.map(k => tile(k)).join("")}</div>`;
+    const g = $("#go-gap"); if (g) g.onclick = () => { state.onlyGap = true; go("#/table"); };
+  }
+
+  function renderCat(page) {
+    const key = state.path[state.path.length - 1], c = CATS[key];
+    const kids = childrenOf(key), own = APPS.filter(a => a.cat === key), all = appsUnder(key);
+    const gaps = all.filter(a => gapsOf(a).length).length;
+    page.innerHTML = `
+      ${crumbs(state.path)}
+      <div class="hero" style="${catVars(key)}">
+        <div class="ico">${icon(c.icon)}</div>
+        <div>
+          <h1>${esc(c.label)}<span>${esc(key)}</span></h1>
+          <p>${esc(c.desc || "")}</p>
+          <div class="meta"><span>${all.length} 項應用</span>${gaps ? `<button id="go-gap">${gaps} 項待補</button>` : ""}</div>
+        </div>
+      </div>
+      ${kids.length ? `<section class="section"><div class="section-head"><h2>子分類</h2><span class="n">${kids.length}</span></div><div class="tiles">${kids.map(k => tile(k, true)).join("")}</div></section>` : ""}
+      ${own.length || !kids.length ? `<section class="section">
+        <div class="section-head"><h2>應用</h2><span class="n">${own.length}</span>
+          <div class="tools">
+            <div class="seg" role="group" aria-label="檢視方式">
+              <button id="v-cards" aria-pressed="${state.view === "cards"}">${icon("grid")}卡片</button>
+              <button id="v-table" aria-pressed="${state.view === "table"}">${icon("table")}表格</button>
+            </div>
+            <button class="btn" id="export-md" title="複製成 Markdown 表格">${icon("copy")}複製 Markdown</button>
+          </div>
+        </div>
+        <div id="list"></div></section>` : ""}`;
+    const g = $("#go-gap"); if (g) g.onclick = () => { state.onlyGap = true; state.status = null; go("#/table"); };
+    if ($("#list")) {
+      renderList($("#list"), own);
+      $("#v-cards").onclick = () => setView("cards", () => renderList($("#list"), own));
+      $("#v-table").onclick = () => setView("table", () => renderList($("#list"), own));
+      $("#export-md").onclick = () => copy(toMarkdown(own), `已複製 ${own.length} 列 Markdown 表格`);
+    }
+  }
+
+  function renderList(el, rows) {
+    if (!rows.length) { el.innerHTML = `<div class="empty"><b>這一類還沒有應用</b>到 apps.js 新增一列，cat 填這個分類的 key。</div>`; return; }
+    if (state.view === "table") { el.innerHTML = tableHtml(rows); bindRows(el); return; }
+    el.innerHTML = `<div class="cards">${rows.map(card).join("")}</div>`;
+  }
+
+  function card(a) {
+    const gaps = gapsOf(a);
+    return `<a class="card" href="${appHref(a)}" style="${catVars(a.cat)}">
+      <span class="id">${esc(a.id)}</span>
+      <h3>${esc(a.name)}</h3>
+      <p>${a.brief ? esc(a.brief) : `<span style="color:var(--warn)">尚未填說明</span>`}</p>
+      <div class="foot"><span class="status ${esc(a.status)}">${esc(a.status)}</span>${a.confidential ? `<span class="pill conf">機密</span>` : ""}${gaps.length ? `<span class="pill gap">待補 ${gaps.length}</span>` : ""}</div>
+      ${a.confidential ? icon("lock", "lock") : ""}
+    </a>`;
+  }
+
+  function tableHtml(rows) {
+    return `<div class="table-wrap"><table>
+      <thead><tr><th>分類</th><th>應用</th><th>說明</th><th>狀態</th><th>負責人</th><th>入口</th><th>依賴</th><th></th><th>更新日</th></tr></thead>
+      <tbody>${rows.map(a => `<tr class="${gapsOf(a).length ? "gap" : ""}" data-id="${esc(a.id)}" tabindex="0">
+        <td class="cat" style="${catVars(a.cat)}"><i></i>${esc(a.cat)}</td>
+        <td><span class="name">${esc(a.name)}</span><span class="id">${esc(a.id)}</span></td>
+        <td>${a.brief ? esc(a.brief) : `<span class="miss">待補</span>`}</td>
+        <td class="st"><span class="status ${esc(a.status)}">${esc(a.status)}</span></td>
+        <td>${a.owner ? esc(a.owner) : `<span class="miss">待補</span>`}</td>
+        <td>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">開啟</a>` : `<span class="miss">待補</span>`}</td>
+        <td class="deps">${a.deps.map(d => `<span title="${esc(byId[d]?.name || "")}">${esc(d)}</span>`).join("") || `<span style="color:var(--ink-3)">—</span>`}</td>
+        <td>${a.confidential ? `<span class="pill conf">機密</span>` : ""}</td>
+        <td class="num">${esc(a.updated || "")}</td>
+      </tr>`).join("")}</tbody></table></div><p class="table-hint">表格可以左右滑動。</p>`;
+  }
+  function bindRows(el) {
+    el.querySelectorAll("tbody tr").forEach(r => {
+      r.onclick = e => { if (e.target.closest("a")) return; go(appHref(byId[r.dataset.id])); };
+      r.onkeydown = e => { if (e.key === "Enter") go(appHref(byId[r.dataset.id])); };
+    });
+  }
+
+  function renderTablePage(page) {
+    const rows = APPS.filter(a => (!state.status || a.status === state.status) && (!state.onlyGap || gapsOf(a).length));
+    const gapRows = APPS.filter(a => gapsOf(a).length).length;
+    page.innerHTML = `
+      ${crumbs([], "應用對帳表")}
+      <div class="hero"><div><h1>應用對帳表<span>${APPS.length} 項</span></h1></div></div>
+      <div class="filters">
+        <button class="chip" data-s="" aria-pressed="${!state.status}">全部<span class="n">${APPS.length}</span></button>
+        ${STATUSES.map(s => `<button class="chip" data-s="${s}" aria-pressed="${state.status === s}">${s}<span class="n">${APPS.filter(a => a.status === s).length}</span></button>`).join("")}
+        <button class="chip" id="f-gap" aria-pressed="${state.onlyGap}" style="margin-left:auto">${icon("alert")}只看待補<span class="n">${gapRows}</span></button>
+        <button class="btn" id="export-md">${icon("copy")}複製 Markdown</button>
+      </div>
+      <div id="list">${rows.length ? tableHtml(rows) : `<div class="empty"><b>沒有符合的列</b><button id="reset">清除篩選</button></div>`}</div>`;
+    bindRows($("#list"));
+    page.querySelectorAll(".chip[data-s]").forEach(b => b.onclick = () => { state.status = b.dataset.s || null; render(); });
+    $("#f-gap").onclick = () => { state.onlyGap = !state.onlyGap; render(); };
+    $("#export-md").onclick = () => copy(toMarkdown(rows), `已複製 ${rows.length} 列 Markdown 表格`);
+    const r = $("#reset"); if (r) r.onclick = () => { state.status = null; state.onlyGap = false; render(); };
+  }
+
+  function renderSearch(page) {
+    const q = state.q.trim().toLowerCase();
+    const rows = APPS.filter(a => [a.id, a.name, a.brief, a.owner, a.note, CATS[a.cat]?.label, ...a.tags].join(" ").toLowerCase().includes(q));
+    page.innerHTML = `
+      <div class="hero"><div><h1>搜尋<span>「${esc(state.q.trim())}」</span></h1><p>${rows.length ? `找到 ${rows.length} 項` : "沒有符合的應用，換個關鍵字試試。"}</p></div></div>
+      <div class="results">${rows.map(a => `<a class="result" href="${appHref(a)}" style="${catVars(a.cat)}"><i></i><div><div class="t">${esc(a.name)}</div><div class="b">${esc(a.brief || "尚未填說明")}</div></div><span class="path">${chainOf(a.cat).map(k => CATS[k].label).join(" › ")}</span></a>`).join("")}</div>`;
+    page.querySelectorAll(".result").forEach(r => r.addEventListener("click", () => { state.q = ""; $("#q").value = ""; }));
+  }
+
+  function renderAdmin(page) {
+    const active = ADMIN_PAGES.find(p => p.id === state.adminTab) || ADMIN_PAGES[0];
+    const adminNav = ADMIN_PAGES.map(p => `<a href="#/admin/${p.id}" ${p.id === active.id ? 'aria-current="page"' : ""}>${icon(p.icon)}<span>${esc(p.label)}</span></a>`).join("");
+    const cards = (items) => `<div class="admin-cards">${items.map(it => `
+      <article class="admin-card">
+        <h3>${esc(it.title)}</h3><p>${esc(it.description)}</p>
+        <div class="admin-card-foot"><span class="pill gap">待接資料源</span>${it.href ? `<a class="btn" href="${it.href}">${icon("arrow")}<span>查看專案</span></a>` : `<button class="btn" type="button" disabled>尚未接入</button>`}</div>
+      </article>`).join("")}</div>`;
+
+    let panel = "";
+    if (active.id === "overview") {
+      const liveLabelled = APPS.filter(a => a.status === "運作中").length;
+      panel = `
+        <h2>管理總覽</h2><p>目前顯示 Portal 登錄資料，不代表服務即時健康狀態。</p>
+        <div class="admin-stats">
+          <div class="admin-stat"><span class="k">服務登錄</span><strong>${APPS.length}</strong><span class="n">來自 portal/apps.js</span></div>
+          <div class="admin-stat"><span class="k">登錄為運作中</span><strong>${liveLabelled}</strong><span class="n">靜態標記，非探測結果</span></div>
+          <div class="admin-stat"><span class="k">已連接即時管理 API</span><strong>0</strong><span class="n">正式接線前不顯示假數據</span></div>
+        </div>
+        <div class="section-head"><h2>共用作業入口</h2></div>
+        ${cards([
+          { title: "算力與佇列", description: "統一查看 GPU 使用政策、模型占用與跨專案工作佇列。", href: "#/admin/compute" },
+          { title: "VoxLink 作業", description: "集中檢視課表同步、轉錄主機回報與轉錄佇列。", href: "#/admin/voxlink" },
+          { title: "權限與稽核", description: "正式操作前先完成登入、角色授權、伺服器端記錄與審核。", href: "#/admin/access" },
+        ])}`;
+    } else if (active.id === "services") {
+      const rows = APPS.map(a => `<div class="admin-row" style="${catVars(a.cat)}">
+        <span class="cat-dot" aria-hidden="true"></span><div><a href="${appHref(a)}"><span class="title">${esc(a.name)}</span></a><div class="sub">${esc(a.id)} · ${esc(CATS[a.cat].label)}${a.brief ? ` · ${esc(a.brief)}` : ""}</div></div>
+        <span class="state">登錄：${esc(a.status)}</span></div>`).join("");
+      panel = `<h2>服務清單</h2><p>這是服務登錄簿；狀態取自 apps.js，未向各服務發送健康檢查。</p><div class="admin-list">${rows}</div>`;
+    } else if (active.id === "compute") {
+      panel = `<h2>算力與佇列</h2><p>先把所有專案共用的 GPU 政策與工作狀態收在同一處；資料源接通前不提供操作。</p>
+        ${cards([
+          { title: "GPU 使用規則", description: "優先序、保留時段與工作讓路規則；正式資料連接 SYSTEM-03。", href: appHref(byId["SYSTEM-03"]) },
+          { title: "模型服務", description: "現役模型、載入狀態、顯存與最近回報；目前沒有即時狀態來源。", href: appHref(byId["TOOL-01"]) },
+          { title: "工作佇列", description: "統一呈現等待、執行、完成、失敗工作；需由各 worker 提供受控 API。", href: appHref(byId["TOOL-02"]) },
+        ])}
+        <div class="admin-empty" style="margin-top:12px">整合原則：集中顯示跨專案資源與操作入口，排程規則仍由 SYSTEM-03 管理；此預覽不會啟動、停止或重排任何工作。</div>`;
+    } else if (active.id === "voxlink") {
+      panel = `<h2>VoxLink 作業</h2><p>管理入口規劃集中在 OMNIS；錄音、逐字稿和一般使用者設定仍留在 VoxLink。</p>
+        ${cards([
+          { title: "EEClass 課表同步", description: "顯示最近同步時間、結果與錯誤摘要；提供經確認的重新同步操作。", href: appHref(byId["TOOL-02"]) },
+          { title: "轉錄主機", description: "顯示 worker 最後回報、可用資源與目前服務狀態；不公開主機秘密或金鑰。", href: appHref(byId["TOOL-02"]) },
+          { title: "轉錄佇列", description: "集中檢視工作進度、失敗原因與重試紀錄；取消／重試需權限與稽核。", href: appHref(byId["TOOL-02"]) },
+        ])}
+        <div class="admin-empty" style="margin-top:12px">此頁僅呈現待串接的操作設計；重新同步、重試及取消目前均未執行。</div>`;
+    } else {
+      panel = `<h2>權限與稽核</h2><p>這是正式後台上線前的必要安全基礎，目前尚未連接身份提供者或稽核 API。</p>
+        ${cards([
+          { title: "登入與角色", description: "規劃校內身份驗證與系統管理員、專案管理者、檢視者等最小權限角色。" },
+          { title: "API 金鑰", description: "金鑰只由伺服器端安全儲存與代呼叫；介面不得讀取、回顯或寫入瀏覽器。" },
+          { title: "操作稽核", description: "記錄操作者、時間、目標、理由、結果與 request ID；敏感內容須遮罩。" },
+        ])}
+        <div class="admin-empty" style="margin-top:12px">安全閘門：未完成登入、伺服器端授權與稽核前，所有管理功能維持唯讀或停用；僅隱藏按鈕不構成存取控制。</div>`;
+    }
+
+    page.innerHTML = `
+      ${crumbs([], "共用後台")}
+      <header class="admin-head"><div><h1>OMNIS 共用後台</h1><p>跨專案服務、算力與作業管理的統一入口。</p></div><span class="admin-badge">設計預覽</span></header>
+      <div class="admin-notice">${icon("alert")}<span>此頁目前是唯讀介面原型，尚未接入登入、即時資料或操作 API。所有管理操作都不會執行；正式上線前必須先完成伺服器端權限驗證與稽核。</span></div>
+      <div class="admin-layout"><nav class="admin-nav" aria-label="後台導覽">${adminNav}</nav><section class="admin-panel" aria-live="polite">${panel}</section></div>`;
+  }
+
+  /* ── 第三層：應用頁 ── */
+  const contentLoaded = {};
+  function loadContent(a, cb) {
+    if (!a.content) return cb(null);
+    const have = window.OMNIS_CONTENT && window.OMNIS_CONTENT[a.id];
+    if (have) return cb(have);
+    if (contentLoaded[a.content] === "error") return cb({ error: true });
+    const s = document.createElement("script"); s.src = a.content;
+    s.onload = () => { contentLoaded[a.content] = "ok"; cb((window.OMNIS_CONTENT && window.OMNIS_CONTENT[a.id]) || { error: true }); };
+    s.onerror = () => { contentLoaded[a.content] = "error"; cb({ error: true }); };
+    document.head.appendChild(s);
+  }
+
+  const META_LABELS = { duration: "時長", model: "模型", turns: "回合", vram: "顯存", status: "狀態", source: "來源", course: "課程", size: "大小", platform: "平台", version: "版本", days: "天數", place: "地點" };
+  const SKIP = new Set(["title", "date", "path", "tags", "summary", "url", "label", "note", "notes", "images", "budget", "spent", "__i"]);
+  const money = n => "NT$ " + Number(n).toLocaleString("zh-Hant-TW");
+
+  function renderApp(page) {
+    const a = byId[state.app], root = rootOf(a.cat), gaps = gapsOf(a), isTool01 = a.id === "TOOL-01";
+    const usedBy = APPS.filter(x => x.deps.includes(a.id));
+    page.innerHTML = `
+      ${crumbs(state.path, a.name)}
+      <div class="hero" style="${catVars(root)}">
+        <div class="ico">${icon(CATS[root].icon)}</div>
+        <div>
+          <h1>${esc(a.name)}<span>${esc(a.id)}</span></h1>
+          <p>${a.brief ? esc(a.brief) : `<span style="color:var(--warn)">尚未填說明</span>`}</p>
+          <div class="meta"><span class="status ${esc(a.status)}">${esc(a.status)}</span>${a.confidential ? `<span class="pill conf">機密．地端限定</span>` : ""}${a.owner ? `<span>負責人 ${esc(a.owner)}</span>` : ""}<span>更新 ${esc(a.updated || "—")}</span></div>
+          <div class="actions" id="actions"></div>
+        </div>
+      </div>
+      ${isTool01 ? "" : `<div class="facts">
+        <dl>
+          <dt>負責人</dt><dd class="${a.owner ? "" : "miss"}">${a.owner ? esc(a.owner) : "待補"}</dd>
+          <dt>入口</dt><dd class="${a.url ? "" : "miss"}">${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.url)}</a>` : "待補"}</dd>
+          <dt>標籤</dt><dd class="tags">${a.tags.length ? a.tags.map(t => `<span>${esc(t)}</span>`).join("") : `<span style="color:var(--ink-3)">—</span>`}</dd>
+          ${a.note ? `<dt>備註</dt><dd>${esc(a.note)}</dd>` : ""}
+        </dl>
+        <dl>
+          <dt>依賴</dt><dd class="deps">${a.deps.length ? a.deps.map(depLink).join("") : `<span style="color:var(--ink-3)">不依賴其他應用</span>`}</dd>
+          <dt>被誰用</dt><dd class="deps">${usedBy.length ? usedBy.map(x => depLink(x.id)).join("") : `<span style="color:var(--ink-3)">目前沒有應用依賴它</span>`}</dd>
+        </dl>
+      </div>
+      ${gaps.length ? `<div class="note gap"><b>對帳表還有 ${gaps.length} 個欄位待補</b>${gaps.join("、")}。到 apps.js 找 <code>${esc(a.id)}</code> 填上即可。</div>` : ""}`}
+      <div id="content"><p class="hint">${a.content ? "載入應用內容…" : ""}</p></div>
+      ${isTool01 ? "" : `<p class="hint">基本資料在 portal/apps.js 的 ${esc(a.id)}；下載、後台、紀錄在 ${a.content ? esc(a.content) : `portal/content/${esc(a.id)}.js（尚未建立，格式見 docs/應用內容規劃.md）`}。</p>`}`;
+    const actions = $("#actions");
+    if (isTool01) {
+      actions.innerHTML = `<button class="btn primary" type="button" data-project-scroll="llm-chat">${icon("chat")}<span>開始對話</span></button><a class="btn" href="#/admin">${icon("server")}<span>共用後台預覽</span></a>`;
+      actions.querySelector("[data-project-scroll]").onclick = () => {
+        const target = $("#llm-chat") || $("#content");
+        target?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      };
+    } else {
+      actions.innerHTML = a.url ? `<a class="btn primary" href="${esc(a.url)}" target="_blank" rel="noopener">${icon("external")}<span>開啟應用</span></a>` : "";
+    }
+    loadContent(a, c => { if (state.app !== a.id) return; renderContent($("#content"), a, c, actions); });
+  }
+  function depLink(id) {
+    const x = byId[id];
+    if (!x) return `<span title="apps.js 裡找不到這個 id">${esc(id)}（不存在）</span>`;
+    return `<a href="${appHref(x)}">${esc(x.name)}</a>`;
+  }
+
+  function renderContent(el, a, c, actions) {
+    if (a.id === "TOOL-01") {
+      if (c?.error) { el.innerHTML = `<div class="note gap"><b>讀不到 ${esc(a.content)}</b>檔案不存在或有語法錯誤，請看瀏覽器主控台。</div>`; return; }
+      renderLlmWorkspace(el, a, c || {});
+      return;
+    }
+    if (!c) { el.innerHTML = ""; return; }
+    if (c.error) { el.innerHTML = `<div class="note gap"><b>讀不到 ${esc(a.content)}</b>檔案不存在或有語法錯誤，請看瀏覽器主控台。</div>`; return; }
+    let html = c.sample ? `<div class="note sample">這一頁的下載、後台與紀錄是<b style="display:inline">範例資料</b>，用來看版面。換成真資料後，把內容檔裡的 sample 刪掉就不會再出現這行。</div>` : "";
+    if (c.server) {
+      html += `<div class="server"><div class="ico">${icon("server")}</div>
+        <div><span class="k">後端所在</span>${esc(c.server.host || "—")}${c.server.role ? `　<span style="color:var(--ink-2)">${esc(c.server.role)}</span>` : ""}</div>
+        ${c.server.notes ? `<div><span class="k">備註</span>${esc(c.server.notes)}</div>` : ""}
+        ${c.server.url ? `<a class="btn" href="${esc(c.server.url)}" target="_blank" rel="noopener">${icon("link")}<span>${esc(c.server.url)}</span></a>` : ""}</div>`;
+      if (c.server.url) actions.insertAdjacentHTML("beforeend", `<a class="btn" href="${esc(c.server.url)}" target="_blank" rel="noopener">${icon("server")}<span>後台</span></a>`);
+    }
+    (c.sections || []).forEach((s, i) => {
+      const n = s.kind === "chat" ? null : (s.items || []).length;
+      html += `<section class="section" data-sec="${i}"><div class="section-head"><h2>${esc(s.label || s.kind)}</h2>${n != null ? `<span class="n">${n}</span>` : ""}${s.hint ? `<span class="hint">${esc(s.hint)}</span>` : ""}</div><div class="body"></div></section>`;
+    });
+    el.innerHTML = html;
+    (c.sections || []).forEach((s, i) => {
+      const body = $(`[data-sec="${i}"] .body`);
+      if (s.kind === "links") renderLinks(body, s.items || []);
+      else if (s.kind === "downloads") renderDownloads(body, s.items || [], actions);
+      else if (s.kind === "chat") renderChat(body, s, c, a);
+      else renderRecords(body, s.items || [], s);
+    });
+  }
+
+  function renderLlmWorkspace(el, a, c) {
+    const sections = c.sections || [];
+    const chat = sections.find(s => s.kind === "chat");
+    const models = sections.find(s => s.kind === "records" && s.label === "模型");
+    const docs = sections.find(s => s.kind === "links" && s.label === "文件");
+    const usedBy = APPS.filter(x => x.deps.includes(a.id));
+    const navItems = [
+      ["llm-chat", "對話"],
+      ["llm-models", "模型"],
+      ["llm-runtime", "服務資訊"],
+      ["llm-docs", "文件"],
+      ["llm-related", "關聯應用"],
+    ];
+    el.innerHTML = `
+      <nav class="project-nav" aria-label="地端 LLM 頁面導覽">
+        ${navItems.map(([id, label], i) => `<button type="button" data-project-scroll="${id}" aria-pressed="${i === 0}">${label}</button>`).join("")}
+      </nav>
+      <section class="section tool-section" id="llm-chat">
+        <div class="section-head"><h2>對話</h2><span class="hint">選專案與模型後開始使用</span></div>
+        <div class="body" id="llm-chat-body"></div>
+      </section>
+      <section class="section tool-section" id="llm-models">
+        <div class="section-head"><h2>模型</h2><span class="n">${models?.items?.length || 0}</span><span class="hint">顯示模型用途與部署狀態</span></div>
+        <div class="body" id="llm-models-body"></div>
+      </section>
+      <section class="section tool-section" id="llm-runtime">
+        <div class="section-head"><h2>服務資訊</h2></div>
+        <div class="runtime-grid">
+          <div class="runtime-item"><span class="k">部署</span><span class="v">${esc(c.server?.host || "—")}</span></div>
+          <div class="runtime-item"><span class="k">推論服務</span><span class="v">${esc(c.server?.role || "—")}</span></div>
+          <div class="runtime-item"><span class="k">API Base URL</span><code>${esc(c.server?.url || "—")}</code></div>
+        </div>
+        ${c.server?.notes ? `<div class="runtime-note">${esc(c.server.notes)}</div>` : ""}
+      </section>
+      <section class="section tool-section" id="llm-docs">
+        <div class="section-head"><h2>文件</h2><span class="n">${docs?.items?.length || 0}</span></div>
+        <div class="body" id="llm-docs-body"></div>
+      </section>
+      <section class="section tool-section" id="llm-related">
+        <div class="section-head"><h2>關聯應用</h2><span class="n">${usedBy.length}</span></div>
+        <details class="related-apps"><summary>查看使用地端 LLM 的應用</summary><div class="deps">${usedBy.length ? usedBy.map(x => depLink(x.id)).join("") : "目前沒有相依應用"}</div></details>
+      </section>`;
+
+    if (chat) {
+      renderChat($("#llm-chat-body", el), chat, c, a);
+      $(".chat", $("#llm-chat-body", el))?.classList.add("llm-chat");
+    }
+    if (models) renderRecords($("#llm-models-body", el), models.items || [], models);
+    if (docs) renderLinks($("#llm-docs-body", el), docs.items || []);
+    el.querySelectorAll("[data-project-scroll]").forEach(button => {
+      button.onclick = () => {
+        el.querySelectorAll("[data-project-scroll]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+        $(`#${button.dataset.projectScroll}`, el)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      };
+    });
+  }
+
+  function renderLinks(el, items) {
+    el.innerHTML = `<div class="linklist">${items.map(it => `<a href="${esc(it.url)}" target="_blank" rel="noopener">${icon("link")}<div><div class="t">${esc(it.label)}</div>${it.note ? `<div class="b">${esc(it.note)}</div>` : ""}</div><span class="u">${esc(it.url)}</span></a>`).join("")}</div>`;
+  }
+
+  function renderDownloads(el, items, actions) {
+    const sorted = [...items].sort((x, y) => String(y.date || "").localeCompare(String(x.date || "")));
+    const seen = new Set(), latest = [], older = [];
+    for (const it of sorted) { const k = `${it.label}|${it.platform}`; (seen.has(k) ? older : latest).push(it); seen.add(k); }
+    const row = (it, isNew) => `<div class="row"><span class="t">${esc(it.label)}${isNew ? ` <span class="pill new">最新</span>` : ""}</span>
+      <span class="m">${it.version ? `<span>v${esc(it.version)}</span>` : ""}${it.platform ? `<span>${esc(it.platform)}</span>` : ""}${it.size ? `<span>${esc(it.size)}</span>` : ""}${it.date ? `<span>${esc(it.date)}</span>` : ""}</span>
+      <a class="btn" href="${esc(it.url || "#")}" ${it.url && it.url !== "#" ? "" : 'aria-disabled="true"'} download>${icon("download")}<span>下載</span></a>
+      ${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ""}</div>`;
+    el.innerHTML = `<div class="dl">${latest.map(it => row(it, true)).join("")}${older.length ? `<details><summary>${icon("chevron")}較舊版本 ${older.length}</summary>${older.map(it => row(it, false)).join("")}</details>` : ""}</div>`;
+    if (latest[0] && latest[0].url && latest[0].url !== "#") actions.insertAdjacentHTML("beforeend", `<a class="btn" href="${esc(latest[0].url)}" download>${icon("download")}<span>下載 v${esc(latest[0].version || "")}</span></a>`);
+  }
+
+  function renderRecords(el, items, s = {}) {
+    items.forEach((it, i) => { it.__i = i; });
+    const canPack = !!s.pack;
+    el.innerHTML = `<div class="rec-tools"><label class="search">${icon("search")}<span class="sr-only">篩選紀錄</span><input type="search" placeholder="篩選這些紀錄"></label>
+      ${canPack ? `<button class="btn" type="button" data-pack aria-pressed="false">${icon("package")}<span>打包下載</span></button>` : ""}</div>
+      <div class="tree"></div>
+      ${canPack ? `<div class="packbar" hidden>
+        <span class="cnt">已選 <b>0</b> 筆</span>
+        <label><input type="checkbox" data-opt="files" checked>原檔</label>
+        <label><input type="checkbox" data-opt="md" checked>合併 Markdown（標題、日期、摘要）</label>
+        <label><input type="checkbox" data-opt="images" checked>圖片</label>
+        <button class="btn" type="button" data-all>全選目前顯示的</button>
+        <button class="btn primary" type="button" data-go disabled>${icon("download")}<span>下載 zip</span></button>
+        <button class="btn" type="button" data-cancel>取消</button>
+        <span class="msg"></span>
+      </div>` : ""}`;
+    const tree = $(".tree", el), input = $("input[type=search]", el);
+    const selected = new Set(); let packing = false, shown = items;
+    const draw = q => {
+      shown = q ? items.filter(it => JSON.stringify(it).toLowerCase().includes(q)) : items;
+      tree.innerHTML = shown.length ? recTree(shown, 0) : `<div class="empty"><b>沒有符合的紀錄</b></div>`;
+      tree.classList.toggle("picking", packing);
+      tree.querySelectorAll(".rec").forEach(r => r.classList.toggle("selected", selected.has(+r.dataset.i)));
+    };
+    draw("");
+    input.oninput = e => draw(e.target.value.trim().toLowerCase());
+    if (!canPack) return;
+
+    const bar = $(".packbar", el), cnt = $(".cnt b", el), goBtn = $("[data-go]", el), msg = $(".packbar .msg", el);
+    const update = () => { cnt.textContent = selected.size; goBtn.disabled = !selected.size; tree.querySelectorAll(".rec").forEach(r => r.classList.toggle("selected", selected.has(+r.dataset.i))); };
+    const setPacking = v => { packing = v; bar.hidden = !v; $("[data-pack]", el).setAttribute("aria-pressed", String(v)); if (!v) selected.clear(); draw(input.value.trim().toLowerCase()); update(); };
+    $("[data-pack]", el).onclick = () => setPacking(!packing);
+    $("[data-cancel]", el).onclick = () => setPacking(false);
+    $("[data-all]", el).onclick = () => { shown.forEach(it => selected.add(it.__i)); update(); };
+    tree.addEventListener("click", e => {
+      if (!packing) return;
+      const r = e.target.closest(".rec"); if (!r) return;
+      e.preventDefault();
+      const i = +r.dataset.i; selected.has(i) ? selected.delete(i) : selected.add(i); update();
+    });
+    goBtn.onclick = async () => {
+      const opts = Object.fromEntries([...el.querySelectorAll("[data-opt]")].map(c => [c.dataset.opt, c.checked]));
+      const picked = items.filter(it => selected.has(it.__i)).sort((x, y) => String(x.date || "").localeCompare(String(y.date || "")));
+      goBtn.disabled = true; msg.textContent = "打包中…";
+      try {
+        const { blob, skipped } = await buildPack(picked, opts, s.label || "紀錄");
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+        a.download = `${s.label || "紀錄"}_${picked.length}筆_${new Date().toISOString().slice(0, 10)}.zip`; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        msg.textContent = skipped.length ? `已下載；${skipped.length} 個檔案抓不到，清單在 zip 裡的 README.txt` : "已下載";
+      } catch (err) { msg.textContent = `打包失敗：${err.message}`; }
+      goBtn.disabled = !selected.size;
+    };
+  }
+
+  /* 把選到的紀錄打成 zip：每筆一個資料夾（原檔＋圖片），外加一份合併的 Markdown */
+  async function buildPack(picked, opts, label) {
+    const enc = new TextEncoder(), files = [], skipped = [];
+    const safe = s => String(s).replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 60);
+    const fetchBytes = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
+    const fileName = (url, fallback) => { try { const n = decodeURIComponent(new URL(url, location.href).pathname.split("/").pop()); return n && n.includes(".") ? n : fallback; } catch { return fallback; } };
+    let md = `# ${label} 打包\n\n產生時間 ${new Date().toLocaleString("zh-Hant-TW")}，共 ${picked.length} 筆。\n\n`;
+    for (const it of picked) {
+      const dir = safe(`${it.date || ""} ${it.title || ""}`);
+      md += `## ${it.title || "（無標題）"}\n\n`;
+      if (it.date) md += `- 日期：${it.date}\n`;
+      if (it.path && it.path.length) md += `- 分類：${it.path.join(" / ")}\n`;
+      for (const k of Object.keys(it)) if (!SKIP.has(k) && k !== "__i" && it[k] != null && typeof it[k] !== "object") md += `- ${META_LABELS[k] || k}：${it[k]}\n`;
+      if (it.tags && it.tags.length) md += `- 標籤：${it.tags.join("、")}\n`;
+      if (it.url && it.url !== "#") md += `- 來源：${it.url}\n`;
+      if (it.summary) md += `\n${it.summary}\n`;
+      if (opts.files && it.url && it.url !== "#") {
+        try { const name = fileName(it.url, "原檔.txt"); files.push({ name: `${dir}/${name}`, data: await fetchBytes(it.url) }); md += `\n原檔：${dir}/${name}\n`; }
+        catch (e) { skipped.push(`${it.title}：${it.url}（${e.message}）`); }
+      }
+      if (opts.images && Array.isArray(it.images)) {
+        let n = 0;
+        for (const im of it.images) {
+          const src = typeof im === "string" ? im : im.src, alt = typeof im === "string" ? "" : (im.alt || "");
+          try { n++; const name = `${String(n).padStart(2, "0")}_${fileName(src, "圖片.bin")}`; files.push({ name: `${dir}/圖片/${name}`, data: await fetchBytes(src) }); md += `\n![${alt}](${dir}/圖片/${name})\n`; }
+          catch (e) { skipped.push(`${it.title} 圖片：${src}（${e.message}）`); }
+        }
+      }
+      md += "\n";
+    }
+    if (opts.md) files.push({ name: "合併.md", data: enc.encode(md) });
+    if (skipped.length) files.push({ name: "README.txt", data: enc.encode(`以下檔案抓不到，沒有放進來：\n\n${skipped.join("\n")}\n\n常見原因：網址是佔位的 #、檔案在另一台主機且不允許跨來源讀取、或用 file:// 開啟 Portal。`) });
+    if (!files.length) throw new Error("沒有可以打包的內容，請至少勾一種內容");
+    return { blob: makeZip(files), skipped };
+  }
+
+  /* 最簡單的 zip 寫法（只儲存不壓縮），不用外部套件 */
+  const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function makeZip(files) {
+    const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
+    const d = new Date(), dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    for (const f of files) {
+      const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true); lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), name, f.data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true); ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true); ch.setUint16(28, name.length, true);
+      ch.setUint16(30, 0, true); ch.setUint16(32, 0, true); ch.setUint16(34, 0, true); ch.setUint16(36, 0, true); ch.setUint32(38, 0, true); ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      offset += 30 + name.length + size;
+    }
+    const cdSize = central.reduce((n, p) => n + p.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(4, 0, true); end.setUint16(6, 0, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, offset, true); end.setUint16(20, 0, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+  }
+  function recTree(items, depth) {
+    const groups = new Map(), leaves = [];
+    for (const it of items) { const p = it.path || []; if (p.length > depth) { const k = p[depth]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); } else leaves.push(it); }
+    const byDate = (x, y) => String(y.date || "").localeCompare(String(x.date || ""));
+    let keys = [...groups.keys()];
+    if (keys.length && keys.every(k => /^\d/.test(k))) keys.sort((x, y) => y.localeCompare(x, "zh-Hant", { numeric: true }));
+    let html = leaves.length ? `<div class="recs">${leaves.sort(byDate).map(rec).join("")}</div>` : "";
+    /* 第一層固定展開；更深的層，筆數少（≤ 4）就直接展開，省得一直點 */
+    for (const k of keys) html += `<details class="grp" ${depth === 0 || groups.get(k).length <= 4 ? "open" : ""}><summary>${icon("chevron")}${esc(k)}<span class="n">${groups.get(k).length}</span></summary><div class="body">${recTree(groups.get(k), depth + 1)}</div></details>`;
+    return html;
+  }
+  function rec(it) {
+    const extras = Object.keys(it).filter(k => !SKIP.has(k) && it[k] != null && typeof it[k] !== "object");
+    const chip = k => { const v = String(it[k]); const cls = k === "status" ? (v === "現役" ? "on" : v === "停用" ? "off" : "") : ""; return `<span class="${cls}">${META_LABELS[k] ? esc(META_LABELS[k]) + " " : ""}${esc(v)}</span>`; };
+    /* 花費：有 budget 或 spent 就顯示，兩個都有時算差額（超支橘色、省下綠色） */
+    let cost = "";
+    if (it.budget != null || it.spent != null) {
+      const diff = (it.budget != null && it.spent != null) ? it.spent - it.budget : null;
+      cost = `<div class="cost">${it.budget != null ? `<span><i>預估</i>${money(it.budget)}</span>` : ""}${it.spent != null ? `<span><i>實際</i>${money(it.spent)}</span>` : `<span class="todo"><i>實際</i>尚未記錄</span>`}${diff != null ? `<span class="${diff > 0 ? "over" : "under"}">${diff > 0 ? "超支 " : "省下 "}${money(Math.abs(diff))}</span>` : ""}</div>`;
+    }
+    /* 圖片：images 可以是字串或 { src, alt } 的陣列，點縮圖開原圖 */
+    const imgs = Array.isArray(it.images) && it.images.length
+      ? `<div class="imgs">${it.images.map(im => { const src = typeof im === "string" ? im : im.src, alt = typeof im === "string" ? "" : (im.alt || ""); return `<a href="${esc(src)}" target="_blank" rel="noopener" title="${esc(alt)}"><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy"></a>`; }).join("")}</div>`
+      : "";
+    const inner = `<div class="t">${esc(it.title)}</div>${it.date ? `<div class="d">${esc(it.date)}</div>` : ""}${it.summary ? `<div class="s">${esc(it.summary)}</div>` : ""}${cost}${imgs}
+      <div class="m">${(it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("")}${extras.map(chip).join("")}</div>`;
+    /* 有圖片時卡片本身不是連結（不然點縮圖會跟卡片連結打架），改在底部放「開啟」 */
+    const di = `data-i="${it.__i ?? ""}"`, pick = `<span class="pick" aria-hidden="true">${icon("check")}</span>`;
+    if (imgs) return `<div class="rec" ${di}>${pick}${inner}${it.url ? `<a class="open" href="${esc(it.url)}" target="_blank" rel="noopener">${icon("external")}開啟</a>` : ""}</div>`;
+    return it.url ? `<a class="rec" ${di} href="${esc(it.url)}" target="_blank" rel="noopener">${pick}${inner}</a>` : `<div class="rec" ${di}>${pick}${inner}</div>`;
+  }
+
+  /* 對話視窗：打 OpenAI 相容的 chat/completions，每個專案一份本機紀錄 */
+  function renderChat(el, s, c, a) {
+    const endpoint = s.endpoint || (c.server && c.server.url ? c.server.url.replace(/\/$/, "") + "/chat/completions" : "");
+    const projects = (s.projects && s.projects.length) ? s.projects : [{ key: "general", label: "一般", system: "" }];
+    let cur = projects[0].key, busy = false;
+    const proj = () => projects.find(p => p.key === cur) || projects[0];
+    const key = () => `omnis.chat.${a.id}.${cur}`;
+    const load = () => { try { return JSON.parse(localStorage.getItem(key()) || "[]"); } catch { return []; } };
+    // 存最近 40 則；圖片只留最近 6 則的（localStorage 約 5 MB），還是太大就整串去圖再存
+    const save = m => {
+      const keep = m.slice(-40).map((x, i, arr) => (x.images && i < arr.length - 6) ? { ...x, images: undefined, content: x.content + "（附圖未保存）" } : x);
+      try { localStorage.setItem(key(), JSON.stringify(keep)); }
+      catch { try { localStorage.setItem(key(), JSON.stringify(keep.map(x => x.images ? { ...x, images: undefined } : x))); } catch {} }
+    };
+    // 模型可選（s.models）；s.auth = true 時要先輸入 API 金鑰，只存在這台瀏覽器
+    const models = (s.models && s.models.length) ? s.models : (s.model ? [{ id: s.model, label: s.model }] : []);
+    const pref = k => { try { return localStorage.getItem(`omnis.chat.${a.id}.${k}`) || ""; } catch { return ""; } };
+    const setPref = (k, v) => { try { v ? localStorage.setItem(`omnis.chat.${a.id}.${k}`, v) : localStorage.removeItem(`omnis.chat.${a.id}.${k}`); } catch {} };
+    let model = models.some(m => m.id === pref("model")) ? pref("model") : (models[0] ? models[0].id : "default");
+    el.innerHTML = `<div class="chat">
+      <div class="chat-top">
+        <label>專案<select data-proj>${projects.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join("")}</select></label>
+        ${models.length > 1 ? `<label>模型<select data-model>${models.map(m => `<option value="${esc(m.id)}"${m.id === model ? " selected" : ""}>${esc(m.label || m.id)}</option>`).join("")}</select></label>` : ""}
+        <span class="ep" title="${esc(endpoint)}">${models.length > 1 ? "" : esc(model)}${endpoint ? " · " + esc(endpoint) : " · 未設定 endpoint"}</span>
+        ${s.think ? `<label class="think" title="打開：模型先推理再回答，較準但慢；關閉：直接回答"><input type="checkbox" data-think${pref("think") ? " checked" : ""}>深入思考</label>` : ""}
+        ${s.auth ? `<button class="btn" type="button" data-key>${icon("shield")}<span>API 金鑰</span></button>` : ""}
+        <button class="btn" type="button" data-clear>${icon("x")}<span>清空這個專案的對話</span></button>
+      </div>
+      <div class="msgs" aria-live="polite"></div>
+      <div class="chat-pics" data-pics></div>
+      <form class="chat-form">${models.some(m => m.vision) ? `<button class="btn" type="button" data-attach title="附加圖片（也可以直接貼上或拖曳）；會改用能看圖的模型">${icon("image")}<span>圖片</span></button><input type="file" accept="image/*" multiple hidden data-file>` : ""}<textarea rows="1" placeholder="輸入訊息，Enter 送出，Shift+Enter 換行" aria-label="訊息"></textarea><button class="btn primary" type="submit">${icon("send")}<span>送出</span></button></form>
+    </div>`;
+    const msgs = $(".msgs", el), form = $(".chat-form", el), ta = $("textarea", el), sel = $("[data-proj]", el);
+    const bubble = (role, text) => `<div class="msg ${role}">${esc(text)}</div>`;
+    // 一則對話紀錄：附圖縮圖、可展開的思考過程、內文
+    const msgHtml = x => `<div class="msg ${x.role}">${x.images && x.images.length ? `<div class="imgs">${x.images.map(u => `<img src="${esc(u)}" alt="附圖">`).join("")}</div>` : ""}${x.reasoning ? `<details class="thought"><summary>思考過程（${x.reasoning.length} 字）</summary><div>${esc(x.reasoning)}</div></details>` : ""}${esc(x.content)}</div>`;
+    // 等待中：跳動的點點，後面接狀態文字（載入中／思考中＋思考內容）
+    const waiting = (label, detail = "") => `<div class="msg wait"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>${esc(label)}${detail ? "\n" + esc(detail) : ""}</div>`;
+    const draw = (extra = "") => {
+      const m = load();
+      msgs.innerHTML = (m.length ? m.map(msgHtml).join("") : bubble("sys", `跟「${proj().label}」的模型對話。紀錄只存在這台瀏覽器。${s.notice ? "\n" + s.notice : ""}`)) + extra;
+      msgs.scrollTop = msgs.scrollHeight;
+    };
+    draw();
+    sel.onchange = () => { cur = sel.value; draw(); };
+    if ($("[data-model]", el)) $("[data-model]", el).onchange = e => { model = e.target.value; setPref("model", model); if (s.warm !== false) warm(); };
+    const askKey = () => { const v = prompt("輸入 API 金鑰（向負責人索取；只存在這台瀏覽器，留空 = 清除）", ""); if (v !== null) { setPref("key", v.trim()); toast(v.trim() ? "已存金鑰" : "已清除金鑰"); } };
+    if ($("[data-key]", el)) $("[data-key]", el).onclick = askKey;
+    if ($("[data-think]", el)) $("[data-think]", el).onchange = e => setPref("think", e.target.checked ? "1" : "");
+    // 圖片：縮到最長邊 1280px、轉 JPEG（/v1 請求上限 4 MB）；附圖時自動換成能看圖的模型
+    let pics = [];
+    const picsBox = $("[data-pics]", el);
+    const drawPics = () => { picsBox.innerHTML = pics.map((u, i) => `<div class="pic"><img src="${esc(u)}" alt="待送出的圖片"><button type="button" data-rm="${i}" aria-label="移除這張圖">×</button></div>`).join(""); };
+    picsBox.onclick = e => { const b = e.target.closest("[data-rm]"); if (b) { pics.splice(+b.dataset.rm, 1); drawPics(); } };
+    const shrink = async file => {
+      const bmp = await createImageBitmap(file); const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", 0.85);
+    };
+    const addPics = async files => {
+      const imgs = [...files].filter(f => f.type.startsWith("image/")); if (!imgs.length) return;
+      if (!models.some(m => m.vision)) { toast("目前沒有能看圖的模型"); return; }
+      for (const f of imgs.slice(0, 4 - pics.length)) { try { pics.push(await shrink(f)); } catch { toast("這張圖讀不出來"); } }
+      if (imgs.length > 4) toast("一次最多 4 張圖");
+      const cur = models.find(m => m.id === model);
+      if (!(cur && cur.vision)) { const v = models.find(m => m.vision); model = v.id; setPref("model", model); const ms = $("[data-model]", el); if (ms) ms.value = model; toast(`看圖改用 ${v.label || v.id}`); if (s.warm !== false) warm(); }
+      drawPics(); ta.focus();
+    };
+    if ($("[data-attach]", el)) { $("[data-attach]", el).onclick = () => $("[data-file]", el).click(); $("[data-file]", el).onchange = e => { addPics(e.target.files); e.target.value = ""; }; }
+    ta.addEventListener("paste", e => { const f = [...(e.clipboardData?.files || [])]; if (f.some(x => x.type.startsWith("image/"))) { e.preventDefault(); addPics(f); } });
+    form.addEventListener("dragover", e => { e.preventDefault(); form.classList.add("drop"); });
+    form.addEventListener("dragleave", () => form.classList.remove("drop"));
+    form.addEventListener("drop", e => { e.preventDefault(); form.classList.remove("drop"); addPics(e.dataTransfer.files); });
+    $("[data-clear]", el).onclick = () => { try { localStorage.removeItem(key()); } catch {} draw(); };
+    ta.oninput = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px"; };
+    ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const text = ta.value.trim(); if ((!text && !pics.length) || busy) return;
+      const m = load(); m.push({ role: "user", content: text || "（請看圖）", ...(pics.length ? { images: pics } : {}) }); save(m);
+      pics = []; drawPics();
+      ta.value = ""; ta.style.height = "auto"; busy = true; draw(waiting("回應中"));
+      if (!endpoint) { busy = false; draw(bubble("err", "內容檔沒有設定 endpoint，也沒有 server.url。")); return; }
+      // 還沒出字前每秒更新等待文字：超過 4 秒多半是模型在載入
+      const t0 = Date.now(); let reply = "", thought = "";
+      const waitLabel = () => waiting(Date.now() - t0 > 4000 ? "模型載入中，第一次約需 10–50 秒" : "回應中");
+      const gpuBusyMessage = data => data?.error?.type === "gpu_busy" && typeof data.error.message === "string" ? data.error.message : "";
+      const tick = setInterval(() => { if (!reply && !thought) draw(waitLabel()); }, 1000);
+      try {
+        if (s.auth && !pref("key")) askKey();
+        const body = { model, stream: true, messages: [...(proj().system ? [{ role: "system", content: proj().system }] : []), ...m.map((x, i) => ({ role: x.role, content: x.images && x.images.length && m.slice(i + 1).filter(y => y.images && y.images.length).length < 2 ? [{ type: "text", text: x.content }, ...x.images.map(u => ({ type: "image_url", image_url: { url: u } }))] : x.content }))] };
+        // 深入思考關閉時，請模型跳過推理直接回答（各模型可在 s.models[].fast 指定用哪個等級）
+        if (s.think && !pref("think")) { const mm = models.find(x => x.id === model); body.reasoning_effort = (mm && mm.fast) || "none"; }
+        const headers = { "Content-Type": "application/json", ...(pref("key") ? { Authorization: `Bearer ${pref("key")}` } : {}) };
+        const r = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
+        if (!r.ok) {
+          let data = null;
+          try { data = await r.clone().json(); } catch {}
+          const message = gpuBusyMessage(data);
+          if (message) { busy = false; draw(bubble("err", message)); return; }
+        }
+        if (r.status === 401 || r.status === 403) { busy = false; draw(bubble("err", "金鑰不對或沒有權限（校外連線也會被擋）。按「API 金鑰」重新輸入。")); return; }
+        if (r.status === 502 || r.status === 503 || r.status === 504) { busy = false; draw(bubble("err", `模型主機沒有回應（HTTP ${r.status}）。可能在保留時段、重開機中，或還沒接上。`)); return; }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        let gpuWait = "", streamGpuError = "";
+        const paint = () => draw(reply ? bubble("assistant", reply) : (gpuWait ? waiting(gpuWait) : thought ? waiting("思考中", thought.slice(-600)) : waitLabel()));
+        if ((r.headers.get("content-type") || "").includes("text/event-stream") && r.body) {
+          // 串流：一邊收一邊畫，最多每 80ms 重畫一次
+          const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", last = 0;
+          for (;;) {
+            const { done, value } = await rd.read(); if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const lines = buf.split("\n"); buf = lines.pop();
+            for (const ln of lines) {
+              const t = ln.trim();
+              if (t.startsWith(": omnis-gpu-wait")) {
+                try {
+                  const status = JSON.parse(t.slice(": omnis-gpu-wait".length).trim());
+                  const position = Number(status.position);
+                  if (typeof status.holder === "string" && status.holder.trim() && Number.isFinite(position)) {
+                    gpuWait = `顯卡忙：${status.holder} 使用中，你排第 ${position} 位`;
+                  }
+                } catch {}
+                continue;
+              }
+              if (t.startsWith(":") || !t.startsWith("data:")) continue;
+              const d = t.slice(5).trim(); if (d === "[DONE]") continue;
+              try {
+                const data = JSON.parse(d);
+                const busyMessage = gpuBusyMessage(data);
+                if (busyMessage) { streamGpuError = busyMessage; continue; }
+                const dl = data.choices?.[0]?.delta || {};
+                reply += dl.content || ""; thought += dl.reasoning || dl.reasoning_content || "";
+              } catch {}
+            }
+            if (Date.now() - last > 80) { last = Date.now(); paint(); }
+          }
+        } else {
+          const data = await r.json();
+          const busyMessage = gpuBusyMessage(data);
+          if (busyMessage) { busy = false; draw(bubble("err", busyMessage)); return; }
+          reply = data.choices?.[0]?.message?.content ?? JSON.stringify(data).slice(0, 400);
+        }
+        if (streamGpuError) { busy = false; draw(bubble("err", streamGpuError)); return; }
+        if (!reply) reply = thought ? "（模型只產生了思考內容，沒有給出回答）" : "（模型沒有回應內容）";
+        const m2 = load(); m2.push({ role: "assistant", content: reply, ...(thought ? { reasoning: thought } : {}) }); save(m2); busy = false; draw();
+      } catch (err) {
+        busy = false; draw(bubble("err", `連不到模型（${err.message}）。確認 VM 有開、${endpoint} 可以從這個網址存取，而且 API 允許跨來源請求（CORS）。`));
+      } finally { clearInterval(tick); }
+    };
+    // 預熱：開頁或換模型時先送 1 token 請求，讓模型先載進顯卡，真正發問時不用等載入
+    const warm = () => {
+      if (!endpoint || (s.auth && !pref("key"))) return;
+      const headers = { "Content-Type": "application/json", Authorization: `Bearer ${pref("key")}` };
+      fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ model, max_tokens: 1, reasoning_effort: "none", messages: [{ role: "user", content: "hi" }] }) }).catch(() => {});
+    };
+    if (s.warm !== false) warm();
+  }
+
+  /* ── 工具 ── */
+  function toMarkdown(rows) {
+    const head = "| 分類 | 代號 | 應用 | 說明 | 狀態 | 負責人 | 入口 | 依賴 | 更新日 |\n|---|---|---|---|---|---|---|---|---|";
+    const cell = s => String(s ?? "").replace(/\|/g, "\\|");
+    return [head, ...rows.map(a => `| ${a.cat} | ${a.id} | ${cell(a.name)}${a.confidential ? "（機密）" : ""} | ${cell(a.brief)} | ${a.status} | ${cell(a.owner)} | ${cell(a.url)} | ${a.deps.join(", ")} | ${a.updated || ""} |`)].join("\n");
+  }
+  async function copy(text, msg) {
+    try { await navigator.clipboard.writeText(text); toast(msg); }
+    catch { toast("瀏覽器不允許寫入剪貼簿，請用 localhost 開啟"); }
+  }
+  let toastTimer;
+  function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200); }
+  function setView(v, after) { state.view = v; try { localStorage.setItem("omnis.view", v); } catch {} $("#v-cards").setAttribute("aria-pressed", String(v === "cards")); $("#v-table").setAttribute("aria-pressed", String(v === "table")); after(); }
+
+  /* ── 事件 ── */
+  $("#q").oninput = e => { state.q = e.target.value; render(); };
+  window.addEventListener("hashchange", () => { parseHash(); if (location.hash.includes("gap=1")) { state.onlyGap = true; state.mode = "table"; } state.q = ""; $("#q").value = ""; render(); window.scrollTo(0, 0); });
+  document.addEventListener("keydown", e => {
+    const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+    if (e.key === "Escape") { if (document.body.classList.contains("nav-open")) closeNav(); else if (state.q) { state.q = ""; $("#q").value = ""; render(); } }
+    if (e.key === "/" && !typing) { e.preventDefault(); $("#q").focus(); }
+  });
+
+  /* 資料檢查 */
+  (function lint() {
+    const seen = new Set(), problems = [];
+    for (const k of Object.keys(CATS)) { const p = CATS[k].parent; if (p && !CATS[p]) problems.push(`分類 ${k} 的 parent ${p} 不存在`); if (!ICONS[CATS[k].icon]) problems.push(`分類 ${k} 的 icon「${CATS[k].icon}」不在圖示庫`); }
+    for (const a of APPS) {
+      if (seen.has(a.id)) problems.push(`重複的 id：${a.id}`); seen.add(a.id);
+      if (!CATS[a.cat]) problems.push(`${a.id} 的分類 ${a.cat} 不在 OMNIS_CATEGORIES`);
+      if (!STATUSES.includes(a.status)) problems.push(`${a.id} 的狀態「${a.status}」不在 OMNIS_STATUSES`);
+      for (const d of a.deps) if (!byId[d]) problems.push(`${a.id} 依賴不存在的 ${d}`);
+    }
+    if (problems.length) { console.warn("[OMNIS 對帳表檢查]\n" + problems.join("\n")); toast(`對帳表有 ${problems.length} 個問題，請看主控台`); }
+  })();
+
+  parseHash(); if (location.hash.includes("gap=1")) { state.onlyGap = true; state.mode = "table"; }
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+{
+"說明": "每一頁：key 是代號，截圖在 ../screens/<key>.jpg（第二個狀態是 <key>.2.jpg）；hash 是 system.html／portal.html／eeclass.html 後面接的網址；review 1 表示等負責人看。",
+"groups": [
+ ["入口", [
+  {"key": "home", "label": "首頁", "app": "portal", "hash": "#/"},
+  {"key": "cats", "label": "分類頁", "app": "portal", "hash": "#/TOOL", "states": [["工具", "#/TOOL"], ["學習", "#/LEARNING"], ["網頁應用", "#/WEBAPP"], ["產學", "#/INDUSTRY"], ["系統", "#/SYSTEM"]]},
+  {"key": "table", "label": "應用對帳表", "app": "portal", "hash": "#/table"}
+ ]],
+ ["登入與權限", [
+  {"key": "login", "label": "登入", "app": "next", "hash": "#/login", "states": [["正常", "#/login"], ["受邀帳號", "#/login/invite"], ["打錯密碼", "#/login/wrong"], ["EEClass 掛掉", "#/login/offline"], ["第一次來", "#/login/pending"], ["登入成功", "#/login/done"]], "review": 1},
+  {"key": "me", "label": "我的帳號與金鑰", "app": "next", "hash": "#/me/keys", "review": 1}
+ ]],
+ ["歷年課程", [
+  {"key": "course", "label": "學期總覽", "app": "next", "hash": "#/course/home", "states": [["全部", "#/course/home"], ["單一課程", "#/course/c"]], "review": 1},
+  {"key": "course-week", "label": "單週整合", "app": "next", "hash": "#/course/week", "review": 1},
+  {"key": "course-upload", "label": "上傳筆記", "app": "next", "hash": "#/course/upload", "review": 1},
+  {"key": "course-search", "label": "搜尋", "app": "next", "hash": "#/course/search", "review": 1}
+ ]],
+ ["知識蒸餾", [
+  {"key": "note", "label": "總覽", "app": "next", "hash": "#/note/home", "review": 1},
+  {"key": "note-week", "label": "單週筆記", "app": "next", "hash": "#/note/week", "review": 1},
+  {"key": "note-progress", "label": "蒸餾進度", "app": "next", "hash": "#/note/progress", "review": 1},
+  {"key": "note-map", "label": "知識圖", "app": "next", "hash": "#/note/map", "review": 1},
+  {"key": "note-settings", "label": "設定", "app": "next", "hash": "#/note/settings", "review": 1}
+ ]],
+ ["VoxLink", [
+  {"key": "vox-status", "label": "服務狀態", "app": "next", "hash": "#/vox/status", "states": [["總覽", "#/vox/status"], ["健康", "#/vox/status/health"], ["佇列", "#/vox/status/queue"], ["排程", "#/vox/status/schedule"], ["用量", "#/vox/status/usage"]]},
+  {"key": "vox", "label": "錄音與上傳", "app": "next", "hash": "#/vox/home", "states": [["開始", "#/vox/home"], ["上傳過程", "#/vox/home", "upload"], ["五種狀態", "#/vox/states"]]},
+  {"key": "vox-records", "label": "紀錄", "app": "next", "hash": "#/vox/records", "review": 1},
+  {"key": "vox-schedule", "label": "課表", "app": "next", "hash": "#/vox/schedule"},
+  {"key": "vox-settings", "label": "設定", "app": "next", "hash": "#/vox/settings"},
+  {"key": "vox-help", "label": "說明", "app": "next", "hash": "#/vox/help"}
+ ]],
+ ["地端 LLM", [
+  {"key": "llm", "label": "模型", "app": "next", "hash": "#/llm/models"},
+  {"key": "chat", "label": "對話", "app": "next", "hash": "#/llm/chat", "states": [["開始", "#/llm/chat"], ["選專案", "#/llm/chat/pick"], ["選模型", "#/llm/chat/model"], ["工具", "#/llm/chat/tools"], ["指令", "#/llm/chat/slash"], ["工作中", "#/llm/chat/working"], ["完成", "#/llm/chat/demo"], ["看變更", "#/llm/chat/panel"], ["載入", "#/llm/chat/splash"]], "review": 1},
+  {"key": "llm-status", "label": "服務狀態", "app": "next", "hash": "#/llm/status", "states": [["總覽", "#/llm/status"], ["健康", "#/llm/status/health"], ["佇列", "#/llm/status/queue"], ["排程", "#/llm/status/schedule"], ["用量", "#/llm/status/usage"]]},
+  {"key": "llm-download", "label": "下載", "app": "next", "hash": "#/llm/download"},
+  {"key": "llm-help", "label": "說明", "app": "next", "hash": "#/llm/help"}
+ ]],
+ ["管理後台", [
+  {"key": "admin", "label": "應用總覽", "app": "next", "hash": "#/admin/apps", "states": [["全部", "#/admin/apps"], ["單一應用", "#/admin/app/TOOL-01"]]},
+  {"key": "admin-res", "label": "資源監控", "app": "next", "hash": "#/admin/resources"},
+  {"key": "admin-queue", "label": "佇列與排程", "app": "next", "hash": "#/admin/queue"},
+  {"key": "admin-hosts", "label": "主機與模型", "app": "next", "hash": "#/admin/hosts"},
+  {"key": "admin-tools", "label": "工具箱", "app": "next", "hash": "#/admin/tools", "review": 1},
+  {"key": "admin-access", "label": "成員與權限", "app": "next", "hash": "#/admin/access", "review": 1}
+ ]],
+ ["其他應用", [
+  {"key": "eeclass", "label": "EEClass 課程包", "app": "eeclass", "hash": "", "states": [["申請", ""]]},
+  {"key": "tool-03", "label": "課程知識鏈轉 SKILLS", "app": "next", "hash": "#/tool/TOOL-03"},
+  {"key": "tool-04", "label": "地端 OCR 與掃描件結構化提取器", "app": "next", "hash": "#/tool/TOOL-04"},
+  {"key": "learning-02", "label": "SKILLS / PLUGIN 包", "app": "portal", "hash": "#/LEARNING-02"},
+  {"key": "learning-04", "label": "EEClass 課程包與行事曆", "app": "portal", "hash": "#/LEARNING-04"},
+  {"key": "learning-05", "label": "計劃案", "app": "portal", "hash": "#/LEARNING-05"},
+  {"key": "webapp-01", "label": "SDGS", "app": "portal", "hash": "#/WEBAPP-01"},
+  {"key": "webapp-02", "label": "STATAI", "app": "portal", "hash": "#/WEBAPP-02"},
+  {"key": "webapp-03", "label": "股市／期貨／比特幣 研究報告", "app": "portal", "hash": "#/WEBAPP-03"},
+  {"key": "webapp-04", "label": "旅遊", "app": "portal", "hash": "#/WEBAPP-04"},
+  {"key": "webapp-05", "label": "試衣間", "app": "portal", "hash": "#/WEBAPP-05"},
+  {"key": "industry-01", "label": "COMPEQ", "app": "portal", "hash": "#/INDUSTRY-01"},
+  {"key": "industry-02", "label": "麥味登", "app": "portal", "hash": "#/INDUSTRY-02"},
+  {"key": "system-01", "label": "監控分析", "app": "portal", "hash": "#/SYSTEM-01"},
+  {"key": "system-03", "label": "算力排程與任務佇列", "app": "portal", "hash": "#/SYSTEM-03"},
+  {"key": "system-05", "label": "自動化排程與通知中樞", "app": "portal", "hash": "#/SYSTEM-05"},
+  {"key": "system-06", "label": "產學工作區隔離與稽核", "app": "portal", "hash": "#/SYSTEM-06"},
+  {"key": "system-07", "label": "微服務狀態與容器控制台", "app": "portal", "hash": "#/SYSTEM-07"}
+ ]]
+],
+"redirect": {"#/TOOL-01": "#/llm/models", "#/TOOL-02": "#/vox/status", "#/TOOL-03": "#/tool/TOOL-03", "#/TOOL-04": "#/tool/TOOL-04", "#/LEARNING-01": "#/note/home", "#/LEARNING-03": "#/course/home", "#/SYSTEM-02": "#/admin/access", "#/SYSTEM-04": "#/admin/tools", "#/admin": "#/admin/apps", "#/admin/overview": "#/admin/apps", "#/admin/compute": "#/admin/resources", "#/admin/voxlink": "#/vox/status/queue", "#/admin/access": "#/admin/access", "#/admin/services": "#/admin/apps"}
+}

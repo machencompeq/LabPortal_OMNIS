@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import urllib.parse
+from importlib import import_module
 from pathlib import Path
 
 import markdown
@@ -93,6 +94,9 @@ def chip(text):
 
 def build(data, cats, apps):
     docs = data["文件"]
+    for d in docs:
+        if d.get("自動"):   # 施工單的進度直接問檢查工具，不靠人改數字
+            d["完成"], d["共"] = import_module("照圖檢查").progress()
     index = {d["檔"]: i for i, d in enumerate(docs)}
     names = {a["id"]: a["name"] for a in apps}
     for i, d in enumerate(docs):

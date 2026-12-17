@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<script>
+(function(){
+  var APP = "next";
+  // srcdoc 文件的網址是 about:srcdoc；原程式用 replaceState 改 #，這裡讓它只改 # 不出錯
+  ['replaceState','pushState'].forEach(function(m){
+    var o = history[m].bind(history);
+    history[m] = function(s, t, u){
+      try { return o(s, t, u); } catch (e) {
+        var base = location.href.split('#')[0], v = u == null ? '' : String(u), i = v.indexOf('#');
+        try { return o(s, t, i >= 0 ? base + v.slice(i) : base); } catch (e2) {}
+      }
+    };
+  });
+  // 複製版不連任何伺服器：有示範資料的回示範資料，其餘當作連不上
+  var realFetch = window.fetch ? window.fetch.bind(window) : null;
+  window.fetch = function(input, init){
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (window.__omnisMock) { var r = window.__omnisMock(url, init || {}); if (r) return r; }
+    if (/^(data|blob):/.test(url) && realFetch) return realFetch(input, init);
+    return Promise.reject(new TypeError('Failed to fetch'));
+  };
+  function post(m){ m.omnis = 1; m.app = APP; try { parent.postMessage(m, '*'); } catch (e) {} }
+  window.__omnisNote = function(text){ post({ type: 'note', text: text }); };
+  window.__omnisOpen = function(target, hash){ post({ type: 'open', target: target, hash: hash }); };
+  addEventListener('hashchange', function(){ post({ type: 'route', hash: location.hash }); });
+  addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ post({ type: 'ready', hash: location.hash }); }, 0); });
+  addEventListener('click', function(ev){
+    if (ev.defaultPrevented) return;
+    var a = ev.target && ev.target.closest && ev.target.closest('a[href]');
+    if (!a) return;
+    var h = a.getAttribute('href') || '';
+    if (a.hasAttribute('data-portal')) { ev.preventDefault(); post({ type: 'open', target: 'portal', hash: a.getAttribute('data-portal') || '#/' }); return; }
+    if (a.hasAttribute('download') || /^blob:/.test(h)) { ev.preventDefault(); post({ type: 'note', text: '複製版不提供下載（原本會下載：' + (a.getAttribute('download') || '檔案') + '）' }); return; }
+    if (h.charAt(0) === '#') { ev.preventDefault(); if (h === '#') return; if (location.hash !== h) location.hash = h; else window.scrollTo(0, 0); return; }
+    var m = h.match(/^\/(voxlink|eeclass-pack|design-preview\.html)\/?(#.*)?$/);
+    if (m) { ev.preventDefault(); post({ type: 'open', target: m[1], hash: m[2] || '' }); return; }
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(h) || h.charAt(0) === '/') { ev.preventDefault(); post({ type: 'note', text: '這個入口在實驗室伺服器上，複製版不開：' + h }); return; }
+    if (!a.target) { ev.preventDefault(); window.open(h, '_blank', 'noopener'); }
+  });
+  addEventListener('message', function(ev){
+    var d = ev.data; if (!d || !d.omnisGo) return;
+    var act = window.__omnisAct || {};
+    if (act.before) try { act.before(d); } catch (e) {}
+    var h = d.hash || '', cur = location.hash;
+    if (h !== cur && !(h === '' && (cur === '' || cur === '#'))) location.hash = h; else window.scrollTo(0, 0);
+    if (d.wide) document.documentElement.classList.add('wide');
+    if (d.action && act[d.action]) setTimeout(function(){ try { act[d.action](); } catch (e) {} }, 80);
+  });
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OMNIS 新版介面提案</title>
+<link rel="stylesheet" href="system.css">
+</head>
+<body>
+<header class="top">
+  <button class="icon-btn" id="nav-toggle" aria-label="開啟選單" aria-expanded="false" aria-controls="nav"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a class="logo" href="#/" data-portal="#/" aria-label="OMNIS 首頁"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#omnis-mark"/></svg><span class="word">OMNIS</span><span class="sub">Operational Monitoring &amp; Network Intelligence System</span></a>
+  <nav class="crumbs" id="crumbs"></nav>
+  <span class="sp"></span>
+  <span class="demo-tag">示範資料</span><a class="icon-btn" href="#/me/keys" title="我的帳號與金鑰" aria-label="我的帳號與金鑰"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/></svg></a>
+</header>
+<div class="scrim" id="scrim"></div>
+<nav class="nav" id="nav" aria-label="主選單">
+  <div class="nav-head"><a class="logo" href="#/" data-portal="#/"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><use href="#omnis-mark"/></svg><span class="word">OMNIS</span></a><button class="icon-btn" id="nav-close" aria-label="關閉選單"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="nav-body" id="nav-body"></div>
+  <div class="nav-foot">資料正本 portal/apps.js<br>© 2026 Ming-An Chen</div>
+</nav>
+<main class="wrap" id="view"></main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="omnis-mark"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20 20 4M20 20 35.22 15.06M20 20 29.4 32.94M20 20 10.6 32.94M20 20 4.78 15.06" stroke="currentColor" stroke-width="1.4" stroke-opacity=".45" fill="none"/><g fill="currentColor"><circle cx="20" cy="4" r="2.6"/><circle cx="35.22" cy="15.06" r="2.6"/><circle cx="29.4" cy="32.94" r="2.6"/><circle cx="10.6" cy="32.94" r="2.6"/><circle cx="4.78" cy="15.06" r="2.6"/></g><circle cx="20" cy="20" r="3.6" fill="#0E7C86"/></g></defs></svg>
+<div class="tip" id="tip"></div>
+<script src="system.js"></script>
+</body>
+</html>
