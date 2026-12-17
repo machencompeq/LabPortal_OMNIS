@@ -250,6 +250,7 @@ body.chat-mode .site-foot{display:none}
 .cx-pics{display:flex; gap:8px; flex-wrap:wrap; padding:4px 0 8px}
 .cx-pics:empty{display:none}
 .cx-pics .pic{position:relative}
+.cx-pics .pic .cx-refkind{position:absolute; left:4px; bottom:4px; padding:2px 6px; font-size:11px; line-height:1.4; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); cursor:pointer}
 .cx-pics img{width:56px; height:56px; object-fit:cover; border-radius:10px; border:1px solid var(--line); display:block}
 .cx-pics button{position:absolute; top:-6px; right:-6px; width:20px; height:20px; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center}
 .cx-pics button svg{width:12px; height:12px}

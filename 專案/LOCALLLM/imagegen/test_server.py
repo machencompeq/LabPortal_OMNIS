@@ -274,6 +274,34 @@ class ServerTests(unittest.TestCase):
         self.wait_done(job["id"])
         self.assertIsNone(eng.render_kw[-1]["control"])
 
+    def test_refs_passthrough_and_validation(self):
+        self.start()
+        eng = FakeEngine()
+        eng.SUPPORTS_REFS = eng.SUPPORTS_EDIT = True
+        eng.REF_KINDS = ("style", "face")
+        eng.REF_SCALE_RANGE = (0.2, 1.0)
+        self.jobs.engines["realvis"] = eng
+        pic = "data:image/png;base64," + self.png_b64()
+        base = {"prompt": "人像", "model": "realvis"}
+        ok = [{"image": pic, "kind": "style"}, {"image": pic, "kind": "face"}]
+        cases = [({**base, "refs": []}, 202), ({**base, "refs": ok}, 202), ({**base, "refs": ok * 3}, 400),
+                 ({**base, "refs": [{"image": pic, "kind": "pose"}]}, 400), ({**base, "refs": [{"image": "zz", "kind": "face"}]}, 400),
+                 ({**base, "refs": ["x"]}, 400), ({**base, "refs": "x"}, 400),
+                 ({**base, "refs": ok, "ref_scale": 3}, 400), ({**base, "refs": ok, "ref_scale": "a"}, 400),
+                 ({**base, "model": "zimage", "refs": ok}, 400),
+                 ({**base, "mode": "edit", "strength": 0.5, "image": pic, "refs": ok, "ref_scale": 0.4}, 202)]
+        for body, code in cases:
+            self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, {k: str(v)[:40] for k, v in body.items()})
+        status, job = call(self.port, "POST", "/v1/images/jobs", {**base, "refs": ok, "ref_scale": 0.5})
+        self.wait_done(job["id"])
+        kw = eng.render_kw[-1]
+        self.assertEqual([k for k, _ in kw["refs"]], ["style", "face"])
+        self.assertEqual(kw["ref_scale"], 0.5)
+        self.assertEqual(self.jobs.jobs[job["id"]]["refs"], [])           # 用完即丟
+        status, job = call(self.port, "POST", "/v1/images/jobs", base)
+        self.wait_done(job["id"])
+        self.assertNotIn("refs", eng.render_kw[-1])
+
     def test_tryon_disabled_without_engine(self):
         self.start()
         body = {"prompt": "a", "mode": "tryon", "image": self.png_b64()}

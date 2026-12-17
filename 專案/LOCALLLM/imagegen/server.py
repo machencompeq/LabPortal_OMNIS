@@ -19,6 +19,8 @@ API（工作制：送出後立刻回 ID，回頭查；排隊再久也不會撞�
 再用 RealVisXL inpaint 只重畫遮罩內；找不到衣服就回 error，不占顯卡。
 依文字局部重繪（mode=inpaint）：帶 image、target（要改哪裡，中英文都可）與 prompt（要畫成什麼）。Grounding DINO 找位置、
 SAM 2.1 切遮罩（CPU），再用同一條 inpaint 重畫；找不到就回 error，不占顯卡。
+文字生圖與圖生圖（只有 RealVisXL）可帶 refs：[{"image", "kind": "style"|"face"}] 最多 4 張與 ref_scale 0.2–1.0
+（IP-Adapter：風格／內容、人臉兩個 adapter 同時掛，參考圖只在記憶體，用完即丟）。
 tryon、inpaint 可再帶 control="canny"（保留原圖輪廓）與 control_scale 0.2–1.0（ControlNet Union SDXL promax，第一次用才載入）。
 
 只用標準函式庫＋Pillow＋engine.py；用 imagegen 的 venv 跑：.venv\\Scripts\\python.exe server.py
@@ -44,6 +46,8 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("IMAGEGEN_PORT", "11438"))
 MAX_QUEUE = 10                 # 排隊上限（不含正在做的）
 MAX_PROMPT = 1000              # 字
+MAX_REFS = 4                   # 參考圖張數上限
+MAX_BODY = 16 * 1024 * 1024    # 請求本體上限（多張參考圖會比單張大）
 MAX_TARGET = 100               # 局部重繪「要改哪裡」的描述，字
 MAX_N = 4                      # 一次最多幾張
 GPU_WAIT_S = 1800              # 最多等顯卡多久
@@ -63,7 +67,7 @@ def log(msg: str) -> None:
     print(time.strftime("%Y-%m-%dT%H:%M:%S"), msg, flush=True)
 
 
-def decode_image(data, width: int, height: int):
+def decode_image(data, width: int, height: int, fit: bool = True):
     """上傳圖片 → PIL RGB，置中裁切後縮放成 width×height。格式不對、太大、壞檔都回 None。"""
     import binascii
     import re
@@ -87,9 +91,20 @@ def decode_image(data, width: int, height: int):
                 return None
             img.load()
         img = ImageOps.exif_transpose(img).convert("RGB")
-        return ImageOps.fit(img, (width, height), Image.Resampling.LANCZOS)
+        return ImageOps.fit(img, (width, height), Image.Resampling.LANCZOS) if fit else img
     except (binascii.Error, ValueError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
         return None
+
+
+def decode_ref(data):
+    """參考圖 → PIL RGB，不裁切、長邊縮到 1024 以內（IP-Adapter 自己會處理成 224）。不合格回 None。"""
+    from PIL import Image, ImageOps
+
+    img = decode_image(data, 16, 16, fit=False)
+    if img is None:
+        return None
+    img.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+    return img
 
 
 class LeaseLost(Exception):
@@ -158,6 +173,28 @@ class Jobs:
             if init_image is None:
                 return 400, {"error": {"message": "圖片讀不出來（只收 JPEG、PNG、WebP，3 MB、1600 萬像素以內）",
                                        "type": "invalid_request"}}
+        refs, ref_scale = [], None
+        if body.get("refs") not in (None, [], ""):
+            eng = self.engines.get(model)
+            if mode not in ("generate", "edit") or not getattr(eng, "SUPPORTS_REFS", False):
+                return 400, {"error": {"message": "參考圖只支援 RealVisXL 的文字生圖與圖生圖", "type": "invalid_request"}}
+            raw = body["refs"]
+            if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_REFS:
+                return 400, {"error": {"message": f"參考圖 1 到 {MAX_REFS} 張", "type": "invalid_request"}}
+            for r in raw:
+                kind = r.get("kind") if isinstance(r, dict) else None
+                pic = decode_ref(r.get("image")) if isinstance(r, dict) else None
+                if kind not in eng.REF_KINDS or pic is None:
+                    return 400, {"error": {"message": "參考圖要有 kind（style 或 face）和讀得出來的 image（JPEG、PNG、WebP）",
+                                           "type": "invalid_request"}}
+                refs.append((kind, pic))
+            lo, hi = eng.REF_SCALE_RANGE
+            try:
+                ref_scale = float(body.get("ref_scale", 0.6))
+            except (TypeError, ValueError):
+                ref_scale = -1.0
+            if not lo <= ref_scale <= hi:
+                return 400, {"error": {"message": f"ref_scale 要在 {lo} 到 {hi}", "type": "invalid_request"}}
         control, control_scale = None, None
         if mode in ("tryon", "inpaint") and body.get("control") not in (None, "", "off"):
             eng = self.engines[model]
@@ -191,7 +228,7 @@ class Jobs:
                 return 429, {"error": {"message": "生圖排隊已滿，請稍後再試", "type": "queue_full"}}
             job = {"id": uuid.uuid4().hex[:12], "status": "queued", "prompt": prompt, "width": width,
                    "height": height, "n": n, "seed": seed, "model": model, "mode": mode,
-                   "init_image": init_image, "strength": strength, "part": part, "target": target, "control": control, "control_scale": control_scale, "mask": None, "created": time.time(), "message": "", "images": []}
+                   "init_image": init_image, "strength": strength, "part": part, "target": target, "control": control, "control_scale": control_scale, "refs": refs, "ref_scale": ref_scale, "mask": None, "created": time.time(), "message": "", "images": []}
             self.jobs[job["id"]] = job
             self.queue.append(job["id"])
             self.cond.notify_all()
@@ -210,7 +247,7 @@ class Jobs:
             if job_id not in self.queue:
                 return 409, {"error": {"message": "已經開始或結束，不能取消", "type": "conflict"}}
             self.queue.remove(job_id)
-            job["status"], job["message"], job["init_image"], job["mask"] = "cancelled", "已取消", None, None
+            job["status"], job["message"], job["init_image"], job["mask"], job["refs"] = "cancelled", "已取消", None, None, []
             return 200, self.view(job)
 
     def overview(self) -> dict:
@@ -304,6 +341,7 @@ class Jobs:
                             j = self.jobs[jid]
                             j["status"], j["message"], j["finished"] = "error", lease.get("reason", "等不到顯卡"), time.time()
                             j["init_image"] = j["mask"] = None
+                            j["refs"] = []
                     self.state = "idle"
                 return True
             with self.cond:     # 拿到顯卡當下排隊的全部一起做（等的期間有人取消、也有人新加入）
@@ -335,6 +373,8 @@ class Jobs:
                                          {"init_image": job["init_image"], "mask": job["mask"],
                                           "control": job["control"], "control_scale": job["control_scale"]}
                                          if job["mode"] in ("tryon", "inpaint") else {})
+                                if job["refs"]:
+                                    extra = {**extra, "refs": job["refs"], "ref_scale": job["ref_scale"]}
                                 image, used, seconds = r.render(embed, job["width"], job["height"], seed, **extra)
                                 buf = io.BytesIO()
                                 image.save(buf, format="PNG")
@@ -363,6 +403,7 @@ class Jobs:
                     self.state = "idle"
                     for jid in batch:            # 上傳的原圖用完就丟
                         self.jobs[jid]["init_image"] = self.jobs[jid]["mask"] = None
+                        self.jobs[jid]["refs"] = []
                 log(f"結束 {len(batch)} 個工作")
         return True
 
@@ -412,7 +453,7 @@ def make_handler(jobs: Jobs):
             if self.path.split("?")[0].rstrip("/") != "/v1/images/jobs":
                 return self._reply(404, {"error": {"message": "not found", "type": "not_found"}})
             length = int(self.headers.get("Content-Length") or 0)
-            if length > 4 * 1024 * 1024:
+            if length > MAX_BODY:
                 return self._reply(413, {"error": {"message": "請求太大", "type": "invalid_request"}})
             try:
                 body = json.loads(self.rfile.read(length) or b"{}")

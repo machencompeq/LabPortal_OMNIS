@@ -25,6 +25,8 @@
   const resolveUse = (text, opts) => ["tryon", "edit", "inpaint"].includes(opts.use) ? opts.use : TRYON_RE.test(text) ? "tryon" : "edit";
   /* 局部重繪／換衣服的結構控制（ControlNet canny）：0＝關，其餘是照原圖輪廓的力度。 */
   const CONTROLS = [0, 0.4, 0.6, 0.8], CONTROL_LABEL = { 0: "關", 0.4: "弱", 0.6: "中", 0.8: "強" };
+  /* 參考圖（IP-Adapter）：附的圖當參考，不是改那張圖。每張可選「風格／內容」或「人臉」，最多 4 張，強度見 REF_SCALES。 */
+  const REF_SCALES = [0.4, 0.6, 0.8], REF_SCALE_DEFAULT = 0.6, REF_KIND_LABEL = { style: "風格／內容", face: "人臉" };
   const partLabel = v => (PARTS.find(p => p[0] === v) || PARTS[0])[1];
   const SIZES = [
     ["1024x1024", "方形 1:1"], ["1152x896", "橫 9:7"], ["896x1152", "直 7:9"], ["1216x832", "橫 3:2"],
@@ -100,7 +102,7 @@
 
   /* ── 狀態 ── */
   let U = null, APP = "", CFG = {}, MODELS = [], ENDPOINT = "", TOOLS = "", AGENT = "", JOBS = "", BUDGET = 24000, readyP = null, mountTok = 0, pendingRoute = null;
-  const S = { convs: [], projects: [], cur: null, msgs: [], view: "chat", projId: null, newProj: null, search: "", openProj: new Set(), live: null, err: null, pics: [], files: [], gen: false, mode: "auto", labMode: "manual", effort: 1, net: true, newLab: "", model: "", genOpts: { n: 1, size: "1024x1024", seed: "", model: "zimage", strength: 0.6, use: "auto", part: PART_DEFAULT, target: "", control: 0 }, sideOff: false, composing: false, editInst: false };
+  const S = { convs: [], projects: [], cur: null, msgs: [], view: "chat", projId: null, newProj: null, search: "", openProj: new Set(), live: null, err: null, pics: [], files: [], picKinds: [], gen: false, mode: "auto", labMode: "manual", effort: 1, net: true, newLab: "", model: "", genOpts: { n: 1, size: "1024x1024", seed: "", model: "zimage", strength: 0.6, use: "auto", part: PART_DEFAULT, target: "", control: 0, refScale: REF_SCALE_DEFAULT }, sideOff: false, composing: false, editInst: false };
   let V = {};
   const pollers = {};   // 訊息 id → { conv, timer, fails }
   const URLS = {}, MEM = {}, REFETCH = {};
@@ -581,7 +583,9 @@
           <span class="k">張數</span>
           <div class="cx-ns">${[1, 2, 3, 4].map(n => `<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join("")}</div>
           <span class="k">附圖用途（自動＝描述像在換衣服就換衣服，例如「換成紅色大衣」；臉、頭髮、背景不會動）</span>
-          <div class="cx-ns"><button type="button" data-use="auto" aria-pressed="false">自動判斷</button><button type="button" data-use="edit" aria-pressed="false">圖生圖</button><button type="button" data-use="tryon" aria-pressed="false">換衣服</button><button type="button" data-use="inpaint" aria-pressed="false">局部重繪</button></div>
+          <div class="cx-ns"><button type="button" data-use="auto" aria-pressed="false">自動判斷</button><button type="button" data-use="edit" aria-pressed="false">圖生圖</button><button type="button" data-use="tryon" aria-pressed="false">換衣服</button><button type="button" data-use="inpaint" aria-pressed="false">局部重繪</button><button type="button" data-use="ref" aria-pressed="false">參考圖</button></div>
+          <span class="k" data-refrow>參考強度（參考圖用：每張圖在縮圖上選「風格／內容」或「人臉」，最多 4 張；數字越大越像參考圖）</span>
+          <div class="cx-ns" data-refrow>${REF_SCALES.map(v => `<button type="button" data-refscale="${v}" aria-pressed="false">${v}</button>`).join("")}</div>
           <span class="k" data-targetrow>要改哪裡（寫物件或區域，例如「牛仔褲」「背景」「桌上的杯子」；描述欄寫要畫成什麼）</span>
           <div class="cx-seed" data-targetrow><input type="text" maxlength="100" placeholder="例如：背景" data-target aria-label="要改哪裡"></div>
           <span class="k" data-partrow>換哪一塊（只有自己選「換衣服」才用；自動判斷會從描述猜）</span>
@@ -641,7 +645,8 @@
         if (b.dataset.gmodel) { if (GMODELS.some(m => m[0] === b.dataset.gmodel)) S.genOpts.model = b.dataset.gmodel; }
         else if (b.dataset.size) S.genOpts.size = b.dataset.size;
         else if (b.dataset.n) S.genOpts.n = +b.dataset.n;
-        else if (b.dataset.use) { if (["auto", "edit", "tryon", "inpaint"].includes(b.dataset.use)) S.genOpts.use = b.dataset.use; }
+        else if (b.dataset.use) { if (["auto", "edit", "tryon", "inpaint", "ref"].includes(b.dataset.use)) S.genOpts.use = b.dataset.use; }
+        else if (b.dataset.refscale) { if (REF_SCALES.includes(+b.dataset.refscale)) S.genOpts.refScale = +b.dataset.refscale; }
         else if (b.dataset.ctl != null) { if (CONTROLS.includes(+b.dataset.ctl)) S.genOpts.control = +b.dataset.ctl; }
         else if (b.dataset.part) { if (PARTS.some(p => p[0] === b.dataset.part)) S.genOpts.part = b.dataset.part; }
         else if (b.dataset.strength) { if (STRENGTHS.includes(+b.dataset.strength)) S.genOpts.strength = +b.dataset.strength; }
@@ -691,7 +696,8 @@
       case "plan-go": if (S.live) break; setMode("auto"); S.gen = false; V.ta.value = "照這個計畫做。"; submit(); break;
       case "gen": toggleModes(false); S.gen = !S.gen; if (!S.gen) { togglePop(false); if (S.pics.length) ensureVision(); } syncComposer(); V.ta.focus(); break;
       case "genopts": if (!S.gen) { S.gen = true; syncComposer(); } togglePop(); break;
-      case "rm-pic": S.pics.splice(+b.dataset.i, 1); drawPics(); syncSend(); break;
+      case "rm-pic": S.pics.splice(+b.dataset.i, 1); S.picKinds.splice(+b.dataset.i, 1); drawPics(); syncSend(); break;
+      case "ref-kind": { const i = +b.dataset.i; S.picKinds[i] = S.picKinds[i] === "face" ? "style" : "face"; drawPics(); break; }
       case "copy": if (x) copyText(x.kind === "image" ? x.prompt : x.role === "user" ? x.content : splitThink(x.content).content); break;
       case "copyprompt": if (x) copyText(x.prompt, "已複製提示詞"); break;
       case "code-copy": { const pre = b.closest(".cx-code").querySelector("pre"); copyText(pre.textContent, "已複製程式碼").then(ok => { if (!ok) return; const s = b.querySelector("span"); s.textContent = "已複製"; setTimeout(() => { s.textContent = "複製"; }, 1500); }); break; }
@@ -1277,12 +1283,14 @@
     V.count.textContent = `${len} / ${PROMPT_MAX}`; V.count.classList.toggle("over", len > PROMPT_MAX);
   }
   function drawPics() {
-    V.pics.innerHTML = S.pics.map((u, i) => `<div class="pic"><img src="${esc(u)}" alt="待送出的圖片 ${i + 1}"><button type="button" data-a="rm-pic" data-i="${i}" aria-label="移除第 ${i + 1} 張圖">${ic("x")}</button></div>`).join("")
+    V.pics.innerHTML = S.pics.map((u, i) => `<div class="pic"><img src="${esc(u)}" alt="待送出的圖片 ${i + 1}"><button type="button" data-a="rm-pic" data-i="${i}" aria-label="移除第 ${i + 1} 張圖">${ic("x")}</button>${S.gen && S.genOpts.use === "ref" ? `<button type="button" class="cx-refkind" data-a="ref-kind" data-i="${i}" title="點一下切換：風格／內容 ↔ 人臉">${REF_KIND_LABEL[S.picKinds[i] === "face" ? "face" : "style"]}</button>` : ""}</div>`).join("")
       + (S.gen ? "" : S.files.map((f, i) => fileChip(f, i, true)).join(""));
     drawGenInfo();
     // 生圖開著又附了圖＝圖生圖：明白告訴使用者會怎麼做
     V.warn.hidden = !(S.gen && S.pics.length);
-    if (!V.warn.hidden) V.warn.querySelector("[data-warn-text]").textContent = editOn() && S.genOpts.use === "auto"
+    if (!V.warn.hidden) V.warn.querySelector("[data-warn-text]").textContent = S.genOpts.use === "ref"
+      ? `參考圖：${S.pics.length} 張圖只當參考（不是改這些圖），按縮圖上的標籤切換「風格／內容」或「人臉」；描述寫想畫什麼`
+      : editOn() && S.genOpts.use === "auto"
       ? `附圖：描述寫「換成紅色大衣」這類換衣服的話，就只重畫衣服；其他描述做圖生圖（重繪幅度 ${S.genOpts.strength}）。可在「生圖」旁的箭頭固定用途`
       : editOn() && S.genOpts.use === "inpaint"
       ? `局部重繪：只重畫「${S.genOpts.target || "（還沒填要改哪裡）"}」那一塊，描述欄寫要畫成什麼；其他地方不動`
@@ -1300,6 +1308,8 @@
     V.pop.querySelectorAll("[data-part]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.part === S.genOpts.part)));
     V.pop.querySelectorAll("[data-targetrow]").forEach(el => { el.hidden = S.genOpts.use !== "inpaint"; });
     const tg = V.pop.querySelector("[data-target]"); if (tg && document.activeElement !== tg) tg.value = S.genOpts.target || "";
+    V.pop.querySelectorAll("[data-refscale]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.refscale === S.genOpts.refScale)));
+    V.pop.querySelectorAll("[data-refrow]").forEach(el => { el.hidden = S.genOpts.use !== "ref"; });
     V.pop.querySelectorAll("[data-ctl]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.ctl === (S.genOpts.control || 0))));
     V.pop.querySelectorAll("[data-ctlrow]").forEach(el => { el.hidden = !(S.genOpts.use === "tryon" || S.genOpts.use === "inpaint" || S.genOpts.use === "auto"); });
     V.pop.querySelectorAll("[data-partrow]").forEach(el => { el.hidden = S.genOpts.use !== "tryon"; });
@@ -1315,9 +1325,9 @@
   function drawGenInfo() {
     if (!V.genInfo) return;
     V.genInfo.hidden = !S.gen;
-    V.genInfo.textContent = `${S.pics.length && editOn() ? (S.genOpts.use === "auto" ? "附圖自動判斷 · " : S.genOpts.use === "inpaint" ? `局部重繪 · ${S.genOpts.target || "（還沒填要改哪裡）"} · ` : S.genOpts.use === "tryon" ? `換衣服 · ${partLabel(S.genOpts.part)} · ` : `圖生圖 · 重繪 ${S.genOpts.strength} · `) : ""}${S.genOpts.size.replace("x", "×")} · ${S.genOpts.n} 張${S.genOpts.seed !== "" ? ` · seed ${S.genOpts.seed}` : ""}`;
+    V.genInfo.textContent = `${S.pics.length && editOn() ? (S.genOpts.use === "ref" ? `參考圖 ${S.pics.length} 張 · 強度 ${S.genOpts.refScale} · ` : S.genOpts.use === "auto" ? "附圖自動判斷 · " : S.genOpts.use === "inpaint" ? `局部重繪 · ${S.genOpts.target || "（還沒填要改哪裡）"} · ` : S.genOpts.use === "tryon" ? `換衣服 · ${partLabel(S.genOpts.part)} · ` : `圖生圖 · 重繪 ${S.genOpts.strength} · `) : ""}${S.genOpts.size.replace("x", "×")} · ${S.genOpts.n} 張${S.genOpts.seed !== "" ? ` · seed ${S.genOpts.seed}` : ""}`;
   }
-  function clearComposer() { V.ta.value = ""; grow(); S.pics = []; S.files = []; drawPics(); syncSend(); }
+  function clearComposer() { V.ta.value = ""; grow(); S.pics = []; S.picKinds = []; S.files = []; drawPics(); syncSend(); }
   const shrink = async file => {
     const bmp = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
     const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
@@ -1327,7 +1337,7 @@
     const imgs = [...(files || [])].filter(f => f.type.startsWith("image/")); if (!imgs.length) return;
     if (!S.gen && !MODELS.some(m => m.vision)) { U.toast("目前沒有能看圖的模型"); return; }
     const room = 4 - S.pics.length; if (room <= 0) { U.toast("一次最多 4 張圖"); return; }
-    for (const f of imgs.slice(0, room)) { try { S.pics.push(await shrink(f)); } catch { U.toast("這張圖讀不出來"); } }
+    for (const f of imgs.slice(0, room)) { try { S.pics.push(await shrink(f)); S.picKinds.push("style"); } catch { U.toast("這張圖讀不出來"); } }
     if (imgs.length > room) U.toast("一次最多 4 張圖");
     if (S.gen && !editOn()) U.toast("修圖模型評估中，暫時只能文字生圖");
     if (!S.gen) ensureVision();
@@ -1615,8 +1625,10 @@
   function sendImage(text) {
     if (!text) { U.toast("請先描述想產生的圖片"); V.ta.focus(); return; }
     if (text.length > PROMPT_MAX) { U.toast(`圖片描述最多 ${PROMPT_MAX} 字，目前 ${text.length} 字`); return; }
-    const pic = editOn() && S.pics.length ? S.pics[0] : null;
-    if (S.pics.length && !editOn()) U.toast("修圖模型評估中，暫時只能文字生圖");
+    const asRef = S.genOpts.use === "ref" && S.pics.length > 0;
+    const refs = asRef ? S.pics.map((u, i) => ({ image: u, kind: S.picKinds[i] === "face" ? "face" : "style" })) : [];
+    const pic = !asRef && editOn() && S.pics.length ? S.pics[0] : null;
+    if (S.pics.length && !editOn() && !asRef) U.toast("修圖模型評估中，暫時只能文字生圖");
     if (pic && S.pics.length > 1) U.toast("圖生圖只用第一張圖");
     const use = pic ? resolveUse(text, S.genOpts) : "";
     if (use === "inpaint" && !(S.genOpts.target || "").trim()) { U.toast("局部重繪要先在「生圖」旁的箭頭填「要改哪裡」"); return; }
@@ -1624,16 +1636,20 @@
     const jobOpts = { ...S.genOpts, ...(tryon && S.genOpts.use === "auto" ? { part: guessPart(text) } : {}) };
     if (pic && !tryon && S.genOpts.model !== "realvis") U.toast("圖生圖一律用 RealVisXL");
     ensureConv(text);
-    S.msgs.push({ id: uid(), role: "user", content: text, gen: true, ...(pic ? { images: [pic] } : {}), t: now() });
-    const job = newJob(text, pic ? { ...jobOpts, model: "realvis" } : jobOpts, tryon ? "tryon" : use === "inpaint" ? "inpaint" : pic ? "edit" : "generate");
+    S.msgs.push({ id: uid(), role: "user", content: text, gen: true, ...(pic ? { images: [pic] } : asRef ? { images: refs.map(r => r.image), refKinds: refs.map(r => r.kind) } : {}), t: now() });
+    const job = newJob(text, pic || asRef ? { ...jobOpts, model: "realvis" } : jobOpts, asRef ? "ref" : tryon ? "tryon" : use === "inpaint" ? "inpaint" : pic ? "edit" : "generate");
     S.msgs.push(job); S.err = null; commit(S.cur, S.msgs);
     clearComposer(); togglePop(false); drawThread(); drawList();
-    submitJob(S.cur, job.id, pic);
+    submitJob(S.cur, job.id, asRef ? refs : pic);
   }
   function again(x) {
     // 圖生圖重來：用這個工作前面那則使用者訊息的附圖；圖沒保存（瀏覽器空間不足）就退回文字生圖
     let pic = null;
-    if (x.mode === "edit" || x.mode === "tryon" || x.mode === "inpaint") {
+    if (x.mode === "ref") {
+      const i = S.msgs.findIndex(y => y.id === x.id);
+      for (let k = i - 1; k >= 0 && !pic; k--) { const y = S.msgs[k]; if (y.role === "user" && y.gen) { if (Array.isArray(y.images) && y.images.length) pic = y.images.map((u, n) => ({ image: u, kind: (y.refKinds || [])[n] === "face" ? "face" : "style" })); break; } }
+      if (!pic) U.toast("參考圖沒有保存，改成文字生圖");
+    } else if (x.mode === "edit" || x.mode === "tryon" || x.mode === "inpaint") {
       const i = S.msgs.findIndex(y => y.id === x.id);
       for (let k = i - 1; k >= 0 && !pic; k--) { const y = S.msgs[k]; if (y.role === "user" && y.gen) { pic = Array.isArray(y.images) && y.images[0] || null; break; } }
       if (!pic) U.toast("原圖沒有保存，改成文字生圖");
@@ -1658,7 +1674,8 @@
     if (CFG.auth && !pref("key")) { const ok = await askKey(); if (!ok) return failJob(conv, mid, "需要 API 金鑰才能生圖。到左下角「設定」輸入。"); }
     const o = x.opts || {}, body = { prompt: x.prompt, n: o.n || 1, size: o.size || "1024x1024", mode: x.mode || "generate", model: GMODELS.some(m => m[0] === o.model) ? o.model : "zimage" };
     if (o.seed !== "" && o.seed != null && Number.isFinite(+o.seed)) body.seed = Math.trunc(+o.seed);
-    if (pic && x.mode === "tryon") { body.image = pic; body.part = PARTS.some(p => p[0] === o.part) ? o.part : PART_DEFAULT; delete body.model; addControl(body, o); }
+    if (pic && x.mode === "ref") { body.mode = "generate"; body.model = "realvis"; body.refs = pic; body.ref_scale = REF_SCALES.includes(+o.refScale) ? +o.refScale : REF_SCALE_DEFAULT; }
+    else if (pic && x.mode === "tryon") { body.image = pic; body.part = PARTS.some(p => p[0] === o.part) ? o.part : PART_DEFAULT; delete body.model; addControl(body, o); }
     else if (pic && x.mode === "inpaint") { body.image = pic; body.target = String(o.target || "").slice(0, 100); delete body.model; addControl(body, o); }
     else if (pic) { body.image = pic; body.model = "realvis"; body.strength = STRENGTHS.includes(+o.strength) ? +o.strength : STRENGTH_DEFAULT; }
     try {
@@ -1763,7 +1780,7 @@
         ${busy ? `<p class="cx-gen-hint">${esc(x.netErr || (x.job && x.job.message) || v.hint)}</p>` : ""}
         ${v.cls === "fail" && (x.err || (x.job && x.job.message)) ? `<p class="cx-gen-err">${esc(x.err || x.job.message)}</p>` : ""}
         <p class="cx-gen-prompt">${esc(x.prompt)}</p>
-        <div class="cx-gen-meta">${esc(sizeLabel(o.size))} · ${o.n || 1} 張${o.seed !== "" && o.seed != null ? ` · seed ${esc(o.seed)}` : ""}${x.mode === "inpaint" ? ` · 局部重繪 · ${esc(o.target)}${+o.control > 0 ? ` · 輪廓${CONTROL_LABEL[+o.control] || ""}` : ""}` : x.mode === "tryon" ? ` · 換衣服 · ${esc(partLabel(o.part))}${+o.control > 0 ? ` · 輪廓${CONTROL_LABEL[+o.control] || ""}` : ""}` : x.mode === "edit" ? ` · 圖生圖 · 重繪 ${esc(STRENGTHS.includes(+o.strength) ? +o.strength : STRENGTH_DEFAULT)}` : ""}</div>
+        <div class="cx-gen-meta">${esc(sizeLabel(o.size))} · ${o.n || 1} 張${o.seed !== "" && o.seed != null ? ` · seed ${esc(o.seed)}` : ""}${x.mode === "ref" ? ` · 參考圖 · 強度 ${esc(REF_SCALES.includes(+o.refScale) ? +o.refScale : REF_SCALE_DEFAULT)}` : x.mode === "inpaint" ? ` · 局部重繪 · ${esc(o.target)}${+o.control > 0 ? ` · 輪廓${CONTROL_LABEL[+o.control] || ""}` : ""}` : x.mode === "tryon" ? ` · 換衣服 · ${esc(partLabel(o.part))}${+o.control > 0 ? ` · 輪廓${CONTROL_LABEL[+o.control] || ""}` : ""}` : x.mode === "edit" ? ` · 圖生圖 · 重繪 ${esc(STRENGTHS.includes(+o.strength) ? +o.strength : STRENGTH_DEFAULT)}` : ""}</div>
         ${x.used ? `<div class="cx-gen-meta" title="RealVisXL 只看得懂英文，送進模型的是這段">英文提示詞：${esc(x.used)}</div>` : ""}${x.note ? `<div class="cx-gen-meta">${esc(x.note)}</div>` : ""}
         ${v.cls === "fail" ? "" : count ? `<div class="cx-grid${count === 1 ? " n1" : ""}" style="--ar:${w}/${h};max-width:${maxw}px">${tiles}</div>` : `<p class="cx-gen-err">伺服器沒有回傳圖片。</p>`}
         ${x.unsaved ? `<p class="cx-gen-err">瀏覽器空間不足，這些圖只暫存在目前分頁，請先下載。</p>` : ""}
@@ -1953,7 +1970,7 @@
     S.effort = /^[0-3]$/.test(pref("effort") || "") ? +pref("effort") : pref("think") ? 2 : 1;      // 以前開著「深入思考」的人沿用
     S.net = pref("net") !== "off";
     const g = jpref("genopts", null);
-    if (g && typeof g === "object") S.genOpts = { n: [1, 2, 3, 4].includes(+g.n) ? +g.n : 1, size: SIZES.some(s => s[0] === g.size) ? g.size : "1024x1024", seed: /^\d{1,10}$/.test(String(g.seed)) ? String(g.seed) : "", model: GMODELS.some(m => m[0] === g.model) ? g.model : "zimage", strength: STRENGTHS.includes(+g.strength) ? +g.strength : STRENGTH_DEFAULT, use: ["tryon", "edit", "inpaint"].includes(g.use) ? g.use : "auto", target: typeof g.target === "string" ? g.target.slice(0, 100) : "", control: CONTROLS.includes(+g.control) ? +g.control : 0, part: PARTS.some(p => p[0] === g.part) ? g.part : PART_DEFAULT };
+    if (g && typeof g === "object") S.genOpts = { n: [1, 2, 3, 4].includes(+g.n) ? +g.n : 1, size: SIZES.some(s => s[0] === g.size) ? g.size : "1024x1024", seed: /^\d{1,10}$/.test(String(g.seed)) ? String(g.seed) : "", model: GMODELS.some(m => m[0] === g.model) ? g.model : "zimage", strength: STRENGTHS.includes(+g.strength) ? +g.strength : STRENGTH_DEFAULT, use: ["tryon", "edit", "inpaint", "ref"].includes(g.use) ? g.use : "auto", refScale: REF_SCALES.includes(+g.refScale) ? +g.refScale : REF_SCALE_DEFAULT, target: typeof g.target === "string" ? g.target.slice(0, 100) : "", control: CONTROLS.includes(+g.control) ? +g.control : 0, part: PARTS.some(p => p[0] === g.part) ? g.part : PART_DEFAULT };
     S.sideOff = pref("side") === "off";
     const op = jpref("openproj", []); S.openProj = new Set(Array.isArray(op) ? op : []);
     resumeJobs();
