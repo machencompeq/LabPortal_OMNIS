@@ -156,6 +156,8 @@ class ServerTests(unittest.TestCase):
         eng = FakeEngine()
         eng.SUPPORTS_TRYON = True
         eng.PARTS = ("upper", "lower", "dress")
+        eng.CONTROLS = ("off", "canny")
+        eng.CONTROL_SCALE_RANGE = (0.2, 1.0)
         eng.mask_calls = []
 
         def make_mask(image, part):
@@ -251,6 +253,26 @@ class ServerTests(unittest.TestCase):
         ]
         for body, code in cases:
             self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, {k: str(v)[:40] for k, v in body.items()})
+
+    def test_control_passthrough_and_validation(self):
+        self.start()
+        eng = self.inpaint_engine()
+        self.jobs.engines["tryon"] = eng
+        good = self.png_b64()
+        base = {"prompt": "a", "mode": "inpaint", "target": "cup", "image": good}
+        cases = [({**base, "control": "depth"}, 400), ({**base, "control": ["canny"]}, 400),
+                 ({**base, "control": "canny", "control_scale": 2}, 400), ({**base, "control": "canny", "control_scale": "x"}, 400),
+                 ({**base, "control": "off"}, 202), ({**base, "control": "canny", "control_scale": 0.5}, 202),
+                 ({**base, "mode": "tryon", "part": "upper", "control": "canny"}, 202)]
+        for body, code in cases:
+            self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, {k: str(v)[:30] for k, v in body.items()})
+        status, job = call(self.port, "POST", "/v1/images/jobs", {**base, "control": "canny", "control_scale": 0.4})
+        self.wait_done(job["id"])
+        kw = eng.render_kw[-1]
+        self.assertEqual((kw["control"], kw["control_scale"]), ("canny", 0.4))
+        status, job = call(self.port, "POST", "/v1/images/jobs", base)
+        self.wait_done(job["id"])
+        self.assertIsNone(eng.render_kw[-1]["control"])
 
     def test_tryon_disabled_without_engine(self):
         self.start()

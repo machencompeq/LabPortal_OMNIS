@@ -19,6 +19,7 @@ API（工作制：送出後立刻回 ID，回頭查；排隊再久也不會撞�
 再用 RealVisXL inpaint 只重畫遮罩內；找不到衣服就回 error，不占顯卡。
 依文字局部重繪（mode=inpaint）：帶 image、target（要改哪裡，中英文都可）與 prompt（要畫成什麼）。Grounding DINO 找位置、
 SAM 2.1 切遮罩（CPU），再用同一條 inpaint 重畫；找不到就回 error，不占顯卡。
+tryon、inpaint 可再帶 control="canny"（保留原圖輪廓）與 control_scale 0.2–1.0（ControlNet Union SDXL promax，第一次用才載入）。
 
 只用標準函式庫＋Pillow＋engine.py；用 imagegen 的 venv 跑：.venv\\Scripts\\python.exe server.py
 """
@@ -157,6 +158,19 @@ class Jobs:
             if init_image is None:
                 return 400, {"error": {"message": "圖片讀不出來（只收 JPEG、PNG、WebP，3 MB、1600 萬像素以內）",
                                        "type": "invalid_request"}}
+        control, control_scale = None, None
+        if mode in ("tryon", "inpaint") and body.get("control") not in (None, "", "off"):
+            eng = self.engines[model]
+            control = body.get("control")
+            if not isinstance(control, str) or control not in getattr(eng, "CONTROLS", ()):
+                return 400, {"error": {"message": f"control 只能是 {', '.join(getattr(eng, 'CONTROLS', ()))}", "type": "invalid_request"}}
+            lo, hi = eng.CONTROL_SCALE_RANGE
+            try:
+                control_scale = float(body.get("control_scale", 0.6))
+            except (TypeError, ValueError):
+                control_scale = -1.0
+            if not lo <= control_scale <= hi:
+                return 400, {"error": {"message": f"control_scale 要在 {lo} 到 {hi}", "type": "invalid_request"}}
         if mode == "edit":
             if not getattr(self.engines[model], "SUPPORTS_EDIT", False):
                 return 400, {"error": {"message": "圖生圖只支援 RealVisXL", "type": "invalid_request"}}
@@ -177,7 +191,7 @@ class Jobs:
                 return 429, {"error": {"message": "生圖排隊已滿，請稍後再試", "type": "queue_full"}}
             job = {"id": uuid.uuid4().hex[:12], "status": "queued", "prompt": prompt, "width": width,
                    "height": height, "n": n, "seed": seed, "model": model, "mode": mode,
-                   "init_image": init_image, "strength": strength, "part": part, "target": target, "mask": None, "created": time.time(), "message": "", "images": []}
+                   "init_image": init_image, "strength": strength, "part": part, "target": target, "control": control, "control_scale": control_scale, "mask": None, "created": time.time(), "message": "", "images": []}
             self.jobs[job["id"]] = job
             self.queue.append(job["id"])
             self.cond.notify_all()
@@ -318,7 +332,8 @@ class Jobs:
                                 seed = job["seed"] + k if job["seed"] is not None else None
                                 extra = ({"init_image": job["init_image"], "strength": job["strength"]}
                                          if job["mode"] == "edit" else
-                                         {"init_image": job["init_image"], "mask": job["mask"]}
+                                         {"init_image": job["init_image"], "mask": job["mask"],
+                                          "control": job["control"], "control_scale": job["control_scale"]}
                                          if job["mode"] in ("tryon", "inpaint") else {})
                                 image, used, seconds = r.render(embed, job["width"], job["height"], seed, **extra)
                                 buf = io.BytesIO()
