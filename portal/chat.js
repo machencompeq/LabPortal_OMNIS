@@ -4,6 +4,8 @@
    - 對話文字：localStorage  omnis.chat.<應用>.convs（清單）與 omnis.chat.<應用>.c.<對話 id>（訊息）
    - 專案（名稱、專案指示、參考檔案文字）：IndexedDB  omnis-chat / projects
    - 產生的圖片：IndexedDB  omnis-chat / images（key = 對話|訊息|序號）；刪對話或專案會一併刪圖
+   - 2026-12-17 起本機加密（免密碼）：上面的對話清單、訊息、API 金鑰、專案、圖片都以 AES-GCM 密文存放，
+     金鑰由瀏覽器產生、不可匯出，存在 IndexedDB omnis-chat / vault。讀進記憶體後才是明文（見「本機加密」）。
    2026-12-17 併入原 Pulse 前台（portal/pulse/）的對話功能：回答下方的速度與耗時、對話長度、附加文字檔與
    VOXLINK 逐字稿、星號、回答完成通知、把回答存成專案參考檔；Pulse 的舊對話第一次載入時搬過來（見 migratePulse）。
    設定（endpoint、模型、基本指示）來自內容檔 content/TOOL-01.js 的 chat 區塊。 */
@@ -94,10 +96,29 @@
   const editOn = () => IMAGE_EDIT_ENABLED || CFG.imageEdit === true;
   const mounted = () => !!(V.root && V.root.isConnected);
 
-  /* ── localStorage ── */
+  /* ── localStorage ──
+     機密的 key（對話清單、訊息、API 金鑰）讀寫都走記憶體快取 VCACHE，寫入時在背景加密成 enc1: 密文再存；
+     其他偏好設定（模型、尺寸……）照舊明文。 */
   const K = k => `omnis.chat.${APP}.${k}`;
-  const pref = (k, d = "") => { try { const v = localStorage.getItem(K(k)); return v == null ? d : v; } catch { return d; } };
-  const setPref = (k, v) => { try { (v == null || v === "") ? localStorage.removeItem(K(k)) : localStorage.setItem(K(k), v); return true; } catch { return false; } };
+  const SECRET_RE = /^omnis\.chat\.[^.]+\.(convs|key|c\..+)$/;
+  const ENC = "enc1:";
+  const VCACHE = new Map();          // 完整 key → 明文
+  const VPEND = new Set();           // 等著加密寫回的完整 key
+  let VKEY = null, VSTATE = "init";  // init | ready | off（瀏覽器不支援加密：照舊明文）| fail（金鑰讀不到：機密資料不讀不寫）
+  const pref = (k, d = "") => {
+    const full = K(k);
+    if (SECRET_RE.test(full) && VSTATE !== "off") return VCACHE.has(full) ? VCACHE.get(full) : d;
+    try { const v = localStorage.getItem(full); return v == null ? d : v; } catch { return d; }
+  };
+  const setPref = (k, v) => {
+    const full = K(k);
+    if (SECRET_RE.test(full) && VSTATE !== "off") {
+      if (VSTATE !== "ready") return false;
+      if (v == null || v === "") { VCACHE.delete(full); VPEND.delete(full); try { localStorage.removeItem(full); } catch {} return true; }
+      VCACHE.set(full, v); vQueue(full); return true;
+    }
+    try { (v == null || v === "") ? localStorage.removeItem(full) : localStorage.setItem(full, v); return true; } catch { return false; }
+  };
   const jpref = (k, d) => { try { const v = JSON.parse(pref(k, "null")); return v == null ? d : v; } catch { return d; } };
   const saveIndex = () => { if (!setPref("convs", JSON.stringify(S.convs))) U.toast("瀏覽器儲存空間不足，對話清單沒有存下來"); };
   const loadMsgs = id => { const m = jpref("c." + id, []); return Array.isArray(m) ? m.filter(Boolean).map((x, i) => (x.id ? x : { ...x, id: "m" + i })) : []; };
@@ -125,8 +146,8 @@
     if (!dbp) {
       dbp = new Promise((res, rej) => {
         if (!window.indexedDB) return rej(new Error("瀏覽器不支援 IndexedDB"));
-        const r = indexedDB.open("omnis-chat", 2);
-        r.onupgradeneeded = () => { const d = r.result; for (const s of ["images", "projects"]) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === "images" ? "key" : "id" }); };
+        const r = indexedDB.open("omnis-chat", 3);
+        r.onupgradeneeded = () => { const d = r.result; for (const s of ["images", "projects", "vault"]) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === "images" ? "key" : "id" }); };
         r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); dbp = null; }; res(r.result); };
         r.onerror = () => rej(r.error);
         r.onblocked = () => rej(new Error("IndexedDB 被其他分頁占用"));
@@ -143,11 +164,120 @@
     t.onabort = () => rej(t.error || new Error("儲存中止"));
   }));
   const range = p => IDBKeyRange.bound(p, p + "￿");
-  const imgPut = rec => idb("images", "readwrite", s => s.put(rec));
-  const imgGetMsg = (conv, mid) => idb("images", "readonly", s => s.getAll(range(`${conv}|${mid}|`)));
+  /* ── 本機加密（免密碼）──
+     AES-GCM 256；金鑰 crypto.subtle.generateKey(extractable=false) 產生，存在 IndexedDB omnis-chat / vault，
+     JavaScript 也匯不出原始金鑰。擋得住直接翻 localStorage／IndexedDB／瀏覽器資料檔的人；
+     擋不住用同一個瀏覽器設定檔打開這個網頁的人（網頁本來就要能讀）。清除網站資料＝金鑰與紀錄一起消失。 */
+  const te = new TextEncoder(), td = new TextDecoder();
+  const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  async function seal(u8) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, VKEY, u8));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
+  }
+  const unseal = async u8 => new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u8.subarray(0, 12) }, VKEY, u8.subarray(12)));
+  const sealStr = async str => ENC + b64(await seal(te.encode(str)));
+  const unsealStr = async str => td.decode(await unseal(unb64(str.slice(ENC.length))));
+  function vQueue(full) { VPEND.add(full); if (!vQueue.p) vQueue.p = Promise.resolve().then(vFlush).finally(() => { vQueue.p = null; if (VPEND.size) vQueue(VPEND.values().next().value); }); }
+  async function vFlush() {
+    while (VPEND.size) {
+      const full = VPEND.values().next().value; VPEND.delete(full);
+      const v = VCACHE.get(full); if (v == null) continue;
+      let enc; try { enc = await sealStr(v); } catch { U && U.toast("加密失敗，這筆紀錄沒有存下來"); continue; }
+      if (VCACHE.get(full) !== v) continue;                  // 加密期間又改了：新的那次會再排進來
+      try { localStorage.setItem(full, enc); continue; } catch {}
+      // 空間不足：訊息去掉附圖再存一次（跟沒加密時的做法一樣）
+      let slim = null; try { const m = JSON.parse(v); if (Array.isArray(m) && m.some(x => x && x.images)) slim = JSON.stringify(m.map(x => (x && x.images ? { ...x, images: undefined, lostImages: true } : x))); } catch {}
+      if (slim) { try { localStorage.setItem(full, await sealStr(slim)); VCACHE.set(full, slim); U && U.toast("儲存空間不足，附圖沒有保存"); continue; } catch {} }
+      U && U.toast("瀏覽器儲存空間不足，對話沒有存下來");
+    }
+  }
+  async function vaultKey() {
+    let rec = await idb("vault", "readonly", s => s.get("k"));
+    if (rec && rec.key) return rec.key;
+    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    try { await idb("vault", "readwrite", s => s.add({ id: "k", key, created: Date.now() })); } catch {}   // 另一個分頁同時建立：用先存進去的那把
+    rec = await idb("vault", "readonly", s => s.get("k"));
+    return rec && rec.key;
+  }
+  // 讀所有對話模組的機密 key：密文解開放進快取；舊的明文放進快取後立刻加密寫回（第一次開啟時完成搬家）
+  async function vaultLoad() {
+    const keys = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (SECRET_RE.test(k)) keys.push(k); } } catch {}
+    let bad = 0;
+    for (const full of keys) {
+      let v; try { v = localStorage.getItem(full); } catch { continue; } if (v == null) continue;
+      if (v.startsWith(ENC)) { try { VCACHE.set(full, await unsealStr(v)); } catch { bad++; } }
+      else { VCACHE.set(full, v); vQueue(full); }
+    }
+    return bad;
+  }
+  let vaultP = null;
+  function vaultInit() {
+    if (vaultP) return vaultP;
+    vaultP = (async () => {
+      if (!(window.crypto && crypto.subtle && window.indexedDB)) { VSTATE = "off"; return; }
+      try { VKEY = await vaultKey(); } catch { VKEY = null; }
+      if (!VKEY) { VSTATE = "fail"; return; }
+      const bad = await vaultLoad();
+      VSTATE = "ready";
+      if (bad) setTimeout(() => U && U.toast(`有 ${bad} 筆紀錄無法解密（金鑰不符），已略過`), 0);
+      // 其他分頁改了機密資料：解開後更新快取
+      addEventListener("storage", async e => {
+        if (!e.key || !SECRET_RE.test(e.key)) return;
+        if (e.newValue == null) { VCACHE.delete(e.key); return; }
+        try { VCACHE.set(e.key, e.newValue.startsWith(ENC) ? await unsealStr(e.newValue) : e.newValue); } catch {}
+      });
+    })();
+    return vaultP;
+  }
+  vaultInit();   // 載入就開始，讓首頁的「最近的對話」也讀得到
+
+  // 圖片：位元組加密，其他欄位（序號、seed、秒數）照舊；舊的明文紀錄讀到時順手加密
+  async function imgPut(rec) {
+    if (VSTATE !== "ready" || !rec.blob) return idb("images", "readwrite", s => s.put(rec));
+    const { blob, ...rest } = rec;
+    const enc = await seal(new Uint8Array(await blob.arrayBuffer()));
+    return idb("images", "readwrite", s => s.put({ ...rest, type: blob.type || "image/png", enc }));
+  }
+  async function imgGetMsg(conv, mid) {
+    const recs = await idb("images", "readonly", s => s.getAll(range(`${conv}|${mid}|`))) || [];
+    const out = [];
+    for (const r of recs) {
+      if (r.enc) { try { out.push({ ...r, enc: undefined, blob: new Blob([await unseal(new Uint8Array(r.enc))], { type: r.type || "image/png" }) }); } catch {} }
+      else { out.push(r); if (VSTATE === "ready" && r.blob) imgPut(r).catch(() => {}); }
+    }
+    return out;
+  }
   const imgDelConv = conv => idb("images", "readwrite", s => s.delete(range(`${conv}|`)));
-  const projAll = () => idb("projects", "readonly", s => s.getAll());
-  const projPut = p => idb("projects", "readwrite", s => s.put(p));
+  // 第一次啟用加密：把以前存的明文圖片一張一張加密（只先收 key，不把全部圖片同時讀進記憶體）
+  async function imgEncryptAll() {
+    if (VSTATE !== "ready") return;
+    const d = await db();
+    const keys = await new Promise((res, rej) => {
+      const out = [], t = d.transaction("images", "readonly"), c = t.objectStore("images").openCursor();
+      c.onsuccess = () => { const cur = c.result; if (!cur) return; if (cur.value && cur.value.blob) out.push(cur.key); cur.continue(); };
+      t.oncomplete = () => res(out); t.onabort = () => rej(t.error);
+    });
+    for (const k of keys || []) {
+      try { const r = await idb("images", "readonly", s => s.get(k)); if (r && r.blob) await imgPut(r); } catch {}
+    }
+  }
+  // 專案（名稱、指示、參考檔文字）整筆加密成 { id, enc }
+  async function projAll() {
+    const recs = await idb("projects", "readonly", s => s.getAll()) || [];
+    const out = [];
+    for (const r of recs) {
+      if (r.enc) { try { out.push(JSON.parse(td.decode(await unseal(new Uint8Array(r.enc))))); } catch {} }
+      else { out.push(r); if (VSTATE === "ready") projPut(r).catch(() => {}); }
+    }
+    return out;
+  }
+  async function projPut(p) {
+    if (VSTATE !== "ready") return idb("projects", "readwrite", s => s.put(p));
+    const enc = await seal(te.encode(JSON.stringify(p)));
+    return idb("projects", "readwrite", s => s.put({ id: p.id, enc }));
+  }
   const projDel = id => idb("projects", "readwrite", s => s.delete(id));
   const isQuota = e => !!e && (e.name === "QuotaExceededError" || /quota/i.test(e.message || ""));
   function b64Blob(b64) {
@@ -1754,6 +1884,9 @@
     CTX = +CFG.ctx > 0 ? +CFG.ctx : 16384;
   }
   async function boot() {
+    await vaultInit();
+    if (VSTATE === "fail") U.toast("讀不到本機加密金鑰：這次不會讀寫對話紀錄");
+    imgEncryptAll().catch(() => {});
     const c = jpref("convs", []); S.convs = Array.isArray(c) ? c.filter(x => x && x.id) : [];
     try { const ps = await projAll(); S.projects = (ps || []).map(p => ({ ...p, files: Array.isArray(p.files) ? p.files : [], instructions: p.instructions || "" })); }
     catch { S.projects = []; }
@@ -1813,6 +1946,13 @@
     mount,
     route: id => { pendingRoute = id; if (mounted()) route(id); },
     isMounted: page => mounted() && page.contains(V.root),
-    recent(appId, n) { try { const c = JSON.parse(localStorage.getItem(`omnis.chat.${appId}.convs`) || "[]"); return Array.isArray(c) ? c.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, n) : []; } catch { return []; } },
+    // 對話清單加密後只能從快取讀；加密模組還沒準備好時回空陣列，呼叫端用 ready() 等它再畫一次
+    recent(appId, n) {
+      const full = `omnis.chat.${appId}.convs`;
+      const raw = VSTATE === "off" ? (() => { try { return localStorage.getItem(full); } catch { return null; } })() : VCACHE.get(full);
+      try { const c = JSON.parse(raw || "[]"); return Array.isArray(c) ? c.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, n) : []; } catch { return []; }
+    },
+    ready: () => vaultInit(),
+    isReady: () => VSTATE !== "init",
   };
 })();

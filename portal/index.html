@@ -990,6 +990,8 @@ a.rec:hover{border-color:var(--ink-3)}
 
   /* TOOL-01 頁的對話入口：真正的對話在全頁 #/chat */
   function renderChatEntry(el) {
+    // 對話紀錄本機加密：解密完成前清單是空的，完成後再畫一次
+    if (window.OMNIS_CHAT && window.OMNIS_CHAT.isReady && !window.OMNIS_CHAT.isReady()) window.OMNIS_CHAT.ready().then(() => { if (el.isConnected) renderChatEntry(el); });
     const recent = window.OMNIS_CHAT ? window.OMNIS_CHAT.recent("TOOL-01", 4) : [];
     const when = t => { const d = new Date(t); return isNaN(d) ? "" : `${d.getMonth() + 1}/${d.getDate()}`; };
     el.innerHTML = `<div class="cx-entry">
