@@ -152,6 +152,67 @@ class ServerTests(unittest.TestCase):
         for body, code in cases:
             self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, {k: str(v)[:40] for k, v in body.items()})
 
+    def tryon_engine(self, mask="MASK"):
+        eng = FakeEngine()
+        eng.SUPPORTS_TRYON = True
+        eng.PARTS = ("upper", "lower", "dress")
+        eng.mask_calls = []
+
+        def make_mask(image, part):
+            eng.mask_calls.append(part)
+            return mask
+        eng.make_mask = make_mask
+        return eng
+
+    def test_tryon_passes_mask_and_drops_image(self):
+        self.start()
+        eng = self.tryon_engine()
+        self.jobs.engines["tryon"] = eng
+        body = {"prompt": "紅色洋裝", "mode": "tryon", "part": "dress", "size": "896x1152", "image": self.png_b64()}
+        status, job = call(self.port, "POST", "/v1/images/jobs", body)
+        self.assertEqual(status, 202, job)
+        self.assertEqual(self.wait_done(job["id"])["status"], "done")
+        self.assertEqual(eng.mask_calls, ["dress"])
+        kw = eng.render_kw[-1]
+        self.assertEqual(kw["mask"], "MASK")
+        self.assertEqual(kw["init_image"].size, (896, 1152))
+        self.assertIsNone(self.jobs.jobs[job["id"]]["init_image"])
+        self.assertIsNone(self.jobs.jobs[job["id"]]["mask"])
+        self.assertEqual(self.engine.render_kw, [])
+
+    def test_tryon_no_clothes_found_skips_gpu(self):
+        self.start()
+        eng = self.tryon_engine(mask=None)
+        self.jobs.engines["tryon"] = eng
+        body = {"prompt": "外套", "mode": "tryon", "image": self.png_b64()}
+        status, job = call(self.port, "POST", "/v1/images/jobs", body)
+        done = self.wait_done(job["id"])
+        self.assertEqual(done["status"], "error")
+        self.assertIn("找不到", done["message"])
+        self.assertEqual(eng.render_loads, 0)
+
+    def test_tryon_validation(self):
+        self.start()
+        self.jobs.engines["tryon"] = self.tryon_engine()
+        good = self.png_b64()
+        base = {"prompt": "a", "mode": "tryon", "image": good}
+        cases = [
+            ({**base, "part": "head"}, 400),
+            ({**base, "part": ["upper"]}, 400),
+            ({"prompt": "a", "mode": "tryon"}, 400),                       # 沒圖
+            ({**base, "image": "not base64!!"}, 400),
+            ({"prompt": "a", "model": "tryon", "image": good}, 400),       # 一般模式不能直接選 tryon
+            ({**base, "model": "zimage"}, 202),                            # model 欄位被忽略，一律 tryon
+            ({**base, "part": "lower"}, 202),
+        ]
+        for body, code in cases:
+            self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, {k: str(v)[:40] for k, v in body.items()})
+
+    def test_tryon_disabled_without_engine(self):
+        self.start()
+        body = {"prompt": "a", "mode": "tryon", "image": self.png_b64()}
+        self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], 400)
+
     def test_decode_rejects_pixel_bomb(self):
         from PIL import Image
         buf = io.BytesIO()

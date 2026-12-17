@@ -15,6 +15,8 @@ API（工作制：送出後立刻回 ID，回頭查；排隊再久也不會撞�
 （文字編碼一次、模型載一次），再歸還顯卡。不存提示詞與圖片到磁碟，結果只在記憶體留 RESULT_TTL_S。
 圖生圖（mode=edit）：帶 image（JPEG/PNG/WebP 的 base64 或 data URL）與 strength（重繪幅度 0.2–0.9），
 只有支援的引擎（RealVisXL）能用。上傳圖片只在記憶體解碼、裁成指定尺寸，不寫入磁碟，工作結束就丟掉。
+換衣服（mode=tryon）：帶 image 與 part（upper 上衣／lower 下身／dress 洋裝），prompt 寫新衣服。先在 CPU 分割出該部位，
+再用 RealVisXL inpaint 只重畫遮罩內；找不到衣服就回 error，不占顯卡。
 
 只用標準函式庫＋Pillow＋engine.py；用 imagegen 的 venv 跑：.venv\\Scripts\\python.exe server.py
 """
@@ -44,7 +46,7 @@ GPU_WAIT_S = 1800              # 最多等顯卡多久
 RESULT_TTL_S = 3600            # 結果在記憶體留多久
 # 約 1 百萬像素的幾種比例；峰值顯存是用 1024×1024 量的，更大的尺寸沒驗證過，不開放
 DEFAULT_MODEL = "zimage"
-MODEL_NAMES = {"zimage", "realvis"}   # API 的 model 欄位白名單
+MODEL_NAMES = {"zimage", "realvis", "tryon"}   # API 的 model 欄位白名單
 MAX_IMAGE_B64 = 4_000_000      # 上傳圖片 base64 字元上限（約 3 MB）
 MAX_IMAGE_PIXELS = 4096 * 4096 # 解碼前先看標頭尺寸，擋解壓縮炸彈
 IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
@@ -106,8 +108,8 @@ class Jobs:
     # ── 給 HTTP 用 ──
     def submit(self, body: dict) -> tuple[int, dict]:
         mode = body.get("mode", "generate")
-        if mode not in ("generate", "edit"):
-            return 400, {"error": {"message": "mode 只能是 generate 或 edit", "type": "invalid_request"}}
+        if mode not in ("generate", "edit", "tryon"):
+            return 400, {"error": {"message": "mode 只能是 generate、edit 或 tryon", "type": "invalid_request"}}
         prompt = str(body.get("prompt") or "").strip()
         if not prompt:
             return 400, {"error": {"message": "提示詞是空的", "type": "invalid_request"}}
@@ -123,11 +125,24 @@ class Jobs:
             return 400, {"error": {"message": "n、seed 要是整數", "type": "invalid_request"}}
         if not 1 <= n <= MAX_N:
             return 400, {"error": {"message": f"一次 1 到 {MAX_N} 張", "type": "invalid_request"}}
-        model = body.get("model") or DEFAULT_MODEL
+        model = "tryon" if mode == "tryon" else (body.get("model") or DEFAULT_MODEL)
+        if mode != "tryon" and model == "tryon":
+            return 400, {"error": {"message": "換衣服請用 mode=tryon", "type": "invalid_request"}}
         if not isinstance(model, str) or model not in MODEL_NAMES or model not in self.engines:
             return 400, {"error": {"message": "不支援的生圖模型", "type": "invalid_request"}}
         width, height = (int(x) for x in size.split("x"))
-        init_image, strength = None, None
+        init_image, strength, part = None, None, None
+        if mode == "tryon":
+            if not getattr(self.engines.get(model), "SUPPORTS_TRYON", False):
+                return 400, {"error": {"message": "換衣服功能沒有啟用", "type": "invalid_request"}}
+            part = body.get("part", "upper")
+            if part not in self.engines[model].PARTS:
+                return 400, {"error": {"message": f"part 只能是 {', '.join(self.engines[model].PARTS)}",
+                                       "type": "invalid_request"}}
+            init_image = decode_image(body.get("image"), width, height)
+            if init_image is None:
+                return 400, {"error": {"message": "圖片讀不出來（只收 JPEG、PNG、WebP，3 MB、1600 萬像素以內）",
+                                       "type": "invalid_request"}}
         if mode == "edit":
             if not getattr(self.engines[model], "SUPPORTS_EDIT", False):
                 return 400, {"error": {"message": "圖生圖只支援 RealVisXL", "type": "invalid_request"}}
@@ -148,7 +163,7 @@ class Jobs:
                 return 429, {"error": {"message": "生圖排隊已滿，請稍後再試", "type": "queue_full"}}
             job = {"id": uuid.uuid4().hex[:12], "status": "queued", "prompt": prompt, "width": width,
                    "height": height, "n": n, "seed": seed, "model": model, "mode": mode,
-                   "init_image": init_image, "strength": strength, "created": time.time(), "message": "", "images": []}
+                   "init_image": init_image, "strength": strength, "part": part, "mask": None, "created": time.time(), "message": "", "images": []}
             self.jobs[job["id"]] = job
             self.queue.append(job["id"])
             self.cond.notify_all()
@@ -167,7 +182,7 @@ class Jobs:
             if job_id not in self.queue:
                 return 409, {"error": {"message": "已經開始或結束，不能取消", "type": "conflict"}}
             self.queue.remove(job_id)
-            job["status"], job["message"], job["init_image"] = "cancelled", "已取消", None
+            job["status"], job["message"], job["init_image"], job["mask"] = "cancelled", "已取消", None, None
             return 200, self.view(job)
 
     def overview(self) -> dict:
@@ -220,6 +235,29 @@ class Jobs:
                     used, note = job["prompt"], "提示詞整理失敗，用原文生圖"
                 with self.cond:
                     job["prompt_used"], job["note"] = used, note
+        # 換衣服：衣服分割在 CPU 上做，也在拿顯卡之前；找不到衣服的工作直接結束，不占顯卡
+        if getattr(engine, "SUPPORTS_TRYON", False):
+            for jid in list(batch):
+                job = self.jobs[jid]
+                if job["mode"] != "tryon" or job["mask"] is not None:
+                    continue
+                try:
+                    mask = engine.make_mask(job["init_image"], job["part"])
+                except Exception as exc:
+                    log(f"衣服分割失敗：{exc!r}")
+                    mask = None
+                with self.cond:
+                    if mask is None:
+                        self.queue.remove(jid)
+                        batch.remove(jid)
+                        job["status"], job["message"], job["finished"] = "error", "照片裡找不到要換的衣服", time.time()
+                        job["init_image"] = None
+                    else:
+                        job["mask"] = mask
+            if not batch:
+                with self.cond:
+                    self.state = "idle"
+                return True
         gate = self.status_fn() or {}
         holder = (gate.get("lease") or {}).get("job") or ""
         self._set(batch, "waiting_gpu", f"等顯卡（{holder} 使用中）" if holder else "等顯卡")
@@ -231,7 +269,7 @@ class Jobs:
                             self.queue.remove(jid)
                             j = self.jobs[jid]
                             j["status"], j["message"], j["finished"] = "error", lease.get("reason", "等不到顯卡"), time.time()
-                            j["init_image"] = None
+                            j["init_image"] = j["mask"] = None
                     self.state = "idle"
                 return True
             with self.cond:     # 拿到顯卡當下排隊的全部一起做（等的期間有人取消、也有人新加入）
@@ -254,7 +292,9 @@ class Jobs:
                                     raise LeaseLost()
                                 seed = job["seed"] + k if job["seed"] is not None else None
                                 extra = ({"init_image": job["init_image"], "strength": job["strength"]}
-                                         if job["mode"] == "edit" else {})
+                                         if job["mode"] == "edit" else
+                                         {"init_image": job["init_image"], "mask": job["mask"]}
+                                         if job["mode"] == "tryon" else {})
                                 image, used, seconds = r.render(embed, job["width"], job["height"], seed, **extra)
                                 buf = io.BytesIO()
                                 image.save(buf, format="PNG")
@@ -282,7 +322,7 @@ class Jobs:
                 with self.cond:
                     self.state = "idle"
                     for jid in batch:            # 上傳的原圖用完就丟
-                        self.jobs[jid]["init_image"] = None
+                        self.jobs[jid]["init_image"] = self.jobs[jid]["mask"] = None
                 log(f"結束 {len(batch)} 個工作")
         return True
 
@@ -368,9 +408,12 @@ if __name__ == "__main__":
 
     engine.model_dir()          # 快照不在就直接停
     import engine_sdxl
+    import engine_tryon
 
     engine_sdxl.model_dir()
-    s = serve(Jobs(engine, functools.partial(gpu_lease, project="LOCALLLM"), gate_status, {"realvis": engine_sdxl}))
+    engine_tryon.model_dir()
+    s = serve(Jobs(engine, functools.partial(gpu_lease, project="LOCALLLM"), gate_status,
+                   {"realvis": engine_sdxl, "tryon": engine_tryon}))
     log(f"生圖服務：{HOST}:{s.server_address[1]}")
     while True:
         time.sleep(3600)
