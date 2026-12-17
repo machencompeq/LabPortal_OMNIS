@@ -11,7 +11,8 @@ description: 要替 Agent 新增工具、外掛、MCP 伺服器或 Skill 時使�
 - `read` 只讀。
 - `write` 會改東西，每次都要人核准。
 - `exec` 跑指令，要人核准，而且只能跑白名單。
-- `network` 連外，產學專案用不到。
+- `web` 只讀公開網頁。使用者打開「連網」才看得到，每次都要核准。
+- `network` 其他連外，只有管理者能用，產學專案用不到。
 
 寫完一定要附測試：正常情況、路徑跑出工作區、缺參數。
 範例看 `references/plugin-example.md`。

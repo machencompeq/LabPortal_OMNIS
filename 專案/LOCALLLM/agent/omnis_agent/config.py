@@ -8,7 +8,8 @@ HERE = Path(__file__).resolve().parent.parent          # 專案/LOCALLLM/agent
 LLM_DIR = HERE.parent                                   # 專案/LOCALLLM
 
 LEVELS = ["R0", "R1", "R2", "R3", "R4"]
-EFFECT_LEVEL = {"read": "R0", "propose": "R1", "write": "R2", "exec": "R3", "network": "R4"}
+# web 是「只讀公開網頁」：不看等級，看專案有沒有開放、使用者這次有沒有打開。network 是其他任意連外，要 R4
+EFFECT_LEVEL = {"read": "R0", "web": "R0", "propose": "R1", "write": "R2", "exec": "R3", "network": "R4"}
 
 
 def level_min(*levels: str) -> str:
@@ -23,6 +24,10 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default)
 
 
+def _list(name: str, default: str = "") -> list[str]:
+    return [x.strip() for x in _env(name, default).split(",") if x.strip()]
+
+
 @dataclass
 class Project:
     name: str
@@ -31,6 +36,7 @@ class Project:
     industry: bool = False                # 產學：不掛 MCP、不准連外
     members: list[str] = field(default_factory=lambda: ["*"])
     checks: dict[str, list[str]] = field(default_factory=dict)   # 准跑的檢查指令
+    web: bool = False                     # 負責人開放後，成員才能打開「連網」
 
     def visible_to(self, handle: str) -> bool:
         return "*" in self.members or handle in self.members
@@ -54,6 +60,11 @@ class Settings:
     output_tokens: int = field(default_factory=lambda: int(_env("OMNIS_LLM_OUTPUT", "3072")))
     max_steps: int = field(default_factory=lambda: int(_env("OMNIS_AGENT_MAX_STEPS", "12")))
     workers: int = field(default_factory=lambda: int(_env("OMNIS_AGENT_WORKERS", "1")))
+    # 連網。search_url 是自架的 SearXNG；沒有設定就改查維基百科與論文索引，不需要金鑰
+    search_url: str = field(default_factory=lambda: _env("OMNIS_SEARCH_URL"))
+    # 校內網段也擋：從 VM 連出去算校內 IP，有些只看 IP 的服務會因此放行
+    web_block: list[str] = field(default_factory=lambda: _list("OMNIS_WEB_BLOCK", "140.115.0.0/16"))
+    web_allow: list[str] = field(default_factory=lambda: _list("OMNIS_WEB_ALLOW"))     # 校內網段裡的例外，寫網站名稱
     # 正式站一律 https；只有本機用 http 測試時才設成 0
     secure_cookie: bool = field(default_factory=lambda: _env("OMNIS_AGENT_SECURE_COOKIE", "1") != "0")
 
@@ -69,5 +80,6 @@ class Settings:
             level = p.get("level_max", "R2")
             if p.get("industry"):
                 level = level_min(level, "R2")
-            out[name] = Project(name, path, level, bool(p.get("industry")), p.get("members", ["*"]), p.get("checks", {}))
+            out[name] = Project(name, path, level, bool(p.get("industry")), p.get("members", ["*"]), p.get("checks", {}),
+                                bool(p.get("web")) and not p.get("industry"))
         return out

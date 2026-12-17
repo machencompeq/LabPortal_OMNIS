@@ -8,13 +8,14 @@
     menu: "M4 6h16M4 12h16M4 18h16", plus: "M12 5v14M5 12h14", up: "M12 19V5M6 11l6-6 6 6", stop: "M7 7h10v10H7z", x: "M6 6l12 12M18 6L6 18",
     folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", pin: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7",
     tool: "M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-2.5z", key: "M15 9a4 4 0 1 0-3.9 4L13 15h2v2h2v2h3v-3l-5.1-5.1", image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01", out: "M10 5H5v14h5M14 8l4 4-4 4M18 12H9",
+    globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", more: "M5 12h.01M12 12h.01M19 12h.01", chart: "M5 20V10M12 20V4M19 20v-7",
   };
   const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
-  const EFFECT = { read: ["只讀", "ok"], propose: ["提案", ""], write: ["會改檔，要核准", "warn"], exec: ["跑指令，要核准", "warn"], network: ["連外，要核准", "warn"] };
+  const EFFECT = { read: ["只讀", "ok"], propose: ["提案", ""], write: ["會改檔，要核准", "warn"], exec: ["跑指令，要核准", "warn"], network: ["連外，要核准", "warn"], web: ["連網，只讀公開網頁", "ok"] };
   const pill = (text, kind = "") => `<span class="pill ${kind}">${esc(text)}</span>`;
 
   const S = { me: null, projects: [], agents: [], models: [], online: true, sessions: [], box: null, project: "", session: "", agent: "ask", model: "auto",
-              tasks: [], images: [], live: null, folded: innerWidth < 820, draft: "" };
+              tasks: [], images: [], live: null, web: false, find: "", folded: innerWidth < 820, draft: "" };
 
   async function api(path, opt = {}) {
     const r = await fetch("api/" + path, { method: opt.method || "GET", headers: opt.body ? { "Content-Type": "application/json" } : {}, body: opt.body && JSON.stringify(opt.body) });
@@ -55,18 +56,23 @@
     draw();
   }
 
+  const canWeb = () => !!S.projects.find((p) => p.name === S.project)?.web;
+  const webOn = () => S.web && canWeb();
+
   function sideHTML() {
     const rows = S.projects.map((p) => {
       const on = p.name === S.project;
-      const list = on ? S.sessions.filter((s) => s.project === p.name).slice(0, 30).map((s) =>
+      const list = on ? S.sessions.filter((s) => s.project === p.name && s.title.toLowerCase().includes(S.find.trim().toLowerCase())).slice(0, 30).map((s) =>
         `<button class="sess ${s.id === S.session ? "on" : ""}" data-do="session" data-v="${esc(s.id)}" title="${esc(s.title)}"><span>${esc(s.title)}</span></button>`).join("") : "";
       return `<div class="proj ${on ? "on" : ""}"><button class="name" data-do="project" data-v="${esc(p.name)}">${icon("folder")}<span>${esc(p.name)}</span>${p.industry ? pill("產學") : ""}</button>
         <button class="icon pin" data-do="pin" data-v="${esc(p.name)}" aria-pressed="${p.pinned}" aria-label="置頂 ${esc(p.name)}">${icon("pin")}</button></div>${list}`;
     }).join("");
     return `<nav class="side" aria-label="專案與工作階段">
       <button class="nav" data-do="new">${icon("plus")}新增工作階段</button>
+      <input class="find" id="find" type="search" aria-label="搜尋工作階段" placeholder="搜尋工作階段" value="${esc(S.find)}">
       <button class="nav" data-do="toolbox">${icon("tool")}工具箱</button>
       <button class="nav" data-do="keys">${icon("key")}我的金鑰</button>
+      <button class="nav" data-do="usage">${icon("chart")}用量</button>
       <div class="sec">專案</div><div class="list">${rows || '<p class="muted">還沒有你能用的專案，請負責人在 projects.json 加上。</p>'}</div>
       <div class="me"><span class="av">${esc(S.me.name[0] || "?")}</span><div><b>${esc(S.me.name)}</b><br><span class="muted">${esc(S.me.handle)}，等級 ${esc(S.me.level)}</span></div><span class="sp"></span>
       <button class="icon" data-do="logout" aria-label="登出" title="登出">${icon("out")}</button></div></nav>`;
@@ -78,14 +84,15 @@
     const models = opt("auto", "自動選模型", S.model) + S.models.map((m) =>
       opt(m.id, m.label + (m.ready === false ? "（還沒裝）" : ""), S.model, m.ready === false) + (m.vision ? "" : opt(m.id + "-think", m.label + "，深思", S.model, m.ready === false))).join("");
     $("#app").innerHTML = `<div class="shell ${S.folded ? "folded" : ""}">
-      <header class="bar"><button class="icon" data-do="fold" aria-label="顯示或收合側欄">${icon("menu")}</button><b>OMNIS</b><span class="muted">${esc(S.project || "還沒選專案")}</span><span class="sp"></span>
+      <header class="bar"><button class="icon" data-do="fold" aria-label="顯示或收合側欄">${icon("menu")}</button><b>OMNIS</b><span class="muted">${esc(S.project || "還沒選專案")}</span>${S.session ? `<button class="icon" data-do="more" aria-label="改名、匯出、刪除這個工作階段" title="改名、匯出、刪除">${icon("more")}</button>` : ""}<span class="sp"></span>
         ${S.online ? "" : pill("連不到模型服務", "bad")}<a href="/">回 Portal</a></header>
       <div class="body">${sideHTML()}<main class="main"><div class="scroll"><div class="thread" id="thread"></div></div>
         <form class="compose" id="compose"><div class="pop" id="pop" hidden></div><div class="box"><div class="thumbs" id="thumbs"></div>
           <textarea id="text" rows="1" aria-label="訊息" placeholder="問什麼都可以，打 / 選 Skill，可以貼圖片"></textarea>
           <div class="tools"><button type="button" class="icon" data-do="image" aria-label="加圖片" title="加圖片">${icon("image")}</button><input type="file" id="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
             <select id="agent" aria-label="Agent" title="${esc(agent?.description)}">${S.agents.map((a) => opt(a.id, a.name, S.agent)).join("")}</select>
-            <select id="model" aria-label="模型">${models}</select><span class="sp"></span>
+            <select id="model" aria-label="模型">${models}</select>
+            <button type="button" class="toggle" data-do="web" aria-pressed="${webOn()}" ${canWeb() ? "" : "disabled"} title="${esc(canWeb() ? `打開後可以查公開網頁（${S.box.web_source}）。搜尋的關鍵字會送到外面。` : S.project ? "這個專案沒有開放連網" : "先選專案")}">${icon("globe")}連網</button><span class="sp"></span>
             <button class="icon send" id="send" aria-label="送出"></button></div></div></form></main></div></div>`;
     const t = $("#text");
     t.value = S.draft;
@@ -95,6 +102,7 @@
     $("#file").onchange = (e) => addImages([...e.target.files]);
     $("#agent").onchange = (e) => { S.agent = e.target.value; e.target.title = S.agents.find((a) => a.id === S.agent).description; };
     $("#model").onchange = (e) => (S.model = e.target.value);
+    $("#find").oninput = (e) => { S.find = e.target.value; const at = e.target.selectionStart; S.draft = t.value; draw(); const f = $("#find"); f.focus(); f.setSelectionRange(at, at); };
     $("#compose").onsubmit = (e) => { e.preventDefault(); busy() ? cancel() : send(); };
     thread(true); thumbs(); grow();
     if (innerWidth > 820) t.focus();
@@ -127,11 +135,22 @@
     flush();
     return out.join("");
   }
-  const short = (args) => { const v = args?.path || args?.query || args?.name || args?.id || args?.status || ""; return v ? `：${v}` : ""; };
+  const NAMES = { web_search: "搜尋網路", web_fetch: "讀網頁" };
+  const short = (args) => { const v = args?.path || args?.query || args?.url || args?.name || args?.id || args?.status || ""; return v ? `：${v}` : ""; };
   function viewHTML(v) {
     const rows = v.kind !== "diff" ? `<span>${esc(v.body)}</span>` : v.body.split("\n").filter((l) => !/^(---|\+\+\+) /.test(l)).map((l) =>
       `<span class="${l[0] === "+" ? "add" : l[0] === "-" ? "del" : l.startsWith("@@") ? "hunk" : ""}">${esc(l) || " "}</span>`).join("");
     return `<div class="view"><b>${esc(v.title)}</b><pre>${rows}</pre></div>`;
+  }
+  // 參考來源由程式列出真的讀過的網頁，不是模型自己寫的
+  function sourcesHTML(steps) {
+    const seen = new Map();
+    for (const s of steps) {
+      const m = s.name === "web_fetch" && s.ok && String(s.text).match(/^標題：(.*)\n網址：(https?:\/\/\S+)/);
+      if (m && !seen.has(m[2])) seen.set(m[2], m[1]);
+    }
+    if (!seen.size) return "";
+    return `<div class="sources"><b>讀過的網頁</b><ol>${[...seen].map(([url, title]) => `<li><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a> <span class="muted">${esc(new URL(url).hostname)}</span></li>`).join("")}</ol></div>`;
   }
   function taskHTML(t) {
     const steps = [], notes = [];
@@ -144,7 +163,7 @@
       if (e.event === "decision") steps.push({ name: e.decision === "approve" ? `${e.by} 核准了` : `${e.by} 拒絕了${e.note ? "：" + e.note : ""}`, plain: true });
     }
     const stepHTML = steps.map((s) => s.plain ? `<details open><summary>${esc(s.name)}</summary></details>`
-      : `<details><summary>${s.run ? "執行中" : s.ok ? "完成" : `<span class="no">${s.denied ? "被擋下" : "沒成功"}</span>`} ${esc(s.name)}${esc(short(s.args))}</summary><pre>${esc(s.text || JSON.stringify(s.args))}</pre></details>`).join("");
+      : `<details><summary>${s.run ? "執行中" : s.ok ? "完成" : `<span class="no">${s.denied ? "被擋下" : "沒成功"}</span>`} ${esc(NAMES[s.name] || s.name)}${esc(short(s.args))}</summary><pre>${esc(s.text || JSON.stringify(s.args))}</pre></details>`).join("");
     let tail = "";
     if (t.status === "queued" || (t.status === "running" && !t.partial)) tail = `<div class="note wait">${esc(t.eta_text || (t.status === "queued" ? "排隊中" : "思考中"))}</div>`;
     if (t.status === "failed" || t.status === "needs_review") tail = `<div class="note bad">${esc(t.error_hint)}</div>`;
@@ -157,7 +176,7 @@
     }
     const body = t.status === "running" ? t.partial : t.answer;
     return `<div class="user">${esc(t.input)}${t.shown?.length ? `<br><span class="muted">附了 ${t.shown.length} 張圖</span>` : ""}</div>
-      <div class="bot"><div class="line">${esc(model)}</div>${stepHTML ? `<div class="steps">${stepHTML}</div>` : ""}${body ? markdown(body) : ""}${tail}
+      <div class="bot"><div class="line">${esc(model)}${t.web ? "這次有連網。" : ""}</div>${stepHTML ? `<div class="steps">${stepHTML}</div>` : ""}${body ? markdown(body) : ""}${sourcesHTML(steps)}${tail}
       ${t.status === "done" ? `<div class="line">讀入 ${t.tokens.in} token，回答 ${t.tokens.out} token${t.denied ? `，擋下 ${t.denied} 次越權` : ""}</div>` : ""}</div>`;
   }
   function thread(jump) {
@@ -187,7 +206,7 @@
     if (!text) return;
     if (last()?.status === "waiting_approval") return toast("先決定上面那個動作要不要核准。");
     const shown = S.images;
-    const t = await api(`agents/${S.agent}/run`, { method: "POST", body: { project: S.project, input: text, model: S.model, session: S.session, images: shown } });
+    const t = await api(`agents/${S.agent}/run`, { method: "POST", body: { project: S.project, input: text, model: S.model, session: S.session, images: shown, web: webOn() } });
     S.draft = ""; S.images = [];
     const fresh = !S.session;
     S.session = t.session;
@@ -308,13 +327,37 @@
     $("#mk").onsubmit = guard(async (e) => { e.preventDefault(); const f = new FormData(e.target); myKeys((await api("keys", { method: "POST", body: { app: f.get("app"), purpose: f.get("purpose") } })).key); });
   });
 
+  // ── 工作階段與用量 ───────────────────────────────────
+  const title = () => S.sessions.find((s) => s.id === S.session)?.title || "";
+  function more() {
+    dialog("這個工作階段", `<form class="form one" id="rn"><label>名稱<input name="title" required maxlength="40" value="${esc(title())}"></label><button class="btn main">改名</button></form>
+      <div class="item"><div><b>匯出</b><p>把問題、答案和讀過的網頁存成 Markdown 檔。</p></div><button class="btn" data-do="export">匯出</button></div>
+      <div class="item"><div><b>刪除</b><p>問題、答案和過程都會刪掉，救不回來。只留下用量數字。</p></div><button class="btn danger" data-do="drop">刪除</button></div>`);
+    $("#rn").onsubmit = guard(async (e) => { e.preventDefault(); await api("sessions/" + S.session, { method: "PUT", body: { title: new FormData(e.target).get("title") } }); S.sessions = await api("sessions"); close(); draw(); });
+  }
+  function exportMd() {
+    const text = [`# ${title()}`, `專案：${S.project}`, ...S.tasks.flatMap((t) => {
+      const pages = (t.events || []).filter((e) => e.event === "tool_end" && e.name === "web_fetch" && e.ok).map((e) => String(e.text).match(/^標題：(.*)\n網址：(\S+)/)).filter(Boolean);
+      return ["## 問", t.input, "## 答", t.answer || t.error_hint || "（沒有答案）", ...(pages.length ? ["讀過的網頁：\n\n" + [...new Set(pages.map((m) => `- ${m[1]}：${m[2]}`))].join("\n")] : [])];
+    })].join("\n\n") + "\n";
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/markdown" })), download: title().replace(/[\\/:*?"<>|]/g, "_") + ".md" });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  const usage = guard(async () => {
+    const { days, rows } = await api("usage"), n = (v) => Number(v || 0).toLocaleString("zh-TW");
+    dialog("用量", `<p class="muted">最近 ${n(days)} 天${S.me.admin ? "，所有成員" : "，只有你自己的"}。</p>` + (rows.length ? `<div class="tw"><table><thead><tr><th>成員</th><th>次數</th><th>讀入 token</th><th>回答 token</th><th>連網</th><th>失敗</th><th>擋下越權</th></tr></thead><tbody>${rows.map((r) =>
+      `<tr><td>${esc(r.owner)}</td><td>${n(r.tasks)}</td><td>${n(r.tokens_in)}</td><td>${n(r.tokens_out)}</td><td>${n(r.web)}</td><td>${n(r.failed)}</td><td>${n(r.denied)}</td></tr>`).join("")}</tbody></table></div>` : "<p>還沒有用過。</p>"));
+  });
+
   // ── 事件 ─────────────────────────────────────────────
   const DO = {
     fold: () => { S.folded = !S.folded; $(".shell").classList.toggle("folded", S.folded); },
-    new: () => fresh(), session: openSession, pick, close, toolbox: guard(async () => { S.box = await api("tools"); toolbox(); }), keys: () => myKeys(),
+    new: () => fresh(), session: openSession, pick, close, more, usage, export: exportMd, toolbox: guard(async () => { S.box = await api("tools"); toolbox(); }), keys: () => myKeys(),
     project: (v) => { close(); S.folded = innerWidth < 820; fresh(v); },
     pin: guard(async (v) => { const p = S.projects.find((x) => x.name === v); await api(`projects/${encodeURIComponent(v)}/pin`, { method: "PUT", body: { pinned: !p.pinned } }); S.projects = await api("projects"); draw(); }),
     image: () => $("#file").click(), unimage: (v) => { S.images.splice(Number(v), 1); thumbs(); },
+    web: (v, b) => { S.web = !S.web; b.setAttribute("aria-pressed", webOn()); $("#text").focus(); },
+    drop: guard(async () => { if (!confirm(`刪除「${title()}」？刪掉救不回來。`)) return; await api("sessions/" + S.session, { method: "DELETE" }); S.sessions = await api("sessions"); close(); fresh(); }),
     tip: (v) => { S.draft = $("#text").value = v; grow(); $("#text").focus(); },
     skill: (v) => { S.draft = $("#text").value = `/${v} `; $("#pop").hidden = true; $("#text").focus(); },
     approve: (v) => decide(v, "approve"), reject: (v) => decide(v, "reject"), tab: (v) => { tab = v; toolbox(); },
@@ -324,7 +367,7 @@
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-do]");
-    if (b) return DO[b.dataset.do](b.dataset.v);
+    if (b) return DO[b.dataset.do](b.dataset.v, b);
     if (e.target.classList.contains("veil")) close();
   });
   document.addEventListener("change", guard(async (e) => {

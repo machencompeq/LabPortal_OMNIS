@@ -28,6 +28,7 @@ SUITES = [
     ("Agent：MCP、外掛、Skills",           "LOCALLLM/agent",        ["pytest", "-q", "tests/test_extensions.py"], "requirements.txt"),
     ("Agent：權限與登入",                  "LOCALLLM/agent",        ["pytest", "-q", "tests/test_permissions.py"], "requirements.txt"),
     ("Agent：資安",                        "LOCALLLM/agent",        ["pytest", "-q", "tests/test_security.py"],   "requirements.txt"),
+    ("Agent：連網、工作階段",              "LOCALLLM/agent",        ["pytest", "-q", "tests/test_web.py"],        "requirements.txt"),
     ("EEClass 課程包",                     "EEClass/pack",          ["pytest", "-q", "tests"],                    "requirements.txt"),
     ("整合後台",                           "OmnisAdmin",            ["pytest", "tests"]      ,                    "requirements.txt"),
     ("VoxLink",                            "VoxLink",               ["pytest", "-q", "tests"],                    "requirements-server.txt"),

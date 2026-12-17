@@ -1,8 +1,9 @@
 {
-  "_說明": "複製成 projects.json（不進 git）。path 可以寫相對於這個檔案的路徑。checks 是准許 Agent 跑的檢查指令，其他指令一律不能跑。members 用成員代號，* 代表所有人。",
+  "_說明": "複製成 projects.json（不進 git）。path 可以寫相對於這個檔案的路徑。checks 是准許 Agent 跑的檢查指令，其他指令一律不能跑。members 用成員代號，* 代表所有人。web 設 true，成員才能打開「連網」；產學專案設了也沒用。",
   "OMNIS": {
     "path": "../../..",
     "level_max": "R3",
+    "web": true,
     "members": ["*"],
     "checks": { "仲裁器測試": ["python", "-m", "unittest", "discover", "-s", "專案/LOCALLLM/host", "-p", "test_*.py"] }
   },

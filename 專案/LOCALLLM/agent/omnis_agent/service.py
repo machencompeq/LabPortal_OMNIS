@@ -17,6 +17,7 @@ from .router import Choice, Router
 from .skills import SkillBook, discover
 from .store import ACTIVE, Store
 from .tools import Ctx, Registry, builtin
+from .web import Web
 
 IMAGE_HEAD = ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")
 # 給使用者看的說法，不帶內部網址
@@ -42,6 +43,7 @@ class Service:
         self.hub = Hub(self.registry)
         self.router = Router(s.models_file)
         self.llm = LLM(s)
+        self.web = Web(s)
         self.agents = g.load_agents(s.agents_dir)
         self.plugins: list[Plugin] = []
         self.queue: list[str] = []
@@ -54,7 +56,7 @@ class Service:
 
     # ── 啟動與關閉 ─────────────────────────────
     async def start(self) -> None:
-        for t in builtin() + self.skills.tools():
+        for t in builtin() + self.skills.tools() + self.web.tools():
             self.registry.add(t)
         self.skills.add(discover(self.s.skills_dir, "實驗室", self.skills.errors))
         state = self.store.toggles()
@@ -71,7 +73,8 @@ class Service:
                 server.enabled = state.get(("mcp", name), server.enabled)
         self.skills.off = {n for (k, n), on in state.items() if k == "skill" and not on}
         self._saver = AsyncSqliteSaver.from_conn_string(str(self.s.data_dir / "checkpoints.db"))
-        self.graph = g.build(self.s, self.llm, await self._saver.__aenter__())
+        self._checkpoints = await self._saver.__aenter__()
+        self.graph = g.build(self.s, self.llm, self._checkpoints)
         # 重啟前還沒開始的重新排隊；跑到一半的不自動重跑，免得同一個動作做兩次
         for t in self.store.tasks(None, "running", limit=1000):
             self.store.update(t["task_id"], status="failed", error_hint="服務重新啟動，這次沒有跑完。請再送一次。", finished_at=time.time())
@@ -88,6 +91,7 @@ class Service:
         await asyncio.gather(*jobs, return_exceptions=True)
         await self.hub.close_all()
         await self.llm.http.aclose()
+        await self.web.close()
         await self._saver.__aexit__(None, None, None)
         self.store.close()
         self.keys.close()
@@ -173,13 +177,17 @@ class Service:
 
     # ── 送出、核准、取消 ───────────────────────
     async def submit(self, who: Who, agent: str, project: str, text: str, model: str = "auto", session: str = "",
-                     level_max: str = "", images: list[str] | None = None) -> dict:
+                     level_max: str = "", images: list[str] | None = None, web: bool = False) -> dict:
         a, images = self.agents.get(agent), images or []
         if not a:
             raise Reject(404, "沒有這個 Agent")
         proj = self.s.projects().get(project)
         if not proj or not (proj.visible_to(who.handle) or who.admin):
             raise Reject(404, "要先選一個你能用的專案")
+        if web and not proj.web:
+            raise Reject(400, "產學專案不能連網。" if proj.industry else "這個專案沒有開放連網，請負責人在 projects.json 打開。")
+        if web and who.role == "guest":
+            raise Reject(403, "訪客不能連網。")
         if not text.strip():
             raise Reject(400, "內容是空的")
         if any(not i.startswith(IMAGE_HEAD) for i in images):
@@ -202,7 +210,7 @@ class Service:
             raise Reject(429, f"你已經有 {QUEUE_PER_USER} 件在排隊，等做完一件再送。")
         session = session or self.store.new_session(who.handle, project, agent, text.strip().split("\n")[0])
         tid = self.store.new_task(session=session, owner=who.handle, project=project, agent=agent, level_used=level,
-                                  model=choice.model, think=int(choice.think), why=choice.why, input=text)
+                                  model=choice.model, think=int(choice.think), why=choice.why, input=text, web=int(web))
         self.extra[tid] = {"images": images}
         self.emit(tid, "model", {"model": choice.model, "think": choice.think, "why": choice.why, "auto": choice.auto})
         await self._enqueue(tid)
@@ -263,6 +271,20 @@ class Service:
         self.emit(tid, "cancelled", {"by": who.handle})
         return self.store.task(tid)
 
+    # ── 工作階段 ───────────────────────────────
+    def own_session(self, who: Who, sid: str) -> dict:
+        ses = self.store.session(sid)
+        if not ses or ses["owner"] != who.handle:
+            raise Reject(404, "沒有這個工作階段")
+        return ses
+
+    async def drop_session(self, who: Who, sid: str) -> None:
+        self.own_session(who, sid)
+        if any(t["status"] in ACTIVE for t in self.store.tasks(who.handle, session=sid, limit=5)):
+            raise Reject(409, "還有事情在做。等它做完或先取消，再刪除。")
+        self.store.drop_session(sid)
+        await self._checkpoints.adelete_thread(sid)
+
     # ── 執行 ───────────────────────────────────
     async def _worker(self) -> None:
         while True:
@@ -285,14 +307,16 @@ class Service:
         if not agent or not project or not (project.visible_to(t["owner"]) or role == "admin"):
             raise Reject(403, "你已經不能使用這個專案，任務不再執行。")
         level = level_min(t["level_used"], agent.level, project.level_max, ROLES[role])
-        tools = [x for x in self.registry.select(agent.tools) if allows(level, x.effect)]
+        web = t["web"] and project.web and role != "guest"
+        tools = [x for x in self.registry.select([*agent.tools, *(["web_search", "web_fetch"] if web else [])])
+                 if allows(level, x.effect) and (web or x.effect != "web")]
         if project.industry:                          # 產學專案：不掛 MCP、不連外
             tools = [x for x in tools if not x.source.startswith("MCP") and x.effect != "network"]
         active = [p for p in self.plugins if p.on]
         return g.Run(agent, Ctx(project, t["owner"]), level, Choice(t["model"], t["think"], t["why"], True), tools,
                      self.skills.catalog() if "load_skill" in agent.tools else "", self.router.vision(t["model"]),
                      lambda kind, data: self.emit(t["task_id"], kind, data),
-                     [h for p in active for h in p.before], [h for p in active for h in p.after])
+                     [h for p in active for h in p.before], [h for p in active for h in p.after], web)
 
     def _message(self, t: dict, images: list[str]) -> HumanMessage:
         text = t["input"]
@@ -364,6 +388,7 @@ class Service:
             "skills": [{"id": s.id, "name": s.name, "description": s.description, "source": s.source, "files": s.files(),
                         "enabled": s.id not in self.skills.off} for s in self.skills.all.values()],
             "skill_errors": self.skills.errors,
+            "web_source": self.web.source,
         }
 
     def agent_list(self, who: Who) -> list[dict]:

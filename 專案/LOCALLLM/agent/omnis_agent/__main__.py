@@ -1,4 +1,4 @@
-"""python -m omnis_agent serve｜member｜disable｜key｜keys｜revoke｜bench"""
+"""python -m omnis_agent serve｜member｜disable｜key｜keys｜revoke｜bench｜webcheck"""
 import argparse
 import sys
 
@@ -33,6 +33,9 @@ def main() -> int:
     c.add_argument("--label", required=True)
     c.add_argument("--model", default="auto")
     c.add_argument("--agent", default="ask")
+    c.add_argument("--exam", default="", help="考卷名稱，不填就跟 agent 同名；連網的考卷是 web")
+    c = sub.add_parser("webcheck", help="檢查連網：搜得到、讀得到、內網連不到")
+    c.add_argument("query", nargs="?", default="國立中央大學")
     a = p.parse_args()
     s = Settings()
     if a.cmd == "serve":
@@ -42,7 +45,11 @@ def main() -> int:
         return 0
     if a.cmd == "bench":
         from .bench import main as bench
-        return bench(s, a.agent, a.model, a.label)
+        return bench(s, a.agent, a.model, a.label, a.exam)
+    if a.cmd == "webcheck":
+        import asyncio
+        from .web import check
+        return asyncio.run(check(s, a.query))
     k = KeyStore(s.data_dir / "keys.db")
     try:
         if a.cmd == "member":

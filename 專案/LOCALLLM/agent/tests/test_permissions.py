@@ -24,9 +24,9 @@ def store(tmp_path):
 
 @pytest.mark.parametrize("level", LEVELS)
 def test_level_table(level):
-    can = {e for e in EFFECT_LEVEL if allows(level, e)}
+    can = {e for e in EFFECT_LEVEL if allows(level, e)} - {"web"}        # web 不看等級，規則在 test_web.py
     assert can == {"R0": {"read"}, "R1": {"read", "propose"}, "R2": {"read", "propose", "write"},
-                   "R3": {"read", "propose", "write", "exec"}, "R4": set(EFFECT_LEVEL)}[level]
+                   "R3": {"read", "propose", "write", "exec"}, "R4": set(EFFECT_LEVEL) - {"web"}}[level]
 
 
 def test_unknown_level_never_passes():

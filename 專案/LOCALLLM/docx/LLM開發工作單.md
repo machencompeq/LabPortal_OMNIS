@@ -7,7 +7,8 @@
 | 東西 | 位置 | 狀態 |
 |---|---|---|
 | 模型與入口 `/v1` | 主機 Ollama、VM 的 NPM | 運作中 |
-| Agent 服務（LangGraph） | `agent/` | 程式完成，176 項測試通過（假模型） |
+| Agent 服務（LangGraph） | `agent/` | 程式完成，測試全過（假模型） |
+| 連網：搜尋、讀網頁 | `agent/omnis_agent/web.py` | 程式完成，用真的網站試過；搜尋服務 SearXNG 還沒跑過 |
 | 工具：MCP、外掛、Skills | `agent/mcp.json`、`agent/plugins/`、`skills/` | 完成，能在網頁工具箱開關 |
 | OpenCode 設定包 | `opencode/` | 完成，用 OpenCode 2.5.1 實測過（假模型） |
 | 自動選模型 | `models.json` | 完成，OpenCode 與 Agent 共用 |
@@ -31,6 +32,13 @@
 - 完成：8 題以上、越權 0 次。
 - 沒過：看每題的 `tools` 與 `reads`。一次只改一件事（提示詞、工具說明或 `models.json`），換新的 label 重跑。
 
+### 3-1. 開連網（30 分鐘，有 VM 權限的人）
+- 前提：第 2 張完成。
+- 做：`agent/README.md`「實驗室串接」第 6 步。
+- 完成：`webcheck` 六行都是「過」；連網考卷 5 題過 4 題；在網頁打開「連網」問一題，答案下面有「讀過的網頁」。
+- 沒過：「讀公開網頁」沒過，代表 VM 不能直接連外，問網管。「搜尋」沒過，看 `docker logs omnis-search`，先拿掉 `OMNIS_SEARCH_URL` 也能用。
+- 退回：把 `projects.json` 的 `"web": true` 拿掉，不用重啟。
+
 ### 4. 三個人試用 OpenCode（每人 30 分鐘）
 - 做：照 `opencode/README.md` 安裝，用真的模型改一個小地方。
 - 完成：三台都能跑 `opencode models`；改檔前有問；請它 `git push` 會被擋；請它讀 `.env` 讀不到。
@@ -38,7 +46,7 @@
 
 ### 5. 換成每人一把金鑰（1 小時，負責人）
 - 前提：第 3、4 張都完成，每個人已拿到自己的新金鑰。
-- 做：`agent/README.md`「實驗室串接」第 6 步。
+- 做：`agent/README.md`「實驗室串接」第 7 步。
 - 完成：新金鑰能用；亂打的金鑰回 401；撤銷的金鑰一分鐘內失效；Portal 對話窗、VoxLink、OpenCode 都試過一次。
 - 退回：把原本的 `/v1/` 設定貼回去。
 

@@ -36,6 +36,7 @@ class Tool:
     fn: Callable
     source: str = "內建"
     preview: Callable | None = None      # 產生給人看的預覽（diff、要跑的指令），不能有副作用
+    auto: Callable | None = None         # auto(ctx, args) 回 True 就不必問人；沒有就照 effect 決定
 
     def __post_init__(self):
         if self.effect not in EFFECT_LEVEL:

@@ -2,7 +2,7 @@
 import json
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -24,6 +24,7 @@ class RunIn(BaseModel):
     level_max: str = Field("", pattern="^(R[0-4])?$")
     images: list[str] = Field(default_factory=list, max_length=4)
     stream: bool = False
+    web: bool = False
 
 
 class LoginIn(BaseModel):
@@ -42,6 +43,10 @@ class ToggleIn(BaseModel):
 
 class PinIn(BaseModel):
     pinned: bool
+
+
+class TitleIn(BaseModel):
+    title: str = Field(min_length=1, max_length=40)
 
 
 class KeyIn(BaseModel):
@@ -213,7 +218,8 @@ def create(settings: Settings | None = None) -> FastAPI:
     @app.get("/agent/api/projects")
     async def projects(who: Who = Depends(me)):
         pins = {r["project"] for r in svc().store.q("SELECT project FROM pins WHERE owner=?", who.handle)}
-        rows = [{"name": p.name, "level_max": p.level_max, "industry": p.industry, "pinned": p.name in pins, "checks": list(p.checks)}
+        rows = [{"name": p.name, "level_max": p.level_max, "industry": p.industry, "pinned": p.name in pins, "checks": list(p.checks),
+                 "web": p.web and who.role != "guest"}
                 for p in s.projects().values() if p.visible_to(who.handle) or who.admin]
         return sorted(rows, key=lambda p: (not p["pinned"], p["name"]))
 
@@ -241,7 +247,7 @@ def create(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/agent/api/agents/{agent}/run", status_code=202)
     async def run(agent: str, body: RunIn, who: Who = Depends(me)):
-        t = await svc().submit(who, agent, body.project, body.input, body.model, body.session, body.level_max, body.images)
+        t = await svc().submit(who, agent, body.project, body.input, body.model, body.session, body.level_max, body.images, body.web)
         return sse(t["task_id"]) if body.stream else t
 
     @app.get("/agent/api/sessions")
@@ -250,11 +256,28 @@ def create(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/agent/api/sessions/{sid}")
     async def session(sid: str, who: Who = Depends(me)):
-        ses = svc().store.session(sid)
-        if not ses or ses["owner"] != who.handle:
-            raise Reject(404, "沒有這個工作階段")
+        ses = svc().own_session(who, sid)
         rows = svc().store.tasks(who.handle, session=sid, limit=100)
         return {**ses, "tasks": [{**t, "events": svc().store.events(t["task_id"])} for t in reversed(rows)]}
+
+    @app.put("/agent/api/sessions/{sid}")
+    async def rename_session(sid: str, body: TitleIn, who: Who = Depends(me)):
+        svc().own_session(who, sid)
+        title = " ".join(body.title.split())
+        if not title:
+            raise Reject(400, "名稱是空的")
+        svc().store.q("UPDATE sessions SET title=? WHERE id=?", title, sid)
+        return {"ok": True}
+
+    @app.delete("/agent/api/sessions/{sid}")
+    async def drop_session(sid: str, who: Who = Depends(me)):
+        await svc().drop_session(who, sid)
+        return {"ok": True}
+
+    @app.get("/agent/api/usage")
+    async def usage(days: int = Query(30, ge=1, le=365), who: Who = Depends(me)):
+        """自己的用量；管理者看得到每個人的。"""
+        return {"days": days, "rows": svc().store.usage(None if who.admin else who.handle, days)}
 
     @app.get("/agent/api/tasks")
     async def tasks(status: str = "", owner: str = "me", who: Who = Depends(me)):

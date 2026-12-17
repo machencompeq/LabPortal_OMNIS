@@ -1,0 +1,13 @@
+# 自架的搜尋服務（SearXNG）。Agent 與網站對話共用，不開對外 port，不留搜尋紀錄。
+use_default_settings: true
+general:
+  instance_name: OMNIS 搜尋
+  enable_metrics: false
+search:
+  safe_search: 1
+  default_lang: zh-TW
+  formats: [html, json]        # Agent 要用 json，預設沒有開
+server:
+  limiter: false               # 只有同一台 VM 的容器連得到，不需要防機器人
+  image_proxy: false
+  # secret_key 從環境變數 SEARXNG_SECRET 來，不寫在這裡
