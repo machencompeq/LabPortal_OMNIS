@@ -291,7 +291,7 @@ body.chat-mode .site-foot{display:none}
 .cx-main.is-empty .cx-pop, .cx-main.is-proj .cx-pop{bottom:auto; top:calc(100% + 8px)}
 .cx-pop h3{margin:0; font-size:14px}
 .cx-pop .k{display:block; font-size:12px; color:var(--ink-3); margin:12px 0 6px}
-.cx-pop .k[hidden], .cx-pop .cx-ns[hidden]{display:none}
+.cx-pop .k[hidden], .cx-pop .cx-ns[hidden], .cx-pop .cx-seed[hidden]{display:none}
 .cx-sizes{display:grid; grid-template-columns:repeat(4, 1fr); gap:6px}
 .cx-sizes button{display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 2px 6px; border:1px solid var(--line); border-radius:10px; font-size:11.5px; color:var(--ink-2)}
 .cx-sizes button:hover{background:var(--bg)}

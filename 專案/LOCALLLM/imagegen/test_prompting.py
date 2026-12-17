@@ -87,3 +87,19 @@ class FitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TargetTranslateTests(unittest.TestCase):
+    def post(self, *outs):
+        it = iter(outs)
+        return lambda url, body, t: {"message": {"content": next(it)}}
+
+    def test_cleans_and_retries(self):
+        import prompting
+        self.assertEqual(prompting.translate_target("牛仔褲", post=self.post("牛仔褲", "Jeans."), pick=lambda: "m"), "jeans")
+        self.assertEqual(prompting.translate_target("背景", post=self.post("背景 -> background"), pick=lambda: "m"), "background")
+
+    def test_english_passthrough_and_failure(self):
+        import prompting
+        self.assertEqual(prompting.translate_target(" the cup "), "the cup")
+        self.assertEqual(prompting.translate_target("杯子", post=self.post("杯子", "杯子"), pick=lambda: "m"), "")

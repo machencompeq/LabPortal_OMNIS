@@ -80,3 +80,29 @@ def translate(prompt: str, post=_post, pick=_pick_model) -> tuple[str, str]:
     if not out or has_cjk(out):
         return prompt, "翻譯失敗，用原文生圖（RealVisXL 看不太懂中文，結果可能不準）"
     return out, ""
+
+
+TARGET_SYSTEM = (
+    "Translate the user's phrase, which names a thing or region in a photo, into a short lowercase English noun phrase "
+    "for an object detector. Output ONLY that phrase: 1 to 4 words, no punctuation, no quotes, no explanation. "
+    "Examples: 牛仔褲 -> jeans; 背景 -> background; 桌上的杯子 -> cup on the table; 左邊的人 -> person on the left."
+)
+
+
+def translate_target(text: str, post=_post, pick=_pick_model, tries: int = 2) -> str:
+    """局部重繪的「要改哪裡」→ 英文名詞片語（給 Grounding DINO）。翻不出英文回空字串，不拿中文去找。"""
+    if not has_cjk(text):
+        return text.strip()
+    for _ in range(tries):
+        model = pick()
+        body = {"model": model, "stream": False, "think": "low" if model.startswith("gpt-oss") else False,
+                "options": {"temperature": 0.1, "num_predict": 300},
+                "messages": [{"role": "system", "content": TARGET_SYSTEM}, {"role": "user", "content": text}]}
+        try:
+            out = clean(((post(GATE + "/api/chat", body, TIMEOUT_S) or {}).get("message") or {}).get("content") or "")
+        except (OSError, ValueError):
+            continue
+        out = re.sub(r"[^A-Za-z0-9 \-]", " ", out.split("->")[-1]).strip().lower()
+        if out and not has_cjk(out) and len(out.split()) <= 6:
+            return " ".join(out.split())
+    return ""

@@ -17,6 +17,8 @@ API（工作制：送出後立刻回 ID，回頭查；排隊再久也不會撞�
 只有支援的引擎（RealVisXL）能用。上傳圖片只在記憶體解碼、裁成指定尺寸，不寫入磁碟，工作結束就丟掉。
 換衣服（mode=tryon）：帶 image 與 part（upper 上衣／lower 下身／dress 洋裝），prompt 寫新衣服。先在 CPU 分割出該部位，
 再用 RealVisXL inpaint 只重畫遮罩內；找不到衣服就回 error，不占顯卡。
+依文字局部重繪（mode=inpaint）：帶 image、target（要改哪裡，中英文都可）與 prompt（要畫成什麼）。Grounding DINO 找位置、
+SAM 2.1 切遮罩（CPU），再用同一條 inpaint 重畫；找不到就回 error，不占顯卡。
 
 只用標準函式庫＋Pillow＋engine.py；用 imagegen 的 venv 跑：.venv\\Scripts\\python.exe server.py
 """
@@ -41,6 +43,7 @@ HOST = "127.0.0.1"
 PORT = int(os.environ.get("IMAGEGEN_PORT", "11438"))
 MAX_QUEUE = 10                 # 排隊上限（不含正在做的）
 MAX_PROMPT = 1000              # 字
+MAX_TARGET = 100               # 局部重繪「要改哪裡」的描述，字
 MAX_N = 4                      # 一次最多幾張
 GPU_WAIT_S = 1800              # 最多等顯卡多久
 RESULT_TTL_S = 3600            # 結果在記憶體留多久
@@ -108,8 +111,8 @@ class Jobs:
     # ── 給 HTTP 用 ──
     def submit(self, body: dict) -> tuple[int, dict]:
         mode = body.get("mode", "generate")
-        if mode not in ("generate", "edit", "tryon"):
-            return 400, {"error": {"message": "mode 只能是 generate、edit 或 tryon", "type": "invalid_request"}}
+        if mode not in ("generate", "edit", "tryon", "inpaint"):
+            return 400, {"error": {"message": "mode 只能是 generate、edit、tryon 或 inpaint", "type": "invalid_request"}}
         prompt = str(body.get("prompt") or "").strip()
         if not prompt:
             return 400, {"error": {"message": "提示詞是空的", "type": "invalid_request"}}
@@ -125,13 +128,24 @@ class Jobs:
             return 400, {"error": {"message": "n、seed 要是整數", "type": "invalid_request"}}
         if not 1 <= n <= MAX_N:
             return 400, {"error": {"message": f"一次 1 到 {MAX_N} 張", "type": "invalid_request"}}
-        model = "tryon" if mode == "tryon" else (body.get("model") or DEFAULT_MODEL)
-        if mode != "tryon" and model == "tryon":
-            return 400, {"error": {"message": "換衣服請用 mode=tryon", "type": "invalid_request"}}
+        model = "tryon" if mode in ("tryon", "inpaint") else (body.get("model") or DEFAULT_MODEL)
+        if mode not in ("tryon", "inpaint") and model == "tryon":
+            return 400, {"error": {"message": "局部重繪請用 mode=tryon 或 inpaint", "type": "invalid_request"}}
         if not isinstance(model, str) or model not in MODEL_NAMES or model not in self.engines:
             return 400, {"error": {"message": "不支援的生圖模型", "type": "invalid_request"}}
         width, height = (int(x) for x in size.split("x"))
-        init_image, strength, part = None, None, None
+        init_image, strength, part, target = None, None, None, None
+        if mode == "inpaint":
+            if not getattr(self.engines.get(model), "SUPPORTS_INPAINT", False):
+                return 400, {"error": {"message": "局部重繪功能沒有啟用", "type": "invalid_request"}}
+            target = body.get("target")
+            if not isinstance(target, str) or not target.strip() or len(target.strip()) > MAX_TARGET:
+                return 400, {"error": {"message": f"target 要寫想改哪個地方（1 到 {MAX_TARGET} 字）", "type": "invalid_request"}}
+            target = target.strip()
+            init_image = decode_image(body.get("image"), width, height)
+            if init_image is None:
+                return 400, {"error": {"message": "圖片讀不出來（只收 JPEG、PNG、WebP，3 MB、1600 萬像素以內）",
+                                       "type": "invalid_request"}}
         if mode == "tryon":
             if not getattr(self.engines.get(model), "SUPPORTS_TRYON", False):
                 return 400, {"error": {"message": "換衣服功能沒有啟用", "type": "invalid_request"}}
@@ -163,7 +177,7 @@ class Jobs:
                 return 429, {"error": {"message": "生圖排隊已滿，請稍後再試", "type": "queue_full"}}
             job = {"id": uuid.uuid4().hex[:12], "status": "queued", "prompt": prompt, "width": width,
                    "height": height, "n": n, "seed": seed, "model": model, "mode": mode,
-                   "init_image": init_image, "strength": strength, "part": part, "mask": None, "created": time.time(), "message": "", "images": []}
+                   "init_image": init_image, "strength": strength, "part": part, "target": target, "mask": None, "created": time.time(), "message": "", "images": []}
             self.jobs[job["id"]] = job
             self.queue.append(job["id"])
             self.cond.notify_all()
@@ -239,10 +253,15 @@ class Jobs:
         if getattr(engine, "SUPPORTS_TRYON", False):
             for jid in list(batch):
                 job = self.jobs[jid]
-                if job["mode"] != "tryon" or job["mask"] is not None:
+                if job["mode"] not in ("tryon", "inpaint") or job["mask"] is not None:
                     continue
                 try:
-                    mask = engine.make_mask(job["init_image"], job["part"])
+                    if job["mode"] == "inpaint":      # 區域描述也要先翻成英文（Grounding DINO 只讀英文）
+                        import prompting
+                        target_en = prompting.translate_target(job["target"])
+                        mask = engine.make_mask_text(job["init_image"], target_en) if target_en else None
+                    else:
+                        mask = engine.make_mask(job["init_image"], job["part"])
                 except Exception as exc:
                     log(f"衣服分割失敗：{exc!r}")
                     mask = None
@@ -250,7 +269,8 @@ class Jobs:
                     if mask is None:
                         self.queue.remove(jid)
                         batch.remove(jid)
-                        job["status"], job["message"], job["finished"] = "error", "照片裡找不到要換的衣服", time.time()
+                        job["status"], job["message"], job["finished"] = "error", (
+                            "照片裡找不到你描述的地方，換個說法再試" if job["mode"] == "inpaint" else "照片裡找不到要換的衣服"), time.time()
                         job["init_image"] = None
                     else:
                         job["mask"] = mask
@@ -282,7 +302,12 @@ class Jobs:
             self._set(batch, "running", "產生中")
             log(f"開始 {len(batch)} 個工作")
             try:
-                embeds = engine.encode([self.jobs[jid].get("prompt_used", self.jobs[jid]["prompt"]) for jid in batch])
+                texts = [self.jobs[jid].get("prompt_used", self.jobs[jid]["prompt"]) for jid in batch]
+                plain = [self.jobs[jid]["mode"] == "inpaint" for jid in batch]
+                if any(plain):                    # 局部重繪的提示詞不加「穿著」前綴，其餘照舊一次編碼
+                    embeds = [(engine.encode_plain if pl else engine.encode)([t])[0] for t, pl in zip(texts, plain)]
+                else:
+                    embeds = engine.encode(texts)
                 with engine.Renderer() as r:
                     for jid, embed in zip(batch, embeds):
                         job = self.jobs[jid]
@@ -294,7 +319,7 @@ class Jobs:
                                 extra = ({"init_image": job["init_image"], "strength": job["strength"]}
                                          if job["mode"] == "edit" else
                                          {"init_image": job["init_image"], "mask": job["mask"]}
-                                         if job["mode"] == "tryon" else {})
+                                         if job["mode"] in ("tryon", "inpaint") else {})
                                 image, used, seconds = r.render(embed, job["width"], job["height"], seed, **extra)
                                 buf = io.BytesIO()
                                 image.save(buf, format="PNG")

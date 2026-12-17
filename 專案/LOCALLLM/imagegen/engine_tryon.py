@@ -1,4 +1,4 @@
-"""換衣服引擎：衣服分割（CPU）＋ SDXL 局部重繪（GPU）。介面與 engine_sdxl.py 相同，server.py 用名稱挑選。
+"""局部重繪引擎：換衣服（mode=tryon）與依文字指定區域重畫（mode=inpaint）。介面與 engine_sdxl.py 相同，server.py 用名稱挑選。
 
 模型（固定 commit，只收 safetensors，Hugging Face 快取內；2026-12-17 負責人核准）：
   分割  mattmdjaga/segformer_b2_clothes @ 584abc1e1d260e23c0fc627c5217a09b2b461046
@@ -6,7 +6,12 @@
   重繪  OzzyGT/RealVisXL_V4.0_inpainting @ d96a5d31bda33a1295cac59cae975b5ac4875339
         第三方（diffusers 團隊成員），fp16 safetensors 約 6.9 GB。RealVisXL 作者沒出 V5 的 inpaint 版本，所以是 V4。
 
-流程：上傳的人像 → 分割出要換的部位（上衣、下身、洋裝）→ 遮罩稍微外擴 → 只重繪遮罩內。臉、頭髮、手、背景原樣保留。
+依文字指定區域（mode=inpaint，2026-12-17 負責人核准）：
+  找位置  IDEA-Research/grounding-dino-tiny @ a2bb814dd30d776dcf7e30523b00659f4f141c71（Apache-2.0，model.safetensors 689 MB）
+  切遮罩  facebook/sam2.1-hiera-tiny @ de431c4043854a71d8101e17995dfe596bf101a5（Apache-2.0，model.safetensors 156 MB）
+  兩者都在 CPU 跑；英文描述 → 框 → 遮罩，之後和換衣服共用同一條 RealVisXL V4 inpaint。
+
+換衣服流程：上傳的人像 → 分割出要換的部位（上衣、下身、洋裝）→ 遮罩稍微外擴 → 只重繪遮罩內。臉、頭髮、手、背景原樣保留。
 資安：HF_HUB_OFFLINE=1、不開 trust_remote_code、use_safetensors=True、載入前檢查快照內沒有 .bin/.pt/.ckpt/.pkl/.py。
 """
 from __future__ import annotations
@@ -23,6 +28,11 @@ os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 SEG_REPO = "mattmdjaga/segformer_b2_clothes"
 SEG_REV = "584abc1e1d260e23c0fc627c5217a09b2b461046"
+DINO_REPO = "IDEA-Research/grounding-dino-tiny"
+DINO_REV = "a2bb814dd30d776dcf7e30523b00659f4f141c71"
+SAM_REPO = "facebook/sam2.1-hiera-tiny"
+SAM_REV = "de431c4043854a71d8101e17995dfe596bf101a5"
+DINO_BOX_THRESHOLD, DINO_TEXT_THRESHOLD, MAX_BOXES = 0.4, 0.3, 6   # 找不到的東西 DINO 也會給低分大框（實測 0.46–0.54，真的有的 0.78 以上）
 INPAINT_REPO = "OzzyGT/RealVisXL_V4.0_inpainting"
 INPAINT_REV = "d96a5d31bda33a1295cac59cae975b5ac4875339"
 
@@ -36,6 +46,7 @@ NEGATIVE = ("(worst quality, low quality, lowres:1.3), blurry, jpeg artifacts, w
             "bad anatomy, bad hands, extra fingers, cartoon, 3d render, painting")
 SUPPORTS_EDIT = False
 SUPPORTS_TRYON = True
+SUPPORTS_INPAINT = True
 BAD_SUFFIX = {".bin", ".pt", ".pth", ".ckpt", ".pkl", ".pickle", ".py"}
 
 # segformer_b2_clothes 的標籤編號
@@ -94,6 +105,54 @@ def make_mask(image, part: str):
     mask = Image.fromarray((hit * 255).astype("uint8"), "L")
     size = MASK_GROW_PX * 2 + 1
     return mask.filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.GaussianBlur(2))
+
+
+_dino = _sam = None
+
+
+def make_mask_text(image, target: str):
+    """依英文描述找出區域：Grounding DINO 出框、SAM 2.1 切遮罩（都在 CPU）。回傳 PIL 'L' 遮罩（白＝要重畫），找不到回 None。"""
+    import numpy as np
+    import torch
+    from PIL import Image, ImageFilter
+    from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor, Sam2Model, Sam2Processor
+
+    global _dino, _sam
+    if _dino is None:
+        path = str(_snapshot(DINO_REPO, DINO_REV))
+        _dino = (AutoProcessor.from_pretrained(path, local_files_only=True),
+                 AutoModelForZeroShotObjectDetection.from_pretrained(path, local_files_only=True, use_safetensors=True).eval())
+    if _sam is None:
+        path = str(_snapshot(SAM_REPO, SAM_REV))
+        _sam = (Sam2Processor.from_pretrained(path, local_files_only=True),
+                Sam2Model.from_pretrained(path, local_files_only=True, use_safetensors=True).eval())
+    text = target.strip().lower().rstrip(".") + "."          # Grounding DINO 要小寫英文、句點結尾
+    dproc, dmodel = _dino
+    with torch.inference_mode():
+        inputs = dproc(images=image, text=text, return_tensors="pt")
+        out = dmodel(**inputs)
+        found = dproc.post_process_grounded_object_detection(
+            out, inputs.input_ids, threshold=DINO_BOX_THRESHOLD, text_threshold=DINO_TEXT_THRESHOLD,
+            target_sizes=[image.size[::-1]])[0]
+    order = found["scores"].argsort(descending=True)[:MAX_BOXES]
+    boxes = [[round(float(v), 1) for v in found["boxes"][i]] for i in order]
+    if not boxes:
+        return None
+    sproc, smodel = _sam
+    with torch.inference_mode():
+        sin = sproc(images=image, input_boxes=[boxes], return_tensors="pt")
+        sout = smodel(**sin, multimask_output=False)
+        masks = sproc.post_process_masks(sout.pred_masks, sin["original_sizes"])[0]      # (框數, 1, H, W) 布林
+    hit = masks.reshape(-1, *masks.shape[-2:]).any(dim=0).numpy()
+    if hit.sum() < 0.002 * hit.size:                          # 不到整張圖 0.2%：多半是雜訊
+        return None
+    mask = Image.fromarray((hit * 255).astype("uint8"), "L")
+    return mask.filter(ImageFilter.MaxFilter(MASK_GROW_PX * 2 + 1)).filter(ImageFilter.GaussianBlur(2))
+
+
+def encode_plain(prompts: list[str]):
+    """一般局部重繪（不是穿衣服）：提示詞就是要畫在遮罩裡的東西。"""
+    return [{"prompt": f"{p}, photorealistic, natural lighting, high quality", "negative": NEGATIVE} for p in prompts]
 
 
 def prepare(prompt: str) -> tuple[str, str]:

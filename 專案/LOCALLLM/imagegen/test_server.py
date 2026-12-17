@@ -208,6 +208,50 @@ class ServerTests(unittest.TestCase):
         for body, code in cases:
             self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, {k: str(v)[:40] for k, v in body.items()})
 
+    def inpaint_engine(self, mask="MASK"):
+        eng = self.tryon_engine(mask)
+        eng.SUPPORTS_INPAINT = True
+        eng.text_calls = []
+        eng.make_mask_text = lambda image, target: (eng.text_calls.append(target), mask)[1]
+        eng.encode_plain = lambda prompts: [f"PLAIN:{p}" for p in prompts]
+        return eng
+
+    def test_inpaint_uses_text_mask_and_plain_prompt(self):
+        self.start()
+        eng = self.inpaint_engine()
+        self.jobs.engines["tryon"] = eng
+        body = {"prompt": "a vase", "mode": "inpaint", "target": "cup", "image": self.png_b64()}
+        status, job = call(self.port, "POST", "/v1/images/jobs", body)
+        self.assertEqual(status, 202, job)
+        self.assertEqual(self.wait_done(job["id"])["status"], "done")
+        self.assertEqual(eng.text_calls, ["cup"])
+        self.assertEqual(eng.mask_calls, [])                           # 沒走衣服分割
+        self.assertEqual(eng.render_kw[-1]["mask"], "MASK")
+        self.assertEqual(eng.encode_calls, [])                         # 用 encode_plain，不是穿衣服的 encode
+
+    def test_inpaint_target_not_found_skips_gpu(self):
+        self.start()
+        eng = self.inpaint_engine(mask=None)
+        self.jobs.engines["tryon"] = eng
+        _, job = call(self.port, "POST", "/v1/images/jobs", {"prompt": "x", "mode": "inpaint", "target": "cup", "image": self.png_b64()})
+        done = self.wait_done(job["id"])
+        self.assertEqual(done["status"], "error")
+        self.assertIn("找不到", done["message"])
+        self.assertEqual(eng.render_loads, 0)
+
+    def test_inpaint_validation(self):
+        self.start()
+        self.jobs.engines["tryon"] = self.inpaint_engine()
+        good = self.png_b64()
+        base = {"prompt": "a", "mode": "inpaint", "image": good, "target": "cup"}
+        cases = [
+            ({**base, "target": ""}, 400), ({**base, "target": "x" * (server.MAX_TARGET + 1)}, 400),
+            ({**base, "target": ["cup"]}, 400), ({k: v for k, v in base.items() if k != "target"}, 400),
+            ({**base, "image": "not base64!!"}, 400), ({**base}, 202),
+        ]
+        for body, code in cases:
+            self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, {k: str(v)[:40] for k, v in body.items()})
+
     def test_tryon_disabled_without_engine(self):
         self.start()
         body = {"prompt": "a", "mode": "tryon", "image": self.png_b64()}
