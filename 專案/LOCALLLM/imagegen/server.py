@@ -13,9 +13,10 @@ API（工作制：送出後立刻回 ID，回頭查；排隊再久也不會撞�
 
 做法：一條工作執行緒。手上有排隊的工作就向 GPU 仲裁器拿租約（LLM 退讓），把當下排隊的工作一次做完
 （文字編碼一次、模型載一次），再歸還顯卡。不存提示詞與圖片到磁碟，結果只在記憶體留 RESULT_TTL_S。
-修圖（mode=edit）介面先保留，修圖模型實測通過前回 501。
+圖生圖（mode=edit）：帶 image（JPEG/PNG/WebP 的 base64 或 data URL）與 strength（重繪幅度 0.2–0.9），
+只有支援的引擎（RealVisXL）能用。上傳圖片只在記憶體解碼、裁成指定尺寸，不寫入磁碟，工作結束就丟掉。
 
-只用標準函式庫＋engine.py；用 imagegen 的 venv 跑：.venv\\Scripts\\python.exe server.py
+只用標準函式庫＋Pillow＋engine.py；用 imagegen 的 venv 跑：.venv\\Scripts\\python.exe server.py
 """
 from __future__ import annotations
 
@@ -44,11 +45,45 @@ RESULT_TTL_S = 3600            # 結果在記憶體留多久
 # 約 1 百萬像素的幾種比例；峰值顯存是用 1024×1024 量的，更大的尺寸沒驗證過，不開放
 DEFAULT_MODEL = "zimage"
 MODEL_NAMES = {"zimage", "realvis"}   # API 的 model 欄位白名單
+MAX_IMAGE_B64 = 4_000_000      # 上傳圖片 base64 字元上限（約 3 MB）
+MAX_IMAGE_PIXELS = 4096 * 4096 # 解碼前先看標頭尺寸，擋解壓縮炸彈
+IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
+STRENGTH_RANGE = (0.2, 0.9)
+DEFAULT_STRENGTH = 0.6
 SIZES = {"1024x1024", "1152x896", "896x1152", "1216x832", "832x1216", "1344x768", "768x1344"}
 
 
 def log(msg: str) -> None:
     print(time.strftime("%Y-%m-%dT%H:%M:%S"), msg, flush=True)
+
+
+def decode_image(data, width: int, height: int):
+    """上傳圖片 → PIL RGB，置中裁切後縮放成 width×height。格式不對、太大、壞檔都回 None。"""
+    import binascii
+    import re
+    import warnings
+
+    from PIL import Image, ImageOps
+
+    if not isinstance(data, str) or not data or len(data) > MAX_IMAGE_B64:
+        return None
+    m = re.match(r"data:image/(?:jpeg|png|webp);base64,", data)
+    if m:
+        data = data[m.end():]
+    elif data.startswith("data:"):
+        return None
+    try:
+        raw = base64.b64decode(data, validate=True)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            img = Image.open(io.BytesIO(raw), formats=IMAGE_FORMATS)   # 只開這三種解碼器
+            if img.format not in IMAGE_FORMATS or img.width * img.height > MAX_IMAGE_PIXELS:
+                return None
+            img.load()
+        img = ImageOps.exif_transpose(img).convert("RGB")
+        return ImageOps.fit(img, (width, height), Image.Resampling.LANCZOS)
+    except (binascii.Error, ValueError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+        return None
 
 
 class LeaseLost(Exception):
@@ -70,8 +105,9 @@ class Jobs:
 
     # ── 給 HTTP 用 ──
     def submit(self, body: dict) -> tuple[int, dict]:
-        if body.get("mode", "generate") == "edit":
-            return 501, {"error": {"message": "修圖模型還在測試，暫時只能生圖", "type": "not_ready"}}
+        mode = body.get("mode", "generate")
+        if mode not in ("generate", "edit"):
+            return 400, {"error": {"message": "mode 只能是 generate 或 edit", "type": "invalid_request"}}
         prompt = str(body.get("prompt") or "").strip()
         if not prompt:
             return 400, {"error": {"message": "提示詞是空的", "type": "invalid_request"}}
@@ -91,12 +127,28 @@ class Jobs:
         if not isinstance(model, str) or model not in MODEL_NAMES or model not in self.engines:
             return 400, {"error": {"message": "不支援的生圖模型", "type": "invalid_request"}}
         width, height = (int(x) for x in size.split("x"))
+        init_image, strength = None, None
+        if mode == "edit":
+            if not getattr(self.engines[model], "SUPPORTS_EDIT", False):
+                return 400, {"error": {"message": "圖生圖只支援 RealVisXL", "type": "invalid_request"}}
+            try:
+                strength = float(body.get("strength", DEFAULT_STRENGTH))
+            except (TypeError, ValueError):
+                strength = -1.0
+            if not STRENGTH_RANGE[0] <= strength <= STRENGTH_RANGE[1]:      # NaN 也會被擋
+                return 400, {"error": {"message": f"重繪幅度要在 {STRENGTH_RANGE[0]} 到 {STRENGTH_RANGE[1]}",
+                                       "type": "invalid_request"}}
+            init_image = decode_image(body.get("image"), width, height)
+            if init_image is None:
+                return 400, {"error": {"message": "圖片讀不出來（只收 JPEG、PNG、WebP，3 MB、1600 萬像素以內）",
+                                       "type": "invalid_request"}}
         with self.cond:
             self._expire()
             if len(self.queue) >= MAX_QUEUE:
                 return 429, {"error": {"message": "生圖排隊已滿，請稍後再試", "type": "queue_full"}}
             job = {"id": uuid.uuid4().hex[:12], "status": "queued", "prompt": prompt, "width": width,
-                   "height": height, "n": n, "seed": seed, "model": model, "created": time.time(), "message": "", "images": []}
+                   "height": height, "n": n, "seed": seed, "model": model, "mode": mode,
+                   "init_image": init_image, "strength": strength, "created": time.time(), "message": "", "images": []}
             self.jobs[job["id"]] = job
             self.queue.append(job["id"])
             self.cond.notify_all()
@@ -115,7 +167,7 @@ class Jobs:
             if job_id not in self.queue:
                 return 409, {"error": {"message": "已經開始或結束，不能取消", "type": "conflict"}}
             self.queue.remove(job_id)
-            job["status"], job["message"] = "cancelled", "已取消"
+            job["status"], job["message"], job["init_image"] = "cancelled", "已取消", None
             return 200, self.view(job)
 
     def overview(self) -> dict:
@@ -126,7 +178,7 @@ class Jobs:
                     "done_recent": sum(j["status"] == "done" for j in self.jobs.values())}
 
     def view(self, job: dict) -> dict:
-        out = {k: job[k] for k in ("id", "status", "message", "n")}
+        out = {k: job[k] for k in ("id", "status", "message", "n", "mode")}
         out["size"] = f"{job['width']}x{job['height']}"
         out["position"] = self.queue.index(job["id"]) + 1 if job["id"] in self.queue else 0
         out["images"] = job["images"] if job["status"] == "done" else []
@@ -163,6 +215,7 @@ class Jobs:
                             self.queue.remove(jid)
                             j = self.jobs[jid]
                             j["status"], j["message"], j["finished"] = "error", lease.get("reason", "等不到顯卡"), time.time()
+                            j["init_image"] = None
                     self.state = "idle"
                 return True
             with self.cond:     # 拿到顯卡當下排隊的全部一起做（等的期間有人取消、也有人新加入）
@@ -182,7 +235,9 @@ class Jobs:
                                 if lease and lease.get("lost"):
                                     raise LeaseLost()
                                 seed = job["seed"] + k if job["seed"] is not None else None
-                                image, used, seconds = r.render(embed, job["width"], job["height"], seed)
+                                extra = ({"init_image": job["init_image"], "strength": job["strength"]}
+                                         if job["mode"] == "edit" else {})
+                                image, used, seconds = r.render(embed, job["width"], job["height"], seed, **extra)
                                 buf = io.BytesIO()
                                 image.save(buf, format="PNG")
                                 with self.cond:
@@ -208,6 +263,8 @@ class Jobs:
             finally:
                 with self.cond:
                     self.state = "idle"
+                    for jid in batch:            # 上傳的原圖用完就丟
+                        self.jobs[jid]["init_image"] = None
                 log(f"結束 {len(batch)} 個工作")
         return True
 

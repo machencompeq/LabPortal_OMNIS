@@ -10,9 +10,9 @@
 (function () {
   "use strict";
 
-  /* 修圖（帶入圖片的 mode: "edit"）模型還在評估，後端目前回 501。
-     通過評估後把這裡改成 true，或在內容檔的 chat 區塊加 imageEdit: true。 */
-  const IMAGE_EDIT_ENABLED = false;
+  /* 圖生圖（帶入圖片的 mode: "edit"）：2026-12-17 上線，後端只用 RealVisXL 做，重繪幅度見 STRENGTHS。 */
+  const IMAGE_EDIT_ENABLED = true;
+  const STRENGTHS = [0.3, 0.45, 0.6, 0.75], STRENGTH_DEFAULT = 0.6;
   const SIZES = [
     ["1024x1024", "方形 1:1"], ["1152x896", "橫 9:7"], ["896x1152", "直 7:9"], ["1216x832", "橫 3:2"],
     ["832x1216", "直 2:3"], ["1344x768", "寬 16:9"], ["768x1344", "直 9:16"],
@@ -87,7 +87,7 @@
 
   /* ── 狀態 ── */
   let U = null, APP = "", CFG = {}, MODELS = [], ENDPOINT = "", TOOLS = "", AGENT = "", JOBS = "", BUDGET = 24000, readyP = null, mountTok = 0, pendingRoute = null;
-  const S = { convs: [], projects: [], cur: null, msgs: [], view: "chat", projId: null, newProj: null, search: "", openProj: new Set(), live: null, err: null, pics: [], files: [], gen: false, mode: "auto", labMode: "manual", effort: 1, net: true, newLab: "", model: "", genOpts: { n: 1, size: "1024x1024", seed: "", model: "zimage" }, sideOff: false, composing: false, editInst: false };
+  const S = { convs: [], projects: [], cur: null, msgs: [], view: "chat", projId: null, newProj: null, search: "", openProj: new Set(), live: null, err: null, pics: [], files: [], gen: false, mode: "auto", labMode: "manual", effort: 1, net: true, newLab: "", model: "", genOpts: { n: 1, size: "1024x1024", seed: "", model: "zimage", strength: 0.6 }, sideOff: false, composing: false, editInst: false };
   let V = {};
   const pollers = {};   // 訊息 id → { conv, timer, fails }
   const URLS = {}, MEM = {}, REFETCH = {};
@@ -439,6 +439,8 @@
           <div class="cx-sizes">${SIZES.map(([v, l]) => { const [w, h] = v.split("x").map(Number); return `<button type="button" data-size="${v}" aria-pressed="false"><i style="width:${Math.round(20 * w / h)}px"></i><span>${l}</span><small>${v.replace("x", "×")}</small></button>`; }).join("")}</div>
           <span class="k">張數</span>
           <div class="cx-ns">${[1, 2, 3, 4].map(n => `<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join("")}</div>
+          <span class="k">重繪幅度（附圖＝圖生圖，一律用 RealVisXL；數字越大改越多）</span>
+          <div class="cx-ns">${STRENGTHS.map(v => `<button type="button" data-strength="${v}" aria-pressed="false">${v}</button>`).join("")}</div>
           <span class="k">Seed（同一個 seed＋同樣描述＝同一張圖）</span>
           <div class="cx-seed"><input type="text" inputmode="numeric" placeholder="留空＝隨機" maxlength="10" data-seed aria-label="Seed"><button type="button" class="btn" data-seed-clear>隨機</button></div>
           <p class="cx-pop-hint">第一次約 2 分鐘（要先載入模型），之後約 25 秒。結果在伺服器只留 1 小時，完成後會存進這台瀏覽器。</p>
@@ -490,6 +492,7 @@
         if (b.dataset.gmodel) { if (GMODELS.some(m => m[0] === b.dataset.gmodel)) S.genOpts.model = b.dataset.gmodel; }
         else if (b.dataset.size) S.genOpts.size = b.dataset.size;
         else if (b.dataset.n) S.genOpts.n = +b.dataset.n;
+        else if (b.dataset.strength) { if (STRENGTHS.includes(+b.dataset.strength)) S.genOpts.strength = +b.dataset.strength; }
         else if (b.hasAttribute("data-seed-clear")) { S.genOpts.seed = ""; V.pop.querySelector("[data-seed]").value = ""; }
         saveGenOpts(); drawPop(); syncComposer();
       });
@@ -1130,6 +1133,7 @@
     V.pop.querySelectorAll("[data-gmodel]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gmodel === S.genOpts.model)));
     V.pop.querySelectorAll("[data-size]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.size === S.genOpts.size)));
     V.pop.querySelectorAll("[data-n]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.n === S.genOpts.n)));
+    V.pop.querySelectorAll("[data-strength]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.strength === S.genOpts.strength)));
     const sd = V.pop.querySelector("[data-seed]"); if (document.activeElement !== sd) sd.value = S.genOpts.seed;
   }
   function togglePop(open) {
@@ -1438,17 +1442,26 @@
     if (text.length > PROMPT_MAX) { U.toast(`圖片描述最多 ${PROMPT_MAX} 字，目前 ${text.length} 字`); return; }
     const pic = editOn() && S.pics.length ? S.pics[0] : null;
     if (S.pics.length && !editOn()) U.toast("修圖模型評估中，暫時只能文字生圖");
+    if (pic && S.pics.length > 1) U.toast("圖生圖只用第一張圖");
+    else if (pic && S.genOpts.model !== "realvis") U.toast("圖生圖一律用 RealVisXL");
     ensureConv(text);
     S.msgs.push({ id: uid(), role: "user", content: text, gen: true, ...(pic ? { images: [pic] } : {}), t: now() });
-    const job = newJob(text, S.genOpts, pic ? "edit" : "generate");
+    const job = newJob(text, pic ? { ...S.genOpts, model: "realvis" } : S.genOpts, pic ? "edit" : "generate");
     S.msgs.push(job); S.err = null; commit(S.cur, S.msgs);
     clearComposer(); togglePop(false); drawThread(); drawList();
     submitJob(S.cur, job.id, pic);
   }
   function again(x) {
-    const job = newJob(x.prompt, x.opts || S.genOpts, "generate");
+    // 圖生圖重來：用這個工作前面那則使用者訊息的附圖；圖沒保存（瀏覽器空間不足）就退回文字生圖
+    let pic = null;
+    if (x.mode === "edit") {
+      const i = S.msgs.findIndex(y => y.id === x.id);
+      for (let k = i - 1; k >= 0 && !pic; k--) { const y = S.msgs[k]; if (y.role === "user" && y.gen) { pic = Array.isArray(y.images) && y.images[0] || null; break; } }
+      if (!pic) U.toast("原圖沒有保存，改成文字生圖");
+    }
+    const job = newJob(x.prompt, x.opts || S.genOpts, pic ? "edit" : "generate");
     S.msgs.push(job); commit(S.cur, S.msgs); drawThread(); drawList();
-    submitJob(S.cur, job.id, null);
+    submitJob(S.cur, job.id, pic);
   }
   function patch(conv, mid, fn) {
     if (!exists(conv)) return;
@@ -1465,7 +1478,7 @@
     if (CFG.auth && !pref("key")) { const ok = await askKey(); if (!ok) return failJob(conv, mid, "需要 API 金鑰才能生圖。到左下角「設定」輸入。"); }
     const o = x.opts || {}, body = { prompt: x.prompt, n: o.n || 1, size: o.size || "1024x1024", mode: x.mode || "generate", model: GMODELS.some(m => m[0] === o.model) ? o.model : "zimage" };
     if (o.seed !== "" && o.seed != null && Number.isFinite(+o.seed)) body.seed = Math.trunc(+o.seed);
-    if (pic) body.image = pic;   // 修圖開放時依後端實際欄位名稱調整
+    if (pic) { body.image = pic; body.model = "realvis"; body.strength = STRENGTHS.includes(+o.strength) ? +o.strength : STRENGTH_DEFAULT; }
     try {
       const r = await fetch(JOBS, { method: "POST", headers: hdrs(), body: JSON.stringify(body) });
       let d = null; try { d = await r.json(); } catch {}
@@ -1568,7 +1581,7 @@
         ${busy ? `<p class="cx-gen-hint">${esc(x.netErr || (x.job && x.job.message) || v.hint)}</p>` : ""}
         ${v.cls === "fail" && (x.err || (x.job && x.job.message)) ? `<p class="cx-gen-err">${esc(x.err || x.job.message)}</p>` : ""}
         <p class="cx-gen-prompt">${esc(x.prompt)}</p>
-        <div class="cx-gen-meta">${esc(sizeLabel(o.size))} · ${o.n || 1} 張${o.seed !== "" && o.seed != null ? ` · seed ${esc(o.seed)}` : ""}${x.mode === "edit" ? " · 修圖" : ""}</div>
+        <div class="cx-gen-meta">${esc(sizeLabel(o.size))} · ${o.n || 1} 張${o.seed !== "" && o.seed != null ? ` · seed ${esc(o.seed)}` : ""}${x.mode === "edit" ? ` · 圖生圖 · 重繪 ${esc(STRENGTHS.includes(+o.strength) ? +o.strength : STRENGTH_DEFAULT)}` : ""}</div>
         ${v.cls === "fail" ? "" : count ? `<div class="cx-grid${count === 1 ? " n1" : ""}" style="--ar:${w}/${h};max-width:${maxw}px">${tiles}</div>` : `<p class="cx-gen-err">伺服器沒有回傳圖片。</p>`}
         ${x.unsaved ? `<p class="cx-gen-err">瀏覽器空間不足，這些圖只暫存在目前分頁，請先下載。</p>` : ""}
         <p class="cx-gen-lost" hidden>圖片已不在這台瀏覽器（伺服器結果只保留 1 小時）。</p>
@@ -1754,7 +1767,7 @@
     S.effort = /^[0-3]$/.test(pref("effort") || "") ? +pref("effort") : pref("think") ? 2 : 1;      // 以前開著「深入思考」的人沿用
     S.net = pref("net") !== "off";
     const g = jpref("genopts", null);
-    if (g && typeof g === "object") S.genOpts = { n: [1, 2, 3, 4].includes(+g.n) ? +g.n : 1, size: SIZES.some(s => s[0] === g.size) ? g.size : "1024x1024", seed: /^\d{1,10}$/.test(String(g.seed)) ? String(g.seed) : "", model: GMODELS.some(m => m[0] === g.model) ? g.model : "zimage" };
+    if (g && typeof g === "object") S.genOpts = { n: [1, 2, 3, 4].includes(+g.n) ? +g.n : 1, size: SIZES.some(s => s[0] === g.size) ? g.size : "1024x1024", seed: /^\d{1,10}$/.test(String(g.seed)) ? String(g.seed) : "", model: GMODELS.some(m => m[0] === g.model) ? g.model : "zimage", strength: STRENGTHS.includes(+g.strength) ? +g.strength : STRENGTH_DEFAULT };
     S.sideOff = pref("side") === "off";
     const op = jpref("openproj", []); S.openProj = new Set(Array.isArray(op) ? op : []);
     resumeJobs();

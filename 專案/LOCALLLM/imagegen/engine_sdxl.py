@@ -28,12 +28,13 @@ LORA_FILE = "skin texture style v4.safetensors"
 LORA_SCALE = 0.7
 LORA_TRIGGER = "skin texture style, detailed skin pore, realistic skin"
 
-NEED_MIB = int(os.environ.get("IMAGEGEN_SDXL_NEED_MIB", "12000"))  # 實測峰值 11569 MiB（896×1152，2026-12-17）
+NEED_MIB = int(os.environ.get("IMAGEGEN_SDXL_NEED_MIB", "12000"))  # 實測峰值：文字生圖 11569、圖生圖 11150 MiB（896×1152，VAE 分塊，2026-12-17）；超過就 OOM
 STEPS = 30
 GUIDANCE = 5.0                                                      # RealVisXL V5 建議 CFG 3–7、25–40 步
 PROMPT_PREFIX = "RAW photo, "
 DEFAULT_NEGATIVE = ("(worst quality, low quality, normal quality, lowres:1.3), blurry, jpeg artifacts, watermark, "
                     "signature, text, deformed, bad anatomy, bad hands, extra fingers, cartoon, 3d render, painting")
+SUPPORTS_EDIT = True                                                # 圖生圖（img2img）：與文字生圖共用同一份權重
 BAD_SUFFIX = {".bin", ".pt", ".pth", ".ckpt", ".pkl", ".pickle", ".py"}
 
 
@@ -79,20 +80,44 @@ class Renderer:
         self.pipe.load_lora_weights(str(lora), weight_name=LORA_FILE, adapter_name="skin")
         self.pipe.set_adapters(["skin"], adapter_weights=[LORA_SCALE])
         self.pipe.set_progress_bar_config(disable=True)
+        # VAE 分塊編碼／解碼：圖生圖的 VAE encode 疊在 UNet 上會超過 16 GB，Windows 會默默改用共享記憶體、慢到卡死顯卡
+        self.pipe.vae.enable_tiling()
+        # 硬上限：超過申報量就直接 OOM 報錯，不讓驅動溢出到系統記憶體拖住 LLM
+        total = torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, NEED_MIB * 2**20 / total))
+        self._img2img = None
         return self
 
-    def render(self, prompt: str, width: int, height: int, seed: int | None):
+    def _edit_pipe(self):
+        """圖生圖管線：直接拿同一組元件（UNet、文字編碼器、VAE、LoRA、排程器）組起來，不多佔顯存。
+        不用 from_pipe：diffusers 0.43 的 from_pipe 會把共用模組轉成 float32，顯存翻倍。"""
+        if self._img2img is None:
+            from diffusers import StableDiffusionXLImg2ImgPipeline
+            self._img2img = StableDiffusionXLImg2ImgPipeline(**self.pipe.components)
+            self._img2img.set_progress_bar_config(disable=True)
+        return self._img2img
+
+    def render(self, prompt: str, width: int, height: int, seed: int | None, init_image=None, strength=None):
+        """init_image（PIL RGB，已裁成 width×height）有給就是圖生圖；strength 0–1 是重繪幅度。"""
         import torch
 
         seed = seed if seed is not None else int(time.time() * 1000) % 2**31
+        gen = torch.Generator("cuda").manual_seed(seed)
         started = time.monotonic()
         with torch.inference_mode():
-            image = self.pipe(prompt=prompt, negative_prompt=DEFAULT_NEGATIVE, width=width, height=height,
-                              num_inference_steps=STEPS, guidance_scale=GUIDANCE,
-                              generator=torch.Generator("cuda").manual_seed(seed)).images[0]
+            if init_image is None:
+                image = self.pipe(prompt=prompt, negative_prompt=DEFAULT_NEGATIVE, width=width, height=height,
+                                  num_inference_steps=STEPS, guidance_scale=GUIDANCE, generator=gen).images[0]
+            else:
+                image = self._edit_pipe()(prompt=prompt, negative_prompt=DEFAULT_NEGATIVE, image=init_image,
+                                          strength=strength, num_inference_steps=STEPS, guidance_scale=GUIDANCE,
+                                          generator=gen).images[0]
         return image, seed, round(time.monotonic() - started, 1)
 
     def __exit__(self, *exc):
-        del self.pipe
+        import torch
+
+        del self.pipe, self._img2img
         free_cuda()
+        torch.cuda.set_per_process_memory_fraction(1.0)   # 同一個服務行程之後還要跑 Z-Image（申報 14500 MiB）
         return False

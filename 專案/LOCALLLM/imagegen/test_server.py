@@ -2,6 +2,7 @@
 import base64
 import contextlib
 import http.client
+import io
 import json
 import threading
 import time
@@ -23,6 +24,7 @@ class FakeEngine:
         self.fail_prompt = fail_prompt
         self.encode_calls = []
         self.render_loads = 0
+        self.render_kw = []
 
     def encode(self, prompts):
         self.encode_calls.append(list(prompts))
@@ -36,7 +38,8 @@ class FakeEngine:
                 outer.render_loads += 1
                 return self
 
-            def render(self, embed, w, h, seed):
+            def render(self, embed, w, h, seed, **kw):
+                outer.render_kw.append(kw)
                 time.sleep(outer.delay)
                 if embed == outer.fail_prompt:
                     raise RuntimeError("boom")
@@ -102,11 +105,64 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.wait_done(job["id"])["status"], "done")
         self.assertEqual(other.encode_calls, [["人像"]])
 
+    def png_b64(self, w=64, h=48, fmt="PNG"):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (w, h), (200, 30, 30)).save(buf, format=fmt)
+        return base64.b64encode(buf.getvalue()).decode()
+
+    def test_edit_img2img(self):
+        self.start()
+        edit = FakeEngine()
+        edit.SUPPORTS_EDIT = True
+        self.jobs.engines["realvis"] = edit
+        body = {"prompt": "油畫風", "mode": "edit", "model": "realvis", "size": "896x1152", "strength": 0.5,
+                "image": "data:image/png;base64," + self.png_b64()}
+        status, job = call(self.port, "POST", "/v1/images/jobs", body)
+        self.assertEqual(status, 202, job)
+        self.assertEqual(self.wait_done(job["id"])["status"], "done")
+        kw = edit.render_kw[-1]
+        self.assertEqual(kw["strength"], 0.5)
+        self.assertEqual(kw["init_image"].size, (896, 1152))
+        self.assertEqual(kw["init_image"].mode, "RGB")
+        self.assertIsNone(self.jobs.jobs[job["id"]]["init_image"])     # 原圖用完就丟
+        self.assertEqual(self.engine.render_kw, [])                    # 文字生圖引擎沒被叫到
+
+    def test_edit_validation(self):
+        self.start()
+        edit = FakeEngine()
+        edit.SUPPORTS_EDIT = True
+        self.jobs.engines["realvis"] = edit
+        good = self.png_b64()
+        base = {"prompt": "a", "mode": "edit", "model": "realvis"}
+        cases = [
+            ({**base, "model": "zimage", "image": good}, 400),             # Z-Image 不支援圖生圖
+            ({**base}, 400),                                               # 沒圖
+            ({**base, "image": "not base64!!"}, 400),
+            ({**base, "image": base64.b64encode(b"GIF89a....").decode()}, 400),
+            ({**base, "image": "data:image/svg+xml;base64," + good}, 400),
+            ({**base, "image": self.png_b64(fmt="BMP")}, 400),             # 不收 BMP
+            ({**base, "image": "A" * (server.MAX_IMAGE_B64 + 4)}, 400),
+            ({**base, "image": good, "strength": 0.95}, 400),
+            ({**base, "image": good, "strength": "nan"}, 400),
+            ({**base, "image": good, "strength": [1]}, 400),
+            ({**base, "image": self.png_b64(fmt="JPEG")}, 202),
+            ({**base, "image": self.png_b64(fmt="WEBP"), "strength": 0.2}, 202),
+        ]
+        for body, code in cases:
+            self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, {k: str(v)[:40] for k, v in body.items()})
+
+    def test_decode_rejects_pixel_bomb(self):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("1", (5000, 5000)).save(buf, format="PNG")   # 檔案很小、像素 2500 萬
+        self.assertIsNone(server.decode_image(base64.b64encode(buf.getvalue()).decode(), 64, 64))
+
     def test_validation(self):
         self.start()
         for body, code in [({"prompt": ""}, 400), ({"prompt": "x" * 1001}, 400), ({"prompt": "a", "n": 5}, 400),
                            ({"prompt": "a", "size": "4096x4096"}, 400), ({"prompt": "a", "n": "x"}, 400),
-                           ({"prompt": "a", "mode": "edit"}, 501)]:
+                           ({"prompt": "a", "mode": "edit"}, 400), ({"prompt": "a", "mode": "x"}, 400)]:
             self.assertEqual(call(self.port, "POST", "/v1/images/jobs", body)[0], code, body)
         self.assertEqual(call(self.port, "GET", "/v1/images/jobs/nope")[0], 404)
 

@@ -64,7 +64,7 @@
 | Qwen3-ForcedAligner-0.6B | VoxLink 時間戳 | `Qwen/Qwen3-ForcedAligner-0.6B` @ `c7cbfc2048c462b0d63a45797104fc9db3ad62b7` | 含在上一列 |
 | Whisper large-v3-turbo | VoxLink 備援（LLM 佔用 GPU 時用 CPU 跑） | `mobiuslabsgmbh/faster-whisper-large-v3-turbo` | CPU |
 | Z-Image-Turbo | 生圖（文字生圖，中英文字都能畫） | `Tongyi-MAI/Z-Image-Turbo` @ `f332072aa78be7aecdf3ee76d5c247082da564a6`，Apache-2.0，diffusers，只收 safetensors | 實測峰值 14409 MiB（1024×1024，text encoder 7877 MiB 先載先卸）；申報 14500 MiB。一張約 24 秒 |
-| RealVisXL V5.0 ＋ skin texture LoRA | 生圖第二模型（寫實人像，Portal 生圖選項選「RealVisXL」） | `SG161222/RealVisXL_V5.0` @ `ac93e0dda1f6d448cae19bbfab8c5e720a5e48bc`（第三方微調，openrail++）；LoRA `MarkBW/detailed-skin-xl` @ `3607d12a452704be904d43d6d751f3848d2f5f7a`。**2026-12-17 負責人核准例外**：第三方權重，只收 safetensors、固定 commit、離線載入、載入前檢查無 pickle／.py | 實測峰值 11569 MiB（896×1152）；申報 12000 MiB。一張約 17 秒（30 步） |
+| RealVisXL V5.0 ＋ skin texture LoRA | 生圖第二模型（寫實人像，Portal 生圖選項選「RealVisXL」） | `SG161222/RealVisXL_V5.0` @ `ac93e0dda1f6d448cae19bbfab8c5e720a5e48bc`（第三方微調，openrail++）；LoRA `MarkBW/detailed-skin-xl` @ `3607d12a452704be904d43d6d751f3848d2f5f7a`。**2026-12-17 負責人核准例外**：第三方權重，只收 safetensors、固定 commit、離線載入、載入前檢查無 pickle／.py | 實測峰值：文字生圖 11569 MiB、圖生圖 11150 MiB（896×1152，VAE 分塊）；申報 12000 MiB，程式以 `set_per_process_memory_fraction` 設硬上限，超過直接 OOM，不溢出到系統記憶體。文字生圖約 17 秒、圖生圖約 9–13 秒（30 步 × 重繪幅度） |
 | Whisper small | VoxLink 即時預覽 | `Systran/faster-whisper-small` | CPU |
 
 新增模型要先照第 4 節檢查，再加進這張表。
