@@ -182,6 +182,8 @@ class Jobs:
         out["size"] = f"{job['width']}x{job['height']}"
         out["position"] = self.queue.index(job["id"]) + 1 if job["id"] in self.queue else 0
         out["images"] = job["images"] if job["status"] == "done" else []
+        if "prompt_used" in job:
+            out["prompt_used"], out["note"] = job["prompt_used"], job["note"]
         return out
 
     def _expire(self) -> None:
@@ -204,6 +206,20 @@ class Jobs:
             engine = self.engines[model]
             batch = [j for j in self.queue if self.jobs[j]["model"] == model]
             self.state = "waiting_gpu"
+        # 引擎要先整理提示詞（RealVisXL：中文翻英文）就在拿顯卡之前做：拿到租約後 LLM 會被卸載、排隊
+        prep = getattr(engine, "prepare", None)
+        if prep:
+            todo = [jid for jid in batch if "prompt_used" not in self.jobs[jid]]
+            self._set(todo, "queued", "整理提示詞（翻譯成英文）")
+            for jid in todo:
+                job = self.jobs[jid]
+                try:
+                    used, note = prep(job["prompt"])
+                except Exception as exc:          # 整理失敗不擋生圖，用原文
+                    log(f"整理提示詞失敗：{exc!r}")
+                    used, note = job["prompt"], "提示詞整理失敗，用原文生圖"
+                with self.cond:
+                    job["prompt_used"], job["note"] = used, note
         gate = self.status_fn() or {}
         holder = (gate.get("lease") or {}).get("job") or ""
         self._set(batch, "waiting_gpu", f"等顯卡（{holder} 使用中）" if holder else "等顯卡")
@@ -219,14 +235,16 @@ class Jobs:
                     self.state = "idle"
                 return True
             with self.cond:     # 拿到顯卡當下排隊的全部一起做（等的期間有人取消、也有人新加入）
-                batch = [j for j in self.queue if self.jobs[j]["model"] == model]
+                # 需要整理提示詞的引擎：等顯卡期間才加入、還沒整理的留到下一輪（現在不能叫 LLM）
+                batch = [j for j in self.queue if self.jobs[j]["model"] == model
+                         and (not prep or "prompt_used" in self.jobs[j])]
                 for j in batch:
                     self.queue.remove(j)
                 self.state = "running"
             self._set(batch, "running", "產生中")
             log(f"開始 {len(batch)} 個工作")
             try:
-                embeds = engine.encode([self.jobs[jid]["prompt"] for jid in batch])
+                embeds = engine.encode([self.jobs[jid].get("prompt_used", self.jobs[jid]["prompt"]) for jid in batch])
                 with engine.Renderer() as r:
                     for jid, embed in zip(batch, embeds):
                         job = self.jobs[jid]

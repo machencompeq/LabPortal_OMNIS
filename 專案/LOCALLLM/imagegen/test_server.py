@@ -158,6 +158,46 @@ class ServerTests(unittest.TestCase):
         Image.new("1", (5000, 5000)).save(buf, format="PNG")   # 檔案很小、像素 2500 萬
         self.assertIsNone(server.decode_image(base64.b64encode(buf.getvalue()).decode(), 64, 64))
 
+    def test_prepare_runs_before_lease_and_shows_prompt_used(self):
+        order = []
+
+        class Prep(FakeEngine):
+            def prepare(self, prompt):
+                order.append("prepare")
+                return "english " + prompt, "註記"
+
+        prep = Prep()
+
+        @contextlib.contextmanager
+        def lease(job, need, wait):
+            order.append("lease")
+            yield {"ok": True, "lease": "x", "waited_s": 0}
+
+        self.start(lease=lease)
+        self.jobs.engines["realvis"] = prep
+        status, job = call(self.port, "POST", "/v1/images/jobs", {"prompt": "貓", "model": "realvis"})
+        done = self.wait_done(job["id"])
+        self.assertEqual(order[:2], ["prepare", "lease"])          # 先翻譯再拿顯卡
+        self.assertEqual(prep.encode_calls, [["english 貓"]])
+        self.assertEqual((done["prompt_used"], done["note"]), ("english 貓", "註記"))
+
+    def test_job_added_while_waiting_gpu_is_not_run_unprepared(self):
+        gate = threading.Event()
+
+        class Prep(FakeEngine):
+            def prepare(self, prompt):
+                return "en:" + prompt, ""
+
+        prep = Prep()
+        self.start(lease=make_lease(gate=gate))
+        self.jobs.engines["realvis"] = prep
+        a = call(self.port, "POST", "/v1/images/jobs", {"prompt": "一", "model": "realvis"})[1]
+        time.sleep(0.3)                                             # 第一個已在等顯卡
+        b = call(self.port, "POST", "/v1/images/jobs", {"prompt": "二", "model": "realvis"})[1]
+        gate.set()
+        self.wait_done(a["id"]); self.wait_done(b["id"])
+        self.assertEqual(prep.encode_calls, [["en:一"], ["en:二"]])  # 第二個下一輪才做，而且有翻譯
+
     def test_validation(self):
         self.start()
         for body, code in [({"prompt": ""}, 400), ({"prompt": "x" * 1001}, 400), ({"prompt": "a", "n": 5}, 400),

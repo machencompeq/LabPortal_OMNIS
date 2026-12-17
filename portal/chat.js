@@ -1647,7 +1647,7 @@
         stopPoll(mid);
         const imgs = Array.isArray(d.images) ? d.images : [];
         const saved = await storeImgs(conv, mid, imgs);
-        return patch(conv, mid, y => { y.job = { id: y.job.id, status: "done", message: d.message || "" }; y.count = imgs.length; y.meta = imgs.map(im => ({ seed: im.seed ?? null, seconds: im.seconds ?? null })); y.t1 = now(); y.netErr = undefined; if (!saved) y.unsaved = true; });
+        return patch(conv, mid, y => { y.job = { id: y.job.id, status: "done", message: d.message || "" }; if (typeof d.prompt_used === "string" && d.prompt_used && d.prompt_used !== y.prompt) y.used = d.prompt_used.slice(0, 500); if (typeof d.note === "string" && d.note) y.note = d.note.slice(0, 300); y.count = imgs.length; y.meta = imgs.map(im => ({ seed: im.seed ?? null, seconds: im.seconds ?? null })); y.t1 = now(); y.netErr = undefined; if (!saved) y.unsaved = true; });
       }
       if (d.status === "error" || d.status === "cancelled") {
         stopPoll(mid);
@@ -1712,6 +1712,7 @@
         ${v.cls === "fail" && (x.err || (x.job && x.job.message)) ? `<p class="cx-gen-err">${esc(x.err || x.job.message)}</p>` : ""}
         <p class="cx-gen-prompt">${esc(x.prompt)}</p>
         <div class="cx-gen-meta">${esc(sizeLabel(o.size))} · ${o.n || 1} 張${o.seed !== "" && o.seed != null ? ` · seed ${esc(o.seed)}` : ""}${x.mode === "edit" ? ` · 圖生圖 · 重繪 ${esc(STRENGTHS.includes(+o.strength) ? +o.strength : STRENGTH_DEFAULT)}` : ""}</div>
+        ${x.used ? `<div class="cx-gen-meta" title="RealVisXL 只看得懂英文，送進模型的是這段">英文提示詞：${esc(x.used)}</div>` : ""}${x.note ? `<div class="cx-gen-meta">${esc(x.note)}</div>` : ""}
         ${v.cls === "fail" ? "" : count ? `<div class="cx-grid${count === 1 ? " n1" : ""}" style="--ar:${w}/${h};max-width:${maxw}px">${tiles}</div>` : `<p class="cx-gen-err">伺服器沒有回傳圖片。</p>`}
         ${x.unsaved ? `<p class="cx-gen-err">瀏覽器空間不足，這些圖只暫存在目前分頁，請先下載。</p>` : ""}
         <p class="cx-gen-lost" hidden>圖片已不在這台瀏覽器（伺服器結果只保留 1 小時）。</p>

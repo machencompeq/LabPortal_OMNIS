@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import gc
 import os
+import re
 import time
 from pathlib import Path
 
@@ -31,9 +32,15 @@ LORA_TRIGGER = "skin texture style, detailed skin pore, realistic skin"
 NEED_MIB = int(os.environ.get("IMAGEGEN_SDXL_NEED_MIB", "12000"))  # 實測峰值：文字生圖 11569、圖生圖 11150 MiB（896×1152，VAE 分塊，2026-12-17）；超過就 OOM
 STEPS = 30
 GUIDANCE = 5.0                                                      # RealVisXL V5 建議 CFG 3–7、25–40 步
-PROMPT_PREFIX = "RAW photo, "
-DEFAULT_NEGATIVE = ("(worst quality, low quality, normal quality, lowres:1.3), blurry, jpeg artifacts, watermark, "
-                    "signature, text, deformed, bad anatomy, bad hands, extra fingers, cartoon, 3d render, painting")
+PROMPT_PREFIX = "RAW photo, "                                       # 只加在寫實人像
+BASE_NEGATIVE = ("(worst quality, low quality, normal quality, lowres:1.3), blurry, jpeg artifacts, watermark, "
+                 "signature, text, deformed, bad anatomy, bad hands, extra fingers")
+PHOTO_NEGATIVE = BASE_NEGATIVE + ", cartoon, 3d render, painting"    # 使用者沒指定畫風時才擋非照片風格
+CLIP_TOKENS = 77
+# 使用者要的是插畫、繪畫等非照片風格：不加 RAW photo、不掛皮膚 LoRA、負向提示詞不擋這些風格
+STYLE = re.compile(r"\b(painting|painted|oil|watercolou?r|illustration|illustrated|drawing|sketch|anime|manga|cartoon|"
+                   r"comic|3d|render|pixel|vector|ink|pencil|digital art|concept art|chibi|ukiyo|impressionis\w*|"
+                   r"poster|logo|icon)\b", re.I)
 SUPPORTS_EDIT = True                                                # 圖生圖（img2img）：與文字生圖共用同一份權重
 BAD_SUFFIX = {".bin", ".pt", ".pth", ".ckpt", ".pkl", ".pickle", ".py"}
 
@@ -60,9 +67,52 @@ def free_cuda() -> None:
     torch.cuda.empty_cache()
 
 
+def prepare(prompt: str) -> tuple[str, str]:
+    """拿顯卡前呼叫：中文翻英文（地端 LLM），再修到 CLIP 讀得完的長度。回傳 (實際用的英文提示詞, 註記)。"""
+    import prompting
+    english, note = prompting.translate(prompt)
+    fitted, dropped = fit(english)
+    if dropped:
+        note = (note + "；" if note else "") + f"提示詞超過模型能讀的長度（{CLIP_TOKENS} token），已省略最後幾項：{dropped}"
+    return fitted, note
+
+
+def fit(english: str) -> tuple[str, str]:
+    """從最後一個逗號片語開始拿掉，直到連同前綴、LoRA 觸發詞都放得進 77 token。回傳 (結果, 被拿掉的部分)。"""
+    parts = [p.strip() for p in english.split(",") if p.strip()]
+    kept = list(parts)
+    while len(kept) > 1 and count_tokens(build(", ".join(kept))["prompt"]) > CLIP_TOKENS:
+        kept.pop()
+    if count_tokens(build(", ".join(kept))["prompt"]) > CLIP_TOKENS:      # 只剩一段還是太長：原樣交給模型（會被截斷）
+        return english, ""
+    return ", ".join(kept), ", ".join(parts[len(kept):])
+
+
+def build(english: str) -> dict:
+    """依內容決定前綴、LoRA 與負向提示詞：寫實人像才加 RAW photo 與皮膚細節 LoRA。"""
+    import prompting
+    styled = bool(STYLE.search(english))
+    person = prompting.is_person(english) and not styled
+    return {"prompt": f"{PROMPT_PREFIX}{english}, {LORA_TRIGGER}" if person else english,
+            "lora": LORA_SCALE if person else 0.0,
+            "negative": BASE_NEGATIVE if styled else PHOTO_NEGATIVE}
+
+
+_tok = None
+
+
+def count_tokens(text: str) -> int:
+    """CLIP token 數（含開頭結尾兩個特殊 token）；讀本機快照的 tokenizer，不連網。"""
+    global _tok
+    if _tok is None:
+        from transformers import CLIPTokenizer
+        _tok = CLIPTokenizer.from_pretrained(str(Path(model_dir()) / "tokenizer"), local_files_only=True)
+    return len(_tok(text, truncation=False)["input_ids"])
+
+
 def encode(prompts: list[str]):
-    """SDXL 兩個 text encoder 很小（1.6 GB），跟 UNet 一起載；這裡只整理提示詞。"""
-    return [PROMPT_PREFIX + p + ", " + LORA_TRIGGER for p in prompts]
+    """SDXL 兩個 text encoder 很小（1.6 GB），跟 UNet 一起載；這裡只整理提示詞（已是 prepare 後的英文）。"""
+    return [build(p) for p in prompts]
 
 
 class Renderer:
@@ -97,19 +147,21 @@ class Renderer:
             self._img2img.set_progress_bar_config(disable=True)
         return self._img2img
 
-    def render(self, prompt: str, width: int, height: int, seed: int | None, init_image=None, strength=None):
+    def render(self, spec: dict, width: int, height: int, seed: int | None, init_image=None, strength=None):
         """init_image（PIL RGB，已裁成 width×height）有給就是圖生圖；strength 0–1 是重繪幅度。"""
         import torch
 
         seed = seed if seed is not None else int(time.time() * 1000) % 2**31
         gen = torch.Generator("cuda").manual_seed(seed)
+        self.pipe.set_adapters(["skin"], adapter_weights=[spec["lora"]])
+        prompt, negative = spec["prompt"], spec["negative"]
         started = time.monotonic()
         with torch.inference_mode():
             if init_image is None:
-                image = self.pipe(prompt=prompt, negative_prompt=DEFAULT_NEGATIVE, width=width, height=height,
+                image = self.pipe(prompt=prompt, negative_prompt=negative, width=width, height=height,
                                   num_inference_steps=STEPS, guidance_scale=GUIDANCE, generator=gen).images[0]
             else:
-                image = self._edit_pipe()(prompt=prompt, negative_prompt=DEFAULT_NEGATIVE, image=init_image,
+                image = self._edit_pipe()(prompt=prompt, negative_prompt=negative, image=init_image,
                                           strength=strength, num_inference_steps=STEPS, guidance_scale=GUIDANCE,
                                           generator=gen).images[0]
         return image, seed, round(time.monotonic() - started, 1)
