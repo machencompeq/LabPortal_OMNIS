@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import gc
 import os
+import re
 import time
 from pathlib import Path
 
@@ -38,7 +39,8 @@ SUPPORTS_TRYON = True
 BAD_SUFFIX = {".bin", ".pt", ".pth", ".ckpt", ".pkl", ".pickle", ".py"}
 
 # segformer_b2_clothes 的標籤編號
-LABELS = {"upper": (4,), "lower": (5, 6), "dress": (4, 5, 6, 7)}
+# outer＝外套／大衣：連手臂一起重畫，才長得出袖子
+LABELS = {"upper": (4,), "outer": (4, 14, 15), "lower": (5, 6), "dress": (4, 5, 6, 7)}
 PARTS = tuple(LABELS)
 
 
@@ -101,8 +103,18 @@ def prepare(prompt: str) -> tuple[str, str]:
     return english, note
 
 
+OUTER_RE = re.compile(r"\b(coat|jacket|blazer|cardigan|hoodie|parka|trench)\b", re.I)
+OUTER_SUFFIX = ", buttoned up, closed front, fully covering the torso, solid color"      # 不加的話模型常畫成敞開的外套＋白內搭
+OUTER_NEGATIVE = ", open jacket, undershirt, white shirt, two-tone, contrast panel"
+
+
 def encode(prompts: list[str]):
-    return [{"prompt": f"{PROMPT_PREFIX}{p}", "negative": NEGATIVE} for p in prompts]
+    out = []
+    for p in prompts:
+        outer = bool(OUTER_RE.search(p))
+        out.append({"prompt": f"{PROMPT_PREFIX}{p}{OUTER_SUFFIX if outer else ''}",
+                    "negative": NEGATIVE + (OUTER_NEGATIVE if outer else "")})
+    return out
 
 
 class Renderer:

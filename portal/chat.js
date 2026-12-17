@@ -16,7 +16,13 @@
   const IMAGE_EDIT_ENABLED = true;
   const STRENGTHS = [0.3, 0.45, 0.6, 0.75], STRENGTH_DEFAULT = 0.6;
   /* 換衣服（mode: "tryon"）：附圖後選「換衣服」，後端先分割出衣服再只重畫那一塊；part 見 PARTS。 */
-  const PARTS = [["upper", "上衣"], ["lower", "褲子／裙子"], ["dress", "洋裝（整套）"]], PART_DEFAULT = "upper";
+  const PARTS = [["upper", "上衣"], ["outer", "外套／大衣（含袖子）"], ["lower", "褲子／裙子"], ["dress", "洋裝（整套）"]], PART_DEFAULT = "upper";
+  /* 附圖用途「自動」：描述像在說換衣服（「換成紅色大衣」「wearing a red coat」）就換衣服，並從字面猜換哪一塊；否則圖生圖。 */
+  const TRYON_RE = /(換|穿|改成|改為).{0,8}(衣|裝|外套|大衣|襯衫|上衣|T恤|毛衣|褲|裙|夾克|西裝|制服|帽T)|\b(wear|wearing|outfit|sweater|coat|jacket|shirt|hoodie|dress)\b/i;
+  const guessPart = t => /洋裝|連身|\bdress\b/i.test(t) ? "dress"
+    : /外套|大衣|夾克|風衣|西裝外套|帽T|\b(coat|jacket|blazer|hoodie|parka)\b/i.test(t) ? "outer"
+    : /褲|裙|pants|skirt|jeans|shorts/i.test(t) && !/上衣|外套|大衣|襯衫|毛衣|T恤|夾克|shirt|coat|jacket|sweater/i.test(t) ? "lower" : "upper";
+  const resolveUse = (text, opts) => opts.use === "tryon" || opts.use === "edit" ? opts.use : TRYON_RE.test(text) ? "tryon" : "edit";
   const partLabel = v => (PARTS.find(p => p[0] === v) || PARTS[0])[1];
   const SIZES = [
     ["1024x1024", "方形 1:1"], ["1152x896", "橫 9:7"], ["896x1152", "直 7:9"], ["1216x832", "橫 3:2"],
@@ -92,7 +98,7 @@
 
   /* ── 狀態 ── */
   let U = null, APP = "", CFG = {}, MODELS = [], ENDPOINT = "", TOOLS = "", AGENT = "", JOBS = "", BUDGET = 24000, readyP = null, mountTok = 0, pendingRoute = null;
-  const S = { convs: [], projects: [], cur: null, msgs: [], view: "chat", projId: null, newProj: null, search: "", openProj: new Set(), live: null, err: null, pics: [], files: [], gen: false, mode: "auto", labMode: "manual", effort: 1, net: true, newLab: "", model: "", genOpts: { n: 1, size: "1024x1024", seed: "", model: "zimage", strength: 0.6, use: "edit", part: PART_DEFAULT }, sideOff: false, composing: false, editInst: false };
+  const S = { convs: [], projects: [], cur: null, msgs: [], view: "chat", projId: null, newProj: null, search: "", openProj: new Set(), live: null, err: null, pics: [], files: [], gen: false, mode: "auto", labMode: "manual", effort: 1, net: true, newLab: "", model: "", genOpts: { n: 1, size: "1024x1024", seed: "", model: "zimage", strength: 0.6, use: "auto", part: PART_DEFAULT }, sideOff: false, composing: false, editInst: false };
   let V = {};
   const pollers = {};   // 訊息 id → { conv, timer, fails }
   const URLS = {}, MEM = {}, REFETCH = {};
@@ -572,9 +578,9 @@
           <div class="cx-sizes">${SIZES.map(([v, l]) => { const [w, h] = v.split("x").map(Number); return `<button type="button" data-size="${v}" aria-pressed="false"><i style="width:${Math.round(20 * w / h)}px"></i><span>${l}</span><small>${v.replace("x", "×")}</small></button>`; }).join("")}</div>
           <span class="k">張數</span>
           <div class="cx-ns">${[1, 2, 3, 4].map(n => `<button type="button" data-n="${n}" aria-pressed="false">${n}</button>`).join("")}</div>
-          <span class="k">附圖用途（描述寫想穿的新衣服，臉、頭髮、背景不會動）</span>
-          <div class="cx-ns"><button type="button" data-use="edit" aria-pressed="false">圖生圖</button><button type="button" data-use="tryon" aria-pressed="false">換衣服</button></div>
-          <span class="k" data-partrow>換哪一塊</span>
+          <span class="k">附圖用途（自動＝描述像在換衣服就換衣服，例如「換成紅色大衣」；臉、頭髮、背景不會動）</span>
+          <div class="cx-ns"><button type="button" data-use="auto" aria-pressed="false">自動判斷</button><button type="button" data-use="edit" aria-pressed="false">圖生圖</button><button type="button" data-use="tryon" aria-pressed="false">換衣服</button></div>
+          <span class="k" data-partrow>換哪一塊（只有自己選「換衣服」才用；自動判斷會從描述猜）</span>
           <div class="cx-ns" data-partrow>${PARTS.map(([v, l]) => `<button type="button" data-part="${v}" aria-pressed="false">${l}</button>`).join("")}</div>
           <span class="k">重繪幅度（圖生圖用，一律用 RealVisXL；數字越大改越多）</span>
           <div class="cx-ns">${STRENGTHS.map(v => `<button type="button" data-strength="${v}" aria-pressed="false">${v}</button>`).join("")}</div>
@@ -629,7 +635,7 @@
         if (b.dataset.gmodel) { if (GMODELS.some(m => m[0] === b.dataset.gmodel)) S.genOpts.model = b.dataset.gmodel; }
         else if (b.dataset.size) S.genOpts.size = b.dataset.size;
         else if (b.dataset.n) S.genOpts.n = +b.dataset.n;
-        else if (b.dataset.use) { if (b.dataset.use === "edit" || b.dataset.use === "tryon") S.genOpts.use = b.dataset.use; }
+        else if (b.dataset.use) { if (["auto", "edit", "tryon"].includes(b.dataset.use)) S.genOpts.use = b.dataset.use; }
         else if (b.dataset.part) { if (PARTS.some(p => p[0] === b.dataset.part)) S.genOpts.part = b.dataset.part; }
         else if (b.dataset.strength) { if (STRENGTHS.includes(+b.dataset.strength)) S.genOpts.strength = +b.dataset.strength; }
         else if (b.hasAttribute("data-seed-clear")) { S.genOpts.seed = ""; V.pop.querySelector("[data-seed]").value = ""; }
@@ -1268,7 +1274,9 @@
     drawGenInfo();
     // 生圖開著又附了圖＝圖生圖：明白告訴使用者會怎麼做
     V.warn.hidden = !(S.gen && S.pics.length);
-    if (!V.warn.hidden) V.warn.querySelector("[data-warn-text]").textContent = editOn() && S.genOpts.use === "tryon"
+    if (!V.warn.hidden) V.warn.querySelector("[data-warn-text]").textContent = editOn() && S.genOpts.use === "auto"
+      ? `附圖：描述寫「換成紅色大衣」這類換衣服的話，就只重畫衣服；其他描述做圖生圖（重繪幅度 ${S.genOpts.strength}）。可在「生圖」旁的箭頭固定用途`
+      : editOn() && S.genOpts.use === "tryon"
       ? `換衣服：找出${S.pics.length > 1 ? "第一張" : "這張"}圖裡的${partLabel(S.genOpts.part)}，只重畫那一塊（描述寫想穿的新衣服；可在「生圖」旁的箭頭改換哪一塊）`
       : editOn() ? `圖生圖：以${S.pics.length > 1 ? "第一張" : "這張"}圖為底，用 RealVisXL 重繪（重繪幅度 ${S.genOpts.strength}，可在「生圖」旁的箭頭調整）`
       : "修圖模型評估中，暫時只能文字生圖；送出時不會附上圖片。";
@@ -1293,7 +1301,7 @@
   function drawGenInfo() {
     if (!V.genInfo) return;
     V.genInfo.hidden = !S.gen;
-    V.genInfo.textContent = `${S.pics.length && editOn() ? (S.genOpts.use === "tryon" ? `換衣服 · ${partLabel(S.genOpts.part)} · ` : `圖生圖 · 重繪 ${S.genOpts.strength} · `) : ""}${S.genOpts.size.replace("x", "×")} · ${S.genOpts.n} 張${S.genOpts.seed !== "" ? ` · seed ${S.genOpts.seed}` : ""}`;
+    V.genInfo.textContent = `${S.pics.length && editOn() ? (S.genOpts.use === "auto" ? "附圖自動判斷 · " : S.genOpts.use === "tryon" ? `換衣服 · ${partLabel(S.genOpts.part)} · ` : `圖生圖 · 重繪 ${S.genOpts.strength} · `) : ""}${S.genOpts.size.replace("x", "×")} · ${S.genOpts.n} 張${S.genOpts.seed !== "" ? ` · seed ${S.genOpts.seed}` : ""}`;
   }
   function clearComposer() { V.ta.value = ""; grow(); S.pics = []; S.files = []; drawPics(); syncSend(); }
   const shrink = async file => {
@@ -1596,11 +1604,12 @@
     const pic = editOn() && S.pics.length ? S.pics[0] : null;
     if (S.pics.length && !editOn()) U.toast("修圖模型評估中，暫時只能文字生圖");
     if (pic && S.pics.length > 1) U.toast("圖生圖只用第一張圖");
-    const tryon = !!pic && S.genOpts.use === "tryon";
+    const tryon = !!pic && resolveUse(text, S.genOpts) === "tryon";
+    const jobOpts = { ...S.genOpts, ...(tryon && S.genOpts.use === "auto" ? { part: guessPart(text) } : {}) };
     if (pic && !tryon && S.genOpts.model !== "realvis") U.toast("圖生圖一律用 RealVisXL");
     ensureConv(text);
     S.msgs.push({ id: uid(), role: "user", content: text, gen: true, ...(pic ? { images: [pic] } : {}), t: now() });
-    const job = newJob(text, pic ? { ...S.genOpts, model: "realvis" } : S.genOpts, tryon ? "tryon" : pic ? "edit" : "generate");
+    const job = newJob(text, pic ? { ...jobOpts, model: "realvis" } : jobOpts, tryon ? "tryon" : pic ? "edit" : "generate");
     S.msgs.push(job); S.err = null; commit(S.cur, S.msgs);
     clearComposer(); togglePop(false); drawThread(); drawList();
     submitJob(S.cur, job.id, pic);
@@ -1926,7 +1935,7 @@
     S.effort = /^[0-3]$/.test(pref("effort") || "") ? +pref("effort") : pref("think") ? 2 : 1;      // 以前開著「深入思考」的人沿用
     S.net = pref("net") !== "off";
     const g = jpref("genopts", null);
-    if (g && typeof g === "object") S.genOpts = { n: [1, 2, 3, 4].includes(+g.n) ? +g.n : 1, size: SIZES.some(s => s[0] === g.size) ? g.size : "1024x1024", seed: /^\d{1,10}$/.test(String(g.seed)) ? String(g.seed) : "", model: GMODELS.some(m => m[0] === g.model) ? g.model : "zimage", strength: STRENGTHS.includes(+g.strength) ? +g.strength : STRENGTH_DEFAULT, use: g.use === "tryon" ? "tryon" : "edit", part: PARTS.some(p => p[0] === g.part) ? g.part : PART_DEFAULT };
+    if (g && typeof g === "object") S.genOpts = { n: [1, 2, 3, 4].includes(+g.n) ? +g.n : 1, size: SIZES.some(s => s[0] === g.size) ? g.size : "1024x1024", seed: /^\d{1,10}$/.test(String(g.seed)) ? String(g.seed) : "", model: GMODELS.some(m => m[0] === g.model) ? g.model : "zimage", strength: STRENGTHS.includes(+g.strength) ? +g.strength : STRENGTH_DEFAULT, use: g.use === "tryon" || g.use === "edit" ? g.use : "auto", part: PARTS.some(p => p[0] === g.part) ? g.part : PART_DEFAULT };
     S.sideOff = pref("side") === "off";
     const op = jpref("openproj", []); S.openProj = new Set(Array.isArray(op) ? op : []);
     resumeJobs();
