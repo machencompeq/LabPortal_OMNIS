@@ -7,6 +7,7 @@ GET  /health
 設定（環境變數）：
   TOOLS_HOST / TOOLS_PORT   預設 127.0.0.1:8791
   SEARXNG_URL               例如 http://searxng:8080；有設就優先用（正式站建議）
+  TOOLS_BLOCK               另外不准連的網段，預設校內 140.115.0.0/16
   TOOLS_API_KEY             有設就要求 Authorization: Bearer；正式站由 NPM 檢查金鑰，這裡可留空
 沒有 SEARXNG_URL 時：news 走 Google News RSS，general 走 Wikipedia 搜尋（只能查百科類，不是全網搜尋）。
 
@@ -34,6 +35,8 @@ MAX_BYTES = 1_500_000
 MAX_TEXT = 6000
 MAX_REDIRECTS = 4
 ALLOWED_PORTS = {80, 443}
+# 校內網段也不連，規則跟 agent/omnis_agent/web.py 一樣
+BLOCK = [ipaddress.ip_network(n.strip()) for n in os.environ.get("TOOLS_BLOCK", "140.115.0.0/16").split(",") if n.strip()]
 ALLOWED_TYPES = ("text/html", "text/plain", "application/json", "application/xml", "text/xml",
                  "application/rss+xml", "application/atom+xml", "application/xhtml+xml")
 
@@ -50,7 +53,8 @@ def _bad_ip(ip: str) -> bool:
     if getattr(a, "ipv4_mapped", None):
         a = a.ipv4_mapped
     return (a.is_private or a.is_loopback or a.is_link_local or a.is_multicast
-            or a.is_reserved or a.is_unspecified or (a.version == 4 and a in ipaddress.ip_network("100.64.0.0/10")))
+            or a.is_reserved or a.is_unspecified or (a.version == 4 and a in ipaddress.ip_network("100.64.0.0/10"))
+            or any(a.version == n.version and a in n for n in BLOCK))
 
 
 def resolve_public(host: str, port: int) -> str:

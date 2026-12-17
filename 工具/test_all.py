@@ -24,6 +24,7 @@ SUITES = [
     ("排程：顯卡仲裁器",                   "LOCALLLM/host",         ["unittest", "test_gpu_gate"],                None),
     ("排程：借用顯卡",                     "ComputeQueue",          ["unittest", "discover", "-s", "tests"],      None),
     ("生圖服務",                           "LOCALLLM/imagegen",     ["unittest", "test_server"],                  None),
+    ("網站對話工具",                       "LOCALLLM/tools",        ["unittest", "test_server"],                  None),
     ("Agent：主流程",                      "LOCALLLM/agent",        ["pytest", "-q", "tests/test_agent.py"],      "requirements.txt"),
     ("Agent：MCP、外掛、Skills",           "LOCALLLM/agent",        ["pytest", "-q", "tests/test_extensions.py"], "requirements.txt"),
     ("Agent：權限與登入",                  "LOCALLLM/agent",        ["pytest", "-q", "tests/test_permissions.py"], "requirements.txt"),

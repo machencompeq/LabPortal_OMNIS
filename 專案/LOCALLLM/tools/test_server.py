@@ -20,9 +20,9 @@ class UrlGuard(unittest.TestCase):
 
     def test_rejects_private_addresses(self):
         for ip in ["127.0.0.1", "10.1.2.3", "192.168.1.1", "172.16.0.5", "169.254.169.254", "0.0.0.0", "100.64.0.1",
-                   "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "224.0.0.1"]:
+                   "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "224.0.0.1", "140.115.82.165"]:
             self.assertTrue(S._bad_ip(ip), ip)
-        for ip in ["8.8.8.8", "140.115.82.165", "2606:4700:4700::1111"]:
+        for ip in ["8.8.8.8", "140.116.1.1", "2606:4700:4700::1111"]:
             self.assertFalse(S._bad_ip(ip), ip)
 
     def test_localhost_names_blocked_by_resolver(self):
