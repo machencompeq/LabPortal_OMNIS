@@ -1,0 +1,19 @@
+# 放在 VM 上，跟 NPM 同一個 docker 網路（proxy）。不開對外 port，只有 NPM 能連。
+# 建議另跑一個 SearXNG 容器（同網路，名稱 searxng），把 SEARXNG_URL 指過去；沒設就只有新聞（Google News RSS）和維基百科。
+services:
+  omnis-tools:
+    build: .
+    image: omnis-tools
+    container_name: omnis-tools
+    restart: unless-stopped
+    environment:
+      # SEARXNG_URL: http://searxng:8080
+      TOOLS_PER_MIN: "40"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    networks: [proxy]
+networks:
+  proxy:
+    external: true

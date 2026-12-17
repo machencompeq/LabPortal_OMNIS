@@ -119,6 +119,9 @@ body.chat-mode .site-foot{display:none}
 .cx-dots{display:inline-flex; gap:4px}
 .cx-dots i{width:6px; height:6px; border-radius:50%; background:var(--accent); animation:cx-bounce 1s infinite ease-in-out}
 .cx-dots i:nth-child(2){animation-delay:.15s} .cx-dots i:nth-child(3){animation-delay:.3s}
+.cx-tools{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px}
+.cx-tools span{font-size:12px; color:var(--ink-3); border:1px solid var(--line, rgba(128,128,128,.3)); border-radius:999px; padding:2px 9px}
+.cx-tools span.bad{color:#b3261e}
 .cx-thought{margin:0 0 10px; font-size:13px; color:var(--ink-3)}
 .cx-thought summary{cursor:pointer; user-select:none; width:max-content; max-width:100%}
 .cx-thought summary:hover{color:var(--ink-2)}
