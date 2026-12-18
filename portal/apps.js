@@ -48,7 +48,7 @@ window.OMNIS_APPS = [
     brief: "自架大型語言模型，OpenAI 相容 API；先做 Portal 對話，之後接 OpenCode",
     status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/v1",
     tags: ["LLM", "LangChain", "OpenCode", "API", "Agent"], deps: [],
-    confidential: false, updated: "2026-12-15", note: "需 API key；只限校內", content: "content/TOOL-01.js" },
+    confidential: false, updated: "2026-12-15", note: "需 API key；只限校內", content: "content/TOOL-01.js?v=20261218b" },
 
   { id: "TOOL-02", cat: "TOOL", name: "VoxLink（聲鏈）",
     brief: "Voice eXtraction & Linkage：錄音轉成逐字稿",
