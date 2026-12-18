@@ -28,6 +28,7 @@ tryon、inpaint 可再帶 control="canny"（保留原圖輪廓）與 control_sca
 from __future__ import annotations
 
 import base64
+import contextlib
 import functools
 import io
 import json
@@ -114,11 +115,14 @@ class LeaseLost(Exception):
 class Jobs:
     """工作表＋排隊。engine 由外面傳進來（測試時換成假的）。"""
 
-    def __init__(self, engine, lease_fn, status_fn, extra_engines=None):
+    def __init__(self, engine, lease_fn, status_fn, extra_engines=None, open_engine=None):
         self.engine = engine
         self.engines = {DEFAULT_MODEL: engine, **(extra_engines or {})}   # 白名單：只有這些名稱能被選
         self.lease_fn = lease_fn            # gpu_lease(job, need_mib, wait_s) context manager
         self.status_fn = status_fn          # gate_status()
+        # open_engine(model) → context manager，給出這一批要用的引擎。正式跑用 engine_proc.session：
+        # 每批開子程序、做完結束（主機記憶體才會真的還回去）。不給就直接用 self.engines 裡的（測試用）。
+        self.open_engine = open_engine or (lambda model: contextlib.nullcontext(self.engines[model]))
         self.cond = threading.Condition()
         self.jobs: dict[str, dict] = {}
         self.queue: list[str] = []
@@ -283,9 +287,16 @@ class Jobs:
             if not self.queue:
                 return False
             model = self.jobs[self.queue[0]]["model"]       # 一次只載一種模型：先到先做，其他模型的留在佇列
-            engine = self.engines[model]
             batch = [j for j in self.queue if self.jobs[j]["model"] == model]
             self.state = "waiting_gpu"
+        try:
+            with self.open_engine(model) as engine:
+                return self._run_batch(model, engine, batch)
+        finally:
+            with self.cond:
+                self.state = "idle"
+
+    def _run_batch(self, model: str, engine, batch: list[str]) -> bool:
         # 引擎要先整理提示詞（RealVisXL：中文翻英文）就在拿顯卡之前做：拿到租約後 LLM 會被卸載、排隊
         prep = getattr(engine, "prepare", None)
         if prep:
@@ -491,10 +502,14 @@ if __name__ == "__main__":
     import engine_sdxl
     import engine_tryon
 
+    import engine_proc
+
     engine_sdxl.model_dir()
     engine_tryon.model_dir()
+    modules = {DEFAULT_MODEL: engine, "realvis": engine_sdxl, "tryon": engine_tryon}
     s = serve(Jobs(engine, functools.partial(gpu_lease, project="LOCALLLM"), gate_status,
-                   {"realvis": engine_sdxl, "tryon": engine_tryon}))
+                   {"realvis": engine_sdxl, "tryon": engine_tryon},
+                   open_engine=lambda model: engine_proc.session(modules[model])))
     log(f"生圖服務：{HOST}:{s.server_address[1]}")
     while True:
         time.sleep(3600)
