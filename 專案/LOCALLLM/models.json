@@ -4,7 +4,9 @@
   "models": {
     "huihui_ai/qwen2.5-abliterate:14b": { "label": "Qwen2.5 14B abliterated", "use": "中文、一般問答（無思考模式）", "vision": false, "think": false },
     "qwen3:14b": { "label": "Qwen3 14B", "use": "中文、程式、工具呼叫", "vision": false, "think": true },
-    "gemma4:12b": { "label": "Gemma 4 12B", "use": "看圖", "vision": true, "think": false }
+    "gemma4:12b": { "label": "Gemma 4 12B", "use": "看圖", "vision": true, "think": false },
+    "gpt-oss:20b": { "label": "gpt-oss 20B", "use": "推理、英文、程式（手動選用，不在自動規則裡）", "vision": false, "think": true },
+    "huihui_ai/gpt-oss-abliterated:20b": { "label": "gpt-oss 20B abliterated", "use": "推理、英文、程式（手動選用，不在自動規則裡）", "vision": false, "think": true }
   },
   "routes": [
     { "id": "看圖", "when": { "image": true }, "model": "gemma4:12b", "think": false, "why": "內容有圖片" },
