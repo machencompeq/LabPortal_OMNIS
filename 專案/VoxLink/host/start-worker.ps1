@@ -7,6 +7,8 @@ $py = Join-Path $root ".venv\Scripts\python.exe"
 $env:VOXLINK_API = [Environment]::GetEnvironmentVariable("VOXLINK_API", "User")
 $env:VOXLINK_WORKER_TOKEN = [Environment]::GetEnvironmentVariable("VOXLINK_WORKER_TOKEN", "User")
 $env:PYTHONUTF8 = "1"
+# 執行時離線：模型只從本機快取載入（GPU使用規則.md 第 4 節）
+$env:HF_HUB_OFFLINE = "1"
 $logDir = Join-Path $env:LOCALAPPDATA "VoxLink"
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $log = Join-Path $logDir "worker.log"
