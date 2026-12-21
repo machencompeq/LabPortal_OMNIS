@@ -92,6 +92,124 @@ def chip(text):
     return '<span class="chip %s">%s</span>' % (TONE.get(text, "no"), esc(text))
 
 
+# ── 系統架構流向圖：資料在 專案總覽.json 的「架構」，這裡只排版 ──────────────
+NODE_W, NODE_H, PITCH, LANE_W, ARCH_TOP, ARCH_BOTTOM = 212, 66, 86, 246, 64, 54
+ARCH_TONE = {"上線": "ok", "進行中": "go", "未開始": "no", "外部": "ext"}
+APP_TONE = {"運作中": "上線", "開發中": "進行中", "規劃中": "未開始"}
+SHADES = {   # 亮面高光、亮面、正面、正面暗部
+    "ok": ("#9FDDE1", "#3FA7AE", "#13858F", "#075760"), "go": ("#C7DAF3", "#7FA6DF", "#3566A6", "#1F4475"),
+    "no": ("#E6EAEE", "#C1C8CF", "#A3ACB5", "#737D88"), "ext": ("#EFE4D1", "#CDB893", "#B0956B", "#7F6846"),
+}
+ICONS = {
+    # 56×56 的立體小圖，顏色吃 .node 的 CSS 變數：--a 亮面、--b 正面、--c 暗面、--d 細節
+    "server": '<path d="M10 20 18 12h30v28l-8 8H10z" style="fill:var(--c)"/><rect x="10" y="20" width="30" height="28" rx="3" style="fill:var(--b)"/>'
+              '<path d="M10 20 18 12h30l-8 8z" style="fill:var(--a)"/><path d="M40 20l8-8v28l-8 8z" style="fill:var(--c)"/>'
+              '<rect x="14" y="25" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="33" width="22" height="5" rx="1.5" style="fill:var(--d)"/>'
+              '<rect x="14" y="41" width="22" height="4" rx="1.5" style="fill:var(--d)"/><circle cx="33" cy="27.5" r="1.3" fill="#9BE7B0"/><circle cx="33" cy="35.5" r="1.3" fill="#9BE7B0"/>',
+    "db": '<path d="M8 20v18c0 4.4 9 8 20 8s20-3.6 20-8V20z" style="fill:var(--b)"/><path d="M8 20v18c0 4.4 9 8 20 8V28c-11 0-20-3.6-20-8z" style="fill:var(--c)" opacity=".55"/>'
+          '<ellipse cx="28" cy="20" rx="20" ry="8" style="fill:var(--a)"/><ellipse cx="28" cy="20" rx="14" ry="4.6" style="fill:var(--d)" opacity=".5"/>'
+          '<path d="M8 29c0 4.4 9 8 20 8s20-3.6 20-8" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/>',
+    "router": '<ellipse cx="28" cy="36" rx="22" ry="9" style="fill:var(--c)"/><path d="M6 26v10c0 5 9.8 9 22 9s22-4 22-9V26z" style="fill:var(--b)"/>'
+              '<ellipse cx="28" cy="26" rx="22" ry="9" style="fill:var(--a)"/>'
+              '<path d="M17 26h22m-5-3.5 5 3.5-5 3.5M22 22.5 17 26l5 3.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    "gpu": '<path d="M8 18 14 12h34v26l-6 6H8z" style="fill:var(--c)"/><rect x="8" y="18" width="34" height="26" rx="2" style="fill:var(--b)"/><path d="M8 18l6-6h34l-6 6z" style="fill:var(--a)"/>'
+           '<path d="M42 18l6-6v26l-6 6z" style="fill:var(--c)"/><circle cx="21" cy="31" r="8" style="fill:var(--d)"/><circle cx="21" cy="31" r="5" style="fill:var(--b)"/>'
+           '<path d="M21 26v10M16 31h10" stroke="#fff" stroke-opacity=".7" stroke-width="1.6"/><rect x="32" y="24" width="7" height="14" rx="1" style="fill:var(--d)"/>'
+           '<rect x="10" y="46" width="22" height="3" rx="1" style="fill:var(--c)"/>',
+    "cloud": '<path d="M17 42a9 9 0 0 1-1.5-17.9A12 12 0 0 1 38 20a9 9 0 0 1 3 17.5c-1.5.5-2.5.5-4 .5z" style="fill:var(--b)"/>'
+             '<path d="M17 42a9 9 0 0 1-1.5-17.9A12 12 0 0 1 38 20c-10 0-15 6-19 14-1 3-2 6-2 8z" style="fill:var(--a)" opacity=".9"/>'
+             '<path d="M20 30c5-2 11-2 16 0M20 35c5 2 11 2 16 0" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/>',
+    "people": '<circle cx="20" cy="18" r="7" style="fill:var(--a)"/><path d="M6 44c0-9 6-14 14-14s14 5 14 14z" style="fill:var(--b)"/>'
+              '<circle cx="38" cy="20" r="6" style="fill:var(--c)"/><path d="M30 44c1-7 4-11 8-12 7 0 12 5 12 12z" style="fill:var(--c)"/>',
+    "person": '<circle cx="28" cy="17" r="8" style="fill:var(--a)"/><path d="M12 46c0-10 7-16 16-16s16 6 16 16z" style="fill:var(--b)"/>'
+              '<path d="M28 30c-4 0-7 1-10 3l10 13 10-13c-3-2-6-3-10-3z" style="fill:var(--d)"/>',
+}
+
+
+def render_arch(arch, apps):
+    status = {a["id"]: a["status"] for a in apps}
+    nodes = {n["代號"]: dict(n) for n in arch["節點"]}
+    lanes = {}
+    for n in nodes.values():
+        n["狀態"] = n.get("狀態") or APP_TONE[status[n["應用"]]]
+        lanes.setdefault(n["欄"], []).append(n)
+    deep = max(len(v) for v in lanes.values())
+    height = ARCH_TOP + deep * PITCH + ARCH_BOTTOM
+    for lane, items in lanes.items():
+        y0 = ARCH_TOP + (deep - len(items)) * PITCH / 2 + (PITCH - NODE_H) / 2
+        for k, n in enumerate(items):
+            n["x"], n["y"] = 24 + lane * LANE_W, y0 + k * PITCH
+    width = 24 + len(arch["欄"]) * LANE_W - (LANE_W - NODE_W) + 24
+
+    def blocked(a, b, sx, sy, tx, ty):
+        """直線畫過去會不會壓到中間那幾欄的方塊。"""
+        lo, hi = sorted((a["欄"], b["欄"]))
+        for lane in range(lo + 1, hi):
+            cx = 24 + lane * LANE_W + NODE_W / 2
+            yl = sy + (ty - sy) * (cx - sx) / (tx - sx)
+            if any(n["y"] - 10 <= yl <= n["y"] + NODE_H + 10 for n in lanes.get(lane, [])):
+                return True
+        return False
+
+    def bez(a, b):
+        sy, ty = a["y"] + NODE_H / 2, b["y"] + NODE_H / 2
+        if a["欄"] == b["欄"]:   # 同一欄：從右側畫一道弧，距離越遠弧越大，幾條才不會疊在一起
+            sx = tx = a["x"] + NODE_W
+            bulge = sx + 22 + abs(ty - sy) / 7
+            return 'M%.0f %.0f C%.0f %.0f %.0f %.0f %.0f %.0f' % (sx, sy, bulge, sy, bulge, ty, tx, ty), (bulge - 10, (sy + ty) / 2)
+        forward = b["欄"] > a["欄"]
+        sx = a["x"] + NODE_W if forward else a["x"]
+        tx = b["x"] if forward else b["x"] + NODE_W
+        pull = abs(tx - sx) * 0.48
+        c1, c2 = (sx + pull if forward else sx - pull), (tx - pull if forward else tx + pull)
+        cy1, cy2 = sy, ty
+        if blocked(a, b, sx, sy, tx, ty):   # 會壓到方塊：從上面或下面（看哪邊近）繞過去
+            top, bottom = ARCH_TOP + 6, height - ARCH_BOTTOM - 14
+            cy1 = cy2 = top if (sy + ty) / 2 < (top + bottom) / 2 else bottom
+        mid = ((sx + 3 * c1 + 3 * c2 + tx) / 8, (sy + 3 * cy1 + 3 * cy2 + ty) / 8)
+        return 'M%.0f %.0f C%.0f %.0f %.0f %.0f %.0f %.0f' % (sx, sy, c1, cy1, c2, cy2, tx, ty), mid
+
+    out = []
+    for box in arch["框"]:
+        first, last = min(box["欄"]), max(box["欄"])
+        x = 24 + first * LANE_W - 18
+        w = (last - first) * LANE_W + NODE_W + 36
+        out.append('<rect class="box" x="%d" y="%d" width="%d" height="%d" rx="18"/><text class="boxname" x="%d" y="%d">%s</text>' % (
+            x, 20, w, height - ARCH_BOTTOM - 8, x + 18, 46, esc(box["名"])))
+    for i, name in enumerate(arch["欄"]):
+        out.append('<text class="lane" x="%d" y="%d">%s</text>' % (24 + i * LANE_W + NODE_W / 2, height - 16, esc(name)))
+    for src, dst, label in arch["線"]:
+        a, b = nodes[src], nodes[dst]
+        dashed = "未開始" in (a["狀態"], b["狀態"])
+        d, (mx, my) = bez(a, b)
+        out.append('<g class="edge%s" data-from="%s" data-to="%s"><path d="%s"/><text x="%.0f" y="%.0f">%s</text></g>' % (
+            " planned" if dashed else "", src, dst, d, mx, my - 5, esc(label)))
+    for n in nodes.values():
+        tone = ARCH_TONE[n["狀態"]]
+        link = ('href="#apps" data-at="app-%s"' % n["應用"]) if n.get("應用") else 'href="#apps"'
+        out.append(
+            '<a class="node %s" data-id="%s" %s><title>%s：%s。%s</title>'
+            '<rect class="card" x="%d" y="%d" width="%d" height="%d" rx="12"/>'
+            '<svg x="%d" y="%d" width="56" height="56" viewBox="0 0 56 56" class="ico">%s</svg>'
+            '<text class="nm" x="%d" y="%d">%s</text><text class="sub" x="%d" y="%d">%s</text>'
+            '<text class="st" x="%d" y="%d">%s</text></a>' % (
+                tone, n["代號"], link, esc(n["名"]), esc(n["狀態"]), esc(n.get("說明", "")),
+                n["x"], n["y"], NODE_W, NODE_H,
+                n["x"] + 8, n["y"] + 5, ICONS[n["圖"]],
+                n["x"] + 70, n["y"] + 27, esc(n["名"]), n["x"] + 70, n["y"] + 48, esc(n.get("說明", "")),
+                n["x"] + NODE_W - 10, n["y"] + 16, esc(n["狀態"])))
+    grads = "".join(
+        '<linearGradient id="gA-%s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient>'
+        '<linearGradient id="gB-%s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient>' % (
+            k, hi, a, k, b, c) for k, (hi, a, b, c) in SHADES.items())
+    defs = ('<defs>' + grads + '<linearGradient id="gCard" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F4F6F8"/></linearGradient>'
+            '<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+            '<path d="M0 0 10 5 0 10z"/></marker>'
+            '<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#1A222C" flood-opacity=".28"/></filter>'
+            '<filter id="card" x="-5%" y="-10%" width="110%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#1A222C" flood-opacity=".10"/></filter></defs>')
+    return '<svg class="arch" viewBox="0 0 %d %d" role="img" aria-label="系統架構流向圖" style="min-width:%dpx">%s%s</svg>' % (
+        width, height, int(width * 0.78), defs, "".join(out))
+
 def build(data, cats, apps):
     docs = data["文件"]
     for d in docs:
@@ -115,8 +233,8 @@ def build(data, cats, apps):
                 + ("，在自己的專案資料夾" if a["outside"] else "")).lstrip("，")
             bar = "".join('<li class="%s"><span class="sr">%s：%s</span></li>' % (TONE[s], STEPS[k], s)
                           for k, s in enumerate(steps)) if steps else ""
-            rows.append('<div class="app" data-s="%s"><span class="nm"><b>%s</b><small>%s</small></span>%s<span class="now">%s</span>%s</div>' % (
-                esc(a["status"]), esc(a["name"]), a["id"],
+            rows.append('<div class="app" id="app-%s" data-s="%s"><span class="nm"><b>%s</b><small>%s</small></span>%s<span class="now">%s</span>%s</div>' % (
+                a["id"], esc(a["status"]), esc(a["name"]), a["id"],
                 '<ol class="steps">%s</ol>' % bar if steps else '<span class="steps none"></span>',
                 esc(now), '<span class="chip %s">%s</span>' % ({"運作中": "ok", "開發中": "go"}.get(a["status"], "no"), esc(a["status"]))))
         rows.append("</div>")
@@ -181,7 +299,7 @@ def build(data, cats, apps):
         "@@上線@@": str(live), "@@應用數@@": str(len(apps)), "@@等看@@": str(wait), "@@你的@@": str(mine),
         "@@決定數@@": str(len(data["決定"])), "@@文件數@@": str(len(docs)), "@@應用@@": "".join(rows),
         "@@還沒做@@": left, "@@還沒做說明@@": esc(left_note), "@@還沒做數@@": str(left_n),
-        "@@篩選@@": filt, "@@待辦@@": todo, "@@決定@@": decide, "@@文件表@@": "".join(table), "@@全文@@": arts,
+        "@@架構@@": render_arch(data["架構"], apps), "@@篩選@@": filt, "@@待辦@@": todo, "@@決定@@": decide, "@@文件表@@": "".join(table), "@@全文@@": arts,
     }.items():
         page = page.replace(key, val)
     return page
@@ -264,6 +382,27 @@ td small { color:var(--soft); font-size:13px; }
 .doc code { font-family:Consolas,ui-monospace,monospace; font-size:.9em; background:#EFF2F5; padding:1px 5px; border-radius:4px; }
 .doc pre { background:#EFF2F5; padding:14px 16px; border-radius:8px; overflow-x:auto; line-height:1.5; } .doc pre code { background:none; padding:0; overflow-wrap:normal; }
 .doc hr { display:none; } .doc img { max-width:100%; }
+.archw { background:var(--panel); border:1px solid var(--rule); border-radius:12px; padding:10px 12px; overflow-x:auto; }
+.arch { display:block; width:100%; height:auto; font-family:inherit; }
+.arch .box { fill:#F3F0EA; stroke:#B8AFA3; stroke-width:1.4; stroke-dasharray:7 5; }
+.arch .boxname { font-size:13px; font-weight:600; fill:#6B6158; }
+.arch .lane { font-size:15px; font-weight:600; fill:var(--ink); text-anchor:middle; }
+.arch .edge path { fill:none; stroke:#3C4650; stroke-width:1.6; marker-end:url(#arr); transition:stroke-width .15s, stroke .15s; }
+.arch .edge text { opacity:0; transition:opacity .15s; font-size:11.5px; fill:var(--soft); text-anchor:middle; paint-order:stroke; stroke:#fff; stroke-width:4px; stroke-linejoin:round; }
+.arch .edge.planned path { stroke-dasharray:5 4; stroke:#8A95A1; }
+.arch marker path { fill:#3C4650; }
+.arch .edge.lit path { stroke:var(--accent); stroke-width:3; } .arch .edge.lit text { opacity:1; fill:var(--accent); font-weight:600; }
+.arch .edge.dim { opacity:.18; }
+.arch .node { cursor:pointer; text-decoration:none; }
+.arch .card { fill:url(#gCard); stroke:var(--rule); stroke-width:1.2; filter:url(#card); transition:stroke .15s; }
+.arch .node:hover .card, .arch .node:focus-visible .card { stroke:var(--accent); stroke-width:2; }
+.arch .ico { filter:url(#sh); overflow:visible; }
+.arch .nm { font-size:15px; font-weight:650; fill:var(--ink); } .arch .sub { font-size:11.5px; fill:var(--soft); } .arch .st { font-size:10.5px; text-anchor:end; fill:var(--soft); }
+.arch .node.ok { --a:url(#gA-ok); --b:url(#gB-ok); --c:#085A62; --d:#0B6C75; } .arch .node.ok .st { fill:var(--ok); }
+.arch .node.go { --a:url(#gA-go); --b:url(#gB-go); --c:#1F4475; --d:#4A79B8; } .arch .node.go .st { fill:var(--go); } .arch .node.go .card { stroke:#B9CDEA; }
+.arch .node.no { --a:url(#gA-no); --b:url(#gB-no); --c:#6F7883; --d:#B3BAC2; } .arch .node.no .card { stroke-dasharray:4 3; } .arch .node.no .nm { fill:var(--soft); }
+.arch .node.ext { --a:url(#gA-ext); --b:url(#gB-ext); --c:#7F6846; --d:#C4AE8A; } .arch .node.ext .st { fill:#7F6846; }
+.key .ext { background:#A98E66; }
 .piles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:start; }
 .pile { background:var(--panel); border:1px solid var(--rule); border-top:4px solid var(--no); border-radius:12px; }
 .pile.wait { border-top-color:#E08A1E; } .pile.go { border-top-color:var(--go); }
@@ -300,7 +439,7 @@ td small { color:var(--soft); font-size:13px; }
   <input id="q" type="search" placeholder="搜尋文件內容" aria-label="搜尋文件內容">
   <p id="none" class="upd" hidden style="padding-top:12px">找不到，換個詞試試。</p>
   <div data-home><h2>總覽</h2><ul>
-    <li><a href="#home">專案現況</a></li><li><a href="#left">還沒做的系統</a></li><li><a href="#apps">應用進度</a></li><li><a href="#todo">待辦</a></li><li><a href="#decide">要你決定</a></li><li><a href="#docs">文件進度</a></li>
+    <li><a href="#home">專案現況</a></li><li><a href="#arch">系統架構</a></li><li><a href="#left">還沒做的系統</a></li><li><a href="#apps">應用進度</a></li><li><a href="#todo">待辦</a></li><li><a href="#decide">要你決定</a></li><li><a href="#docs">文件進度</a></li>
     <li><a href="@@設計@@" target="_blank">介面設計（另開）</a></li>
   </ul></div>
   <div id="list">@@目錄@@</div>
@@ -315,6 +454,10 @@ td small { color:var(--soft); font-size:13px; }
     <a href="#decide"><b>@@決定數@@</b><span>題要你決定</span></a>
     <a href="#apps"><b>@@上線@@<small>／@@應用數@@</small></b><span>個應用已上線</span></a>
   </div>
+  <section id="arch"><h2>系統架構</h2><p class="hint">左邊是誰在用，往右是資料怎麼流：入口、服務、顯卡主機、學校與網路。顏色是狀態；滑到方塊會亮出它的連線和資料名稱，點下去跳到那個應用的進度。</p>
+    <div class="archw">@@架構@@</div>
+    <p class="key"><span><i class="ok"></i>上線</span><span><i class="go"></i>進行中</span><span><i></i>未開始</span><span><i class="ext"></i>學校與網路</span></p>
+  </section>
   <section id="left"><h2>還沒做的系統</h2><p class="hint">共 @@還沒做數@@ 個，依進度分三堆，從應用進度自動算出來。</p>
     <div class="piles">@@還沒做@@</div><p class="hint" style="margin-top:10px">@@還沒做說明@@</p>
   </section>
@@ -372,6 +515,11 @@ td small { color:var(--soft); font-size:13px; }
     all('#rows tr').forEach(function (r) { r.hidden = !!b.dataset.w && r.dataset.w !== b.dataset.w; });
   }); });
   all('#rows tr').forEach(function (r) { r.lastElementChild.dataset.l = '完成標準：'; });
+  all('.arch .node').forEach(function (n) {
+    function lit(on) { var id = n.dataset.id; all('.arch .edge').forEach(function (e) { var hit = e.dataset.from === id || e.dataset.to === id; e.classList.toggle('lit', on && hit); e.classList.toggle('dim', on && !hit); }); }
+    n.addEventListener('mouseenter', function () { lit(true); }); n.addEventListener('mouseleave', function () { lit(false); });
+    n.addEventListener('focus', function () { lit(true); }); n.addEventListener('blur', function () { lit(false); });
+  });
   go();
 })();
 </script>

@@ -222,3 +222,11 @@ def test_live_partial_text_shows_until_committed(tmp_path):
     assert seg["partial"] == "" and [s["text"] for s in seg["segments"]] == ["各位同學早"]
     kinds = [e["kind"] for e in c.get(f"/api/v1/recordings/{rid}/events", headers=A).json()["events"]]
     assert kinds == ["live"]
+
+
+def test_courses_api_groups_by_term(app_with_eeclass):
+    _app, c, _f = app_with_eeclass
+    c.post("/api/v1/courses/import-eeclass", headers=A)
+    r = c.get("/api/v1/courses", headers=A).json()
+    assert r["terms"] == [{"term": "115-1", "courses": sorted(r["courses"])}]
+    assert len(r["courses"]) == 3

@@ -1548,7 +1548,9 @@
           const [n, c] = await Promise.all([api("courses/notices"), api("courses")]);
           $("#syncSource").textContent = showWhen(n.source_last_run);
           $("#syncImported").textContent = n.imported_at ? showWhen(n.imported_at) : "尚未匯入";
-          $("#syncCounts").textContent = `${c.courses.length} 門課 · ${c.events.length} 個時段`;
+          // 學期交接時兩個學期的課會同時在課表上，分開寫才看得懂（2026-12-21）
+          const byTerm = (c.terms || []).filter((t) => t.courses.length).map((t) => `${t.term || "未標學期"} ${t.courses.length} 門`);
+          $("#syncCounts").textContent = `${byTerm.length ? byTerm.join(" · ") : `${c.courses.length} 門課`} · ${c.events.length} 個時段`;
           $("#syncState").textContent = n.last_error ? "同步出錯，已通知管理者看後台" : (n.imported_at ? "正常" : "等第一次同步");
           $("#syncStateBox").classList.toggle("warn", Boolean(n.last_error));
           const from = Date.now() - 864e5, to = Date.now() + 14 * 864e5;

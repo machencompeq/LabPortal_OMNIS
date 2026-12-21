@@ -161,9 +161,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             dt = dt.replace(tzinfo=ZoneInfo(cfg.timezone))
         return dt.astimezone(timezone.utc).replace(tzinfo=None)
 
-    def latest_events(s: Session, owner_id: int) -> list[CourseEvent]:
-        snap = s.scalars(select(CourseSnapshot).where(CourseSnapshot.owner_id == owner_id)
+    def latest_snapshot(s: Session, owner_id: int) -> CourseSnapshot | None:
+        return s.scalars(select(CourseSnapshot).where(CourseSnapshot.owner_id == owner_id)
                          .order_by(CourseSnapshot.imported_at.desc(), CourseSnapshot.id.desc())).first()
+
+    def latest_events(s: Session, owner_id: int) -> list[CourseEvent]:
+        snap = latest_snapshot(s, owner_id)
         if not snap:
             return []
         return list(s.scalars(select(CourseEvent).where(CourseEvent.snapshot_id == snap.id)))
@@ -327,11 +330,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/v1/courses")
     def courses(owner_id: Owner, s: DB, date: str | None = None):
-        events = latest_events(s, owner_id)
+        snap = latest_snapshot(s, owner_id)
+        all_events = latest_events(s, owner_id)
+        events = all_events
         if date:
             events = [e for e in events if local(e.start).strftime("%Y-%m-%d") == date]
         events.sort(key=lambda e: e.start)
-        return {"courses": sorted({e.course_name for e in latest_events(s, owner_id)}),
+        names = sorted({e.course_name for e in all_events})
+        # 學期交接時課表會同時有兩個學期的課，照學期分開算（EEClass 匯入才有學期；ics 匯入是空字串）
+        term_of = {c.get("name"): c.get("term", "") for c in ((snap.payload or {}).get("courses", []) if snap else [])
+                   if isinstance(c, dict) and c.get("name")}
+        by_term: dict[str, list[str]] = {}
+        for n in names:
+            by_term.setdefault(term_of.get(n) or "", []).append(n)
+        return {"courses": names,
+                "terms": [{"term": t, "courses": cs} for t, cs in sorted(by_term.items(), reverse=True)],
                 "events": [{"course_name": e.course_name, "start": iso_local(e.start), "end": iso_local(e.end),
                             "week": e.week, "topic": e.topic, "all_day": bool(e.all_day),
                             "cancelled": bool(e.cancelled), "note": e.note or ""} for e in events][:500]}

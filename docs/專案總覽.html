@@ -75,6 +75,27 @@ td small { color:var(--soft); font-size:13px; }
 .doc code { font-family:Consolas,ui-monospace,monospace; font-size:.9em; background:#EFF2F5; padding:1px 5px; border-radius:4px; }
 .doc pre { background:#EFF2F5; padding:14px 16px; border-radius:8px; overflow-x:auto; line-height:1.5; } .doc pre code { background:none; padding:0; overflow-wrap:normal; }
 .doc hr { display:none; } .doc img { max-width:100%; }
+.archw { background:var(--panel); border:1px solid var(--rule); border-radius:12px; padding:10px 12px; overflow-x:auto; }
+.arch { display:block; width:100%; height:auto; font-family:inherit; }
+.arch .box { fill:#F3F0EA; stroke:#B8AFA3; stroke-width:1.4; stroke-dasharray:7 5; }
+.arch .boxname { font-size:13px; font-weight:600; fill:#6B6158; }
+.arch .lane { font-size:15px; font-weight:600; fill:var(--ink); text-anchor:middle; }
+.arch .edge path { fill:none; stroke:#3C4650; stroke-width:1.6; marker-end:url(#arr); transition:stroke-width .15s, stroke .15s; }
+.arch .edge text { opacity:0; transition:opacity .15s; font-size:11.5px; fill:var(--soft); text-anchor:middle; paint-order:stroke; stroke:#fff; stroke-width:4px; stroke-linejoin:round; }
+.arch .edge.planned path { stroke-dasharray:5 4; stroke:#8A95A1; }
+.arch marker path { fill:#3C4650; }
+.arch .edge.lit path { stroke:var(--accent); stroke-width:3; } .arch .edge.lit text { opacity:1; fill:var(--accent); font-weight:600; }
+.arch .edge.dim { opacity:.18; }
+.arch .node { cursor:pointer; text-decoration:none; }
+.arch .card { fill:url(#gCard); stroke:var(--rule); stroke-width:1.2; filter:url(#card); transition:stroke .15s; }
+.arch .node:hover .card, .arch .node:focus-visible .card { stroke:var(--accent); stroke-width:2; }
+.arch .ico { filter:url(#sh); overflow:visible; }
+.arch .nm { font-size:15px; font-weight:650; fill:var(--ink); } .arch .sub { font-size:11.5px; fill:var(--soft); } .arch .st { font-size:10.5px; text-anchor:end; fill:var(--soft); }
+.arch .node.ok { --a:url(#gA-ok); --b:url(#gB-ok); --c:#085A62; --d:#0B6C75; } .arch .node.ok .st { fill:var(--ok); }
+.arch .node.go { --a:url(#gA-go); --b:url(#gB-go); --c:#1F4475; --d:#4A79B8; } .arch .node.go .st { fill:var(--go); } .arch .node.go .card { stroke:#B9CDEA; }
+.arch .node.no { --a:url(#gA-no); --b:url(#gB-no); --c:#6F7883; --d:#B3BAC2; } .arch .node.no .card { stroke-dasharray:4 3; } .arch .node.no .nm { fill:var(--soft); }
+.arch .node.ext { --a:url(#gA-ext); --b:url(#gB-ext); --c:#7F6846; --d:#C4AE8A; } .arch .node.ext .st { fill:#7F6846; }
+.key .ext { background:#A98E66; }
 .piles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:start; }
 .pile { background:var(--panel); border:1px solid var(--rule); border-top:4px solid var(--no); border-radius:12px; }
 .pile.wait { border-top-color:#E08A1E; } .pile.go { border-top-color:var(--go); }
@@ -111,10 +132,10 @@ td small { color:var(--soft); font-size:13px; }
   <input id="q" type="search" placeholder="搜尋文件內容" aria-label="搜尋文件內容">
   <p id="none" class="upd" hidden style="padding-top:12px">找不到，換個詞試試。</p>
   <div data-home><h2>總覽</h2><ul>
-    <li><a href="#home">專案現況</a></li><li><a href="#left">還沒做的系統</a></li><li><a href="#apps">應用進度</a></li><li><a href="#todo">待辦</a></li><li><a href="#decide">要你決定</a></li><li><a href="#docs">文件進度</a></li>
+    <li><a href="#home">專案現況</a></li><li><a href="#arch">系統架構</a></li><li><a href="#left">還沒做的系統</a></li><li><a href="#apps">應用進度</a></li><li><a href="#todo">待辦</a></li><li><a href="#decide">要你決定</a></li><li><a href="#docs">文件進度</a></li>
     <li><a href="../designs/omnis-ui/OMNIS%E4%BB%8B%E9%9D%A2%E5%89%8D%E7%AB%AF%E8%A8%AD%E8%A8%88.html" target="_blank">介面設計（另開）</a></li>
   </ul></div>
-  <div id="list"><h2>介面</h2><ul><li><a href="#doc-0"><i class="dot go"></i>照圖施工單</a></li><li><a href="#doc-1"><i class="dot ref"></i>AI 開工必讀</a></li></ul><h2>地端 LLM</h2><ul><li><a href="#doc-2"><i class="dot go"></i>地端 LLM 開發工作單</a></li><li><a href="#doc-3"><i class="dot go"></i>LangChain 與 OpenCode 架構規劃（Agent 層）</a></li><li><a href="#doc-4"><i class="dot ok"></i>地端 LLM 部署架構（2026-12-14 修訂）</a></li><li><a href="#doc-5"><i class="dot ok"></i>Pulse 介面實作說明（2026-12-16）</a></li><li><a href="#doc-6"><i class="dot ok"></i>Pulse 介面規格</a></li><li><a href="#doc-7"><i class="dot ref"></i>地端 LLM 說明</a></li><li><a href="#doc-8"><i class="dot ref"></i>Agent 服務說明</a></li><li><a href="#doc-9"><i class="dot ref"></i>OpenCode 安裝說明</a></li></ul><h2>登入與權限</h2><ul><li><a href="#doc-10"><i class="dot wait"></i>登入與金鑰規劃</a></li><li><a href="#doc-11"><i class="dot ok"></i>資安檢查</a></li><li><a href="#doc-23"><i class="dot ref"></i>整合後台說明</a></li></ul><h2>學習</h2><ul><li><a href="#doc-12"><i class="dot wait"></i>歷年課程追蹤規劃（LEARNING-03）</a></li><li><a href="#doc-13"><i class="dot wait"></i>知識蒸餾規劃（NoteDistill）</a></li><li><a href="#doc-14"><i class="dot ok"></i>Skills 說明與風險等級</a></li><li><a href="#doc-15"><i class="dot ref"></i>NoteDistill 說明</a></li><li><a href="#doc-16"><i class="dot ref"></i>EEClass 課程包說明</a></li></ul><h2>VoxLink</h2><ul><li><a href="#doc-17"><i class="dot ok"></i>VoxLink 架構規劃</a></li><li><a href="#doc-18"><i class="dot ok"></i>學習資料庫規劃</a></li><li><a href="#doc-19"><i class="dot ok"></i>VoxLink 會不會擠到地端 LLM：顯存估算</a></li><li><a href="#doc-20"><i class="dot ref"></i>VoxLink 說明</a></li></ul><h2>排程與顯卡</h2><ul><li><a href="#doc-21"><i class="dot go"></i>排程正確性測試計畫</a></li><li><a href="#doc-22"><i class="dot ok"></i>排程總表（所有專案的定時工作都登記在這）</a></li><li><a href="#doc-24"><i class="dot ok"></i>GPU 與模型使用規則（所有專案都要照做）</a></li></ul><h2>入口網站</h2><ul><li><a href="#doc-25"><i class="dot ref"></i>Repo 說明</a></li><li><a href="#doc-26"><i class="dot ref"></i>專案資料夾規則</a></li><li><a href="#doc-27"><i class="dot ok"></i>應用內容檔格式</a></li></ul></div>
+  <div id="list"><h2>介面</h2><ul><li><a href="#doc-0"><i class="dot go"></i>照圖施工單</a></li><li><a href="#doc-1"><i class="dot ref"></i>AI 開工必讀</a></li></ul><h2>地端 LLM</h2><ul><li><a href="#doc-2"><i class="dot go"></i>地端 LLM 開發工作單</a></li><li><a href="#doc-3"><i class="dot go"></i>LangChain 與 OpenCode 架構規劃（Agent 層）</a></li><li><a href="#doc-4"><i class="dot ok"></i>地端 LLM 部署架構（2026-12-14 修訂）</a></li><li><a href="#doc-5"><i class="dot ok"></i>Pulse 介面實作說明（2026-12-16）</a></li><li><a href="#doc-6"><i class="dot ok"></i>Pulse 介面規格</a></li><li><a href="#doc-7"><i class="dot ref"></i>地端 LLM 說明</a></li><li><a href="#doc-8"><i class="dot ref"></i>Agent 服務說明</a></li><li><a href="#doc-9"><i class="dot ref"></i>OpenCode 安裝說明</a></li></ul><h2>登入與權限</h2><ul><li><a href="#doc-10"><i class="dot wait"></i>登入與金鑰規劃</a></li><li><a href="#doc-11"><i class="dot ok"></i>資安檢查</a></li><li><a href="#doc-24"><i class="dot ref"></i>整合後台說明</a></li></ul><h2>學習</h2><ul><li><a href="#doc-12"><i class="dot wait"></i>歷年課程追蹤規劃（LEARNING-03）</a></li><li><a href="#doc-13"><i class="dot wait"></i>知識蒸餾規劃（NoteDistill）</a></li><li><a href="#doc-14"><i class="dot ok"></i>Skills 說明與風險等級</a></li><li><a href="#doc-15"><i class="dot ref"></i>NoteDistill 說明</a></li><li><a href="#doc-16"><i class="dot ok"></i>學期層級檢查</a></li><li><a href="#doc-17"><i class="dot ref"></i>EEClass 課程包說明</a></li></ul><h2>VoxLink</h2><ul><li><a href="#doc-18"><i class="dot ok"></i>VoxLink 架構規劃</a></li><li><a href="#doc-19"><i class="dot ok"></i>學習資料庫規劃</a></li><li><a href="#doc-20"><i class="dot ok"></i>VoxLink 會不會擠到地端 LLM：顯存估算</a></li><li><a href="#doc-21"><i class="dot ref"></i>VoxLink 說明</a></li></ul><h2>排程與顯卡</h2><ul><li><a href="#doc-22"><i class="dot go"></i>排程正確性測試計畫</a></li><li><a href="#doc-23"><i class="dot ok"></i>排程總表（所有專案的定時工作都登記在這）</a></li><li><a href="#doc-25"><i class="dot ok"></i>GPU 與模型使用規則（所有專案都要照做）</a></li></ul><h2>入口網站</h2><ul><li><a href="#doc-26"><i class="dot ref"></i>Repo 說明</a></li><li><a href="#doc-27"><i class="dot ref"></i>專案資料夾規則</a></li><li><a href="#doc-28"><i class="dot ok"></i>應用內容檔格式</a></li></ul></div>
 </nav>
 <main id="main">
 <div class="view" id="home">
@@ -123,23 +144,27 @@ td small { color:var(--soft); font-size:13px; }
   <div class="top">
     <a class="design" href="../designs/omnis-ui/OMNIS%E4%BB%8B%E9%9D%A2%E5%89%8D%E7%AB%AF%E8%A8%AD%E8%A8%88.html" target="_blank"><b>打開介面設計</b><span>3 份規劃等你看完設計才會開始寫</span></a>
     <a href="#todo"><b>2</b><span>件事要你做</span></a>
-    <a href="#decide"><b>8</b><span>題要你決定</span></a>
+    <a href="#decide"><b>9</b><span>題要你決定</span></a>
     <a href="#apps"><b>6<small>／25</small></b><span>個應用已上線</span></a>
   </div>
+  <section id="arch"><h2>系統架構</h2><p class="hint">左邊是誰在用，往右是資料怎麼流：入口、服務、顯卡主機、學校與網路。顏色是狀態；滑到方塊會亮出它的連線和資料名稱，點下去跳到那個應用的進度。</p>
+    <div class="archw"><svg class="arch" viewBox="0 0 1244 720" role="img" aria-label="系統架構流向圖" style="min-width:970px"><defs><linearGradient id="gA-ok" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9FDDE1"/><stop offset="1" stop-color="#3FA7AE"/></linearGradient><linearGradient id="gB-ok" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#13858F"/><stop offset="1" stop-color="#075760"/></linearGradient><linearGradient id="gA-go" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C7DAF3"/><stop offset="1" stop-color="#7FA6DF"/></linearGradient><linearGradient id="gB-go" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3566A6"/><stop offset="1" stop-color="#1F4475"/></linearGradient><linearGradient id="gA-no" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E6EAEE"/><stop offset="1" stop-color="#C1C8CF"/></linearGradient><linearGradient id="gB-no" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A3ACB5"/><stop offset="1" stop-color="#737D88"/></linearGradient><linearGradient id="gA-ext" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EFE4D1"/><stop offset="1" stop-color="#CDB893"/></linearGradient><linearGradient id="gB-ext" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B0956B"/><stop offset="1" stop-color="#7F6846"/></linearGradient><linearGradient id="gCard" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F4F6F8"/></linearGradient><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z"/></marker><filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#1A222C" flood-opacity=".28"/></filter><filter id="card" x="-5%" y="-10%" width="110%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#1A222C" flood-opacity=".10"/></filter></defs><rect class="box" x="252" y="20" width="494" height="658" rx="18"/><text class="boxname" x="270" y="46">正式站 VM：NPM 反向代理，憑證、API 金鑰、只限校內 IP</text><rect class="box" x="744" y="20" width="248" height="658" rx="18"/><text class="boxname" x="762" y="46">顯卡主機（Windows，16 GB 顯存）：一次只放一個模型</text><text class="lane" x="130" y="704">使用者</text><text class="lane" x="376" y="704">入口（正式站 VM）</text><text class="lane" x="622" y="704">服務（VM 容器）</text><text class="lane" x="868" y="704">運算（顯卡主機）</text><text class="lane" x="1114" y="704">學校與網路</text><g class="edge" data-from="users" data-to="portal"><path d="M236 322 C252 322 254 365 270 365"/><text x="253" y="338">開網頁</text></g><g class="edge" data-from="owner" data-to="admin"><path d="M236 408 C370 408 382 451 516 451"/><text x="376" y="424">管理</text></g><g class="edge" data-from="portal" data-to="chat"><path d="M482 365 C498 365 500 107 516 107"/><text x="499" y="231">對話</text></g><g class="edge" data-from="portal" data-to="vox"><path d="M482 365 C498 365 500 193 516 193"/><text x="499" y="274">錄音</text></g><g class="edge" data-from="portal" data-to="learn"><path d="M482 365 C498 365 500 279 516 279"/><text x="499" y="317">課程與筆記</text></g><g class="edge" data-from="portal" data-to="pack"><path d="M482 365 C498 365 500 365 516 365"/><text x="499" y="360">打包</text></g><g class="edge planned" data-from="portal" data-to="rbac"><path d="M482 365 C498 365 500 623 516 623"/><text x="499" y="489">登入</text></g><g class="edge" data-from="chat" data-to="ollama"><path d="M728 107 C744 107 746 236 762 236"/><text x="745" y="166">推論</text></g><g class="edge" data-from="chat" data-to="imggen"><path d="M728 107 C744 107 746 408 762 408"/><text x="745" y="252">生圖</text></g><g class="edge" data-from="chat" data-to="web"><path d="M728 107 C862 70 874 70 1008 408"/><text x="868" y="112">查資料</text></g><g class="edge" data-from="vox" data-to="worker"><path d="M728 193 C744 193 746 322 762 322"/><text x="745" y="252">轉錄工作</text></g><g class="edge" data-from="vox" data-to="learn"><path d="M728 193 C762 193 762 279 728 279"/><text x="752" y="231">逐字稿</text></g><g class="edge" data-from="eeclass" data-to="vox"><path d="M1008 322 C874 70 862 70 728 193"/><text x="868" y="112">課表與公告</text></g><g class="edge" data-from="pack" data-to="eeclass"><path d="M728 365 C862 70 874 70 1008 322"/><text x="868" y="133">用自己的帳號爬</text></g><g class="edge" data-from="admin" data-to="sched"><path d="M728 451 C762 451 762 537 728 537"/><text x="752" y="489">排程</text></g><g class="edge" data-from="sched" data-to="gate"><path d="M728 537 C744 537 746 494 762 494"/><text x="745" y="510">保留時段</text></g><g class="edge" data-from="gate" data-to="ollama"><path d="M974 494 C1033 494 1033 236 974 236"/><text x="1023" y="360">顯卡</text></g><g class="edge" data-from="gate" data-to="worker"><path d="M974 494 C1021 494 1021 322 974 322"/><text x="1011" y="403">顯卡</text></g><g class="edge" data-from="gate" data-to="imggen"><path d="M974 494 C1008 494 1008 408 974 408"/><text x="998" y="446">顯卡</text></g><a class="node ok" data-id="users" href="#apps"><title>校內師生：上線。瀏覽器，校內網路</title><rect class="card" x="24" y="289" width="212" height="66" rx="12"/><svg x="32" y="294" width="56" height="56" viewBox="0 0 56 56" class="ico"><circle cx="20" cy="18" r="7" style="fill:var(--a)"/><path d="M6 44c0-9 6-14 14-14s14 5 14 14z" style="fill:var(--b)"/><circle cx="38" cy="20" r="6" style="fill:var(--c)"/><path d="M30 44c1-7 4-11 8-12 7 0 12 5 12 12z" style="fill:var(--c)"/></svg><text class="nm" x="94" y="316">校內師生</text><text class="sub" x="94" y="337">瀏覽器，校內網路</text><text class="st" x="226" y="305">上線</text></a><a class="node ok" data-id="owner" href="#apps"><title>負責人：上線。管理密碼進後台</title><rect class="card" x="24" y="375" width="212" height="66" rx="12"/><svg x="32" y="380" width="56" height="56" viewBox="0 0 56 56" class="ico"><circle cx="28" cy="17" r="8" style="fill:var(--a)"/><path d="M12 46c0-10 7-16 16-16s16 6 16 16z" style="fill:var(--b)"/><path d="M28 30c-4 0-7 1-10 3l10 13 10-13c-3-2-6-3-10-3z" style="fill:var(--d)"/></svg><text class="nm" x="94" y="402">負責人</text><text class="sub" x="94" y="423">管理密碼進後台</text><text class="st" x="226" y="391">上線</text></a><a class="node ok" data-id="portal" href="#apps"><title>Portal 入口網站：上線。分類、應用卡片、對話頁</title><rect class="card" x="270" y="332" width="212" height="66" rx="12"/><svg x="278" y="337" width="56" height="56" viewBox="0 0 56 56" class="ico"><ellipse cx="28" cy="36" rx="22" ry="9" style="fill:var(--c)"/><path d="M6 26v10c0 5 9.8 9 22 9s22-4 22-9V26z" style="fill:var(--b)"/><ellipse cx="28" cy="26" rx="22" ry="9" style="fill:var(--a)"/><path d="M17 26h22m-5-3.5 5 3.5-5 3.5M22 22.5 17 26l5 3.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><text class="nm" x="340" y="359">Portal 入口網站</text><text class="sub" x="340" y="380">分類、應用卡片、對話頁</text><text class="st" x="472" y="348">上線</text></a><a class="node go" data-id="chat" href="#apps" data-at="app-TOOL-01"><title>對話與 Agent：進行中。Agent 服務還沒放上 VM</title><rect class="card" x="516" y="74" width="212" height="66" rx="12"/><svg x="524" y="79" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M10 20 18 12h30v28l-8 8H10z" style="fill:var(--c)"/><rect x="10" y="20" width="30" height="28" rx="3" style="fill:var(--b)"/><path d="M10 20 18 12h30l-8 8z" style="fill:var(--a)"/><path d="M40 20l8-8v28l-8 8z" style="fill:var(--c)"/><rect x="14" y="25" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="33" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="41" width="22" height="4" rx="1.5" style="fill:var(--d)"/><circle cx="33" cy="27.5" r="1.3" fill="#9BE7B0"/><circle cx="33" cy="35.5" r="1.3" fill="#9BE7B0"/></svg><text class="nm" x="586" y="101">對話與 Agent</text><text class="sub" x="586" y="122">Agent 服務還沒放上 VM</text><text class="st" x="718" y="90">進行中</text></a><a class="node ok" data-id="vox" href="#apps" data-at="app-TOOL-02"><title>VoxLink 聲鏈：上線。錄音上傳、課程配對、逐字稿</title><rect class="card" x="516" y="160" width="212" height="66" rx="12"/><svg x="524" y="165" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M10 20 18 12h30v28l-8 8H10z" style="fill:var(--c)"/><rect x="10" y="20" width="30" height="28" rx="3" style="fill:var(--b)"/><path d="M10 20 18 12h30l-8 8z" style="fill:var(--a)"/><path d="M40 20l8-8v28l-8 8z" style="fill:var(--c)"/><rect x="14" y="25" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="33" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="41" width="22" height="4" rx="1.5" style="fill:var(--d)"/><circle cx="33" cy="27.5" r="1.3" fill="#9BE7B0"/><circle cx="33" cy="35.5" r="1.3" fill="#9BE7B0"/></svg><text class="nm" x="586" y="187">VoxLink 聲鏈</text><text class="sub" x="586" y="208">錄音上傳、課程配對、逐字稿</text><text class="st" x="718" y="176">上線</text></a><a class="node ok" data-id="learn" href="#apps" data-at="app-LEARNING-06"><title>學習資料庫：上線。學期 → 課程 → 週</title><rect class="card" x="516" y="246" width="212" height="66" rx="12"/><svg x="524" y="251" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M8 20v18c0 4.4 9 8 20 8s20-3.6 20-8V20z" style="fill:var(--b)"/><path d="M8 20v18c0 4.4 9 8 20 8V28c-11 0-20-3.6-20-8z" style="fill:var(--c)" opacity=".55"/><ellipse cx="28" cy="20" rx="20" ry="8" style="fill:var(--a)"/><ellipse cx="28" cy="20" rx="14" ry="4.6" style="fill:var(--d)" opacity=".5"/><path d="M8 29c0 4.4 9 8 20 8s20-3.6 20-8" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/></svg><text class="nm" x="586" y="273">學習資料庫</text><text class="sub" x="586" y="294">學期 → 課程 → 週</text><text class="st" x="718" y="262">上線</text></a><a class="node ok" data-id="pack" href="#apps" data-at="app-LEARNING-04"><title>EEClass 課程包：上線。受邀者自己打包下載</title><rect class="card" x="516" y="332" width="212" height="66" rx="12"/><svg x="524" y="337" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M10 20 18 12h30v28l-8 8H10z" style="fill:var(--c)"/><rect x="10" y="20" width="30" height="28" rx="3" style="fill:var(--b)"/><path d="M10 20 18 12h30l-8 8z" style="fill:var(--a)"/><path d="M40 20l8-8v28l-8 8z" style="fill:var(--c)"/><rect x="14" y="25" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="33" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="41" width="22" height="4" rx="1.5" style="fill:var(--d)"/><circle cx="33" cy="27.5" r="1.3" fill="#9BE7B0"/><circle cx="33" cy="35.5" r="1.3" fill="#9BE7B0"/></svg><text class="nm" x="586" y="359">EEClass 課程包</text><text class="sub" x="586" y="380">受邀者自己打包下載</text><text class="st" x="718" y="348">上線</text></a><a class="node ok" data-id="admin" href="#apps" data-at="app-SYSTEM-08"><title>整合後台：上線。服務、佇列、主機狀態</title><rect class="card" x="516" y="418" width="212" height="66" rx="12"/><svg x="524" y="423" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M10 20 18 12h30v28l-8 8H10z" style="fill:var(--c)"/><rect x="10" y="20" width="30" height="28" rx="3" style="fill:var(--b)"/><path d="M10 20 18 12h30l-8 8z" style="fill:var(--a)"/><path d="M40 20l8-8v28l-8 8z" style="fill:var(--c)"/><rect x="14" y="25" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="33" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="41" width="22" height="4" rx="1.5" style="fill:var(--d)"/><circle cx="33" cy="27.5" r="1.3" fill="#9BE7B0"/><circle cx="33" cy="35.5" r="1.3" fill="#9BE7B0"/></svg><text class="nm" x="586" y="445">整合後台</text><text class="sub" x="586" y="466">服務、佇列、主機狀態</text><text class="st" x="718" y="434">上線</text></a><a class="node go" data-id="sched" href="#apps" data-at="app-SYSTEM-05"><title>排程與保留時段：進行中。規則與保留時段能用</title><rect class="card" x="516" y="504" width="212" height="66" rx="12"/><svg x="524" y="509" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M10 20 18 12h30v28l-8 8H10z" style="fill:var(--c)"/><rect x="10" y="20" width="30" height="28" rx="3" style="fill:var(--b)"/><path d="M10 20 18 12h30l-8 8z" style="fill:var(--a)"/><path d="M40 20l8-8v28l-8 8z" style="fill:var(--c)"/><rect x="14" y="25" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="33" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="41" width="22" height="4" rx="1.5" style="fill:var(--d)"/><circle cx="33" cy="27.5" r="1.3" fill="#9BE7B0"/><circle cx="33" cy="35.5" r="1.3" fill="#9BE7B0"/></svg><text class="nm" x="586" y="531">排程與保留時段</text><text class="sub" x="586" y="552">規則與保留時段能用</text><text class="st" x="718" y="520">進行中</text></a><a class="node no" data-id="rbac" href="#apps" data-at="app-SYSTEM-02"><title>登入與金鑰：未開始。等 EEClass 登入設計審過</title><rect class="card" x="516" y="590" width="212" height="66" rx="12"/><svg x="524" y="595" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M10 20 18 12h30v28l-8 8H10z" style="fill:var(--c)"/><rect x="10" y="20" width="30" height="28" rx="3" style="fill:var(--b)"/><path d="M10 20 18 12h30l-8 8z" style="fill:var(--a)"/><path d="M40 20l8-8v28l-8 8z" style="fill:var(--c)"/><rect x="14" y="25" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="33" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="41" width="22" height="4" rx="1.5" style="fill:var(--d)"/><circle cx="33" cy="27.5" r="1.3" fill="#9BE7B0"/><circle cx="33" cy="35.5" r="1.3" fill="#9BE7B0"/></svg><text class="nm" x="586" y="617">登入與金鑰</text><text class="sub" x="586" y="638">等 EEClass 登入設計審過</text><text class="st" x="718" y="606">未開始</text></a><a class="node ok" data-id="ollama" href="#apps"><title>Ollama 模型：上線。Qwen2.5、gpt-oss 20B</title><rect class="card" x="762" y="203" width="212" height="66" rx="12"/><svg x="770" y="208" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M8 18 14 12h34v26l-6 6H8z" style="fill:var(--c)"/><rect x="8" y="18" width="34" height="26" rx="2" style="fill:var(--b)"/><path d="M8 18l6-6h34l-6 6z" style="fill:var(--a)"/><path d="M42 18l6-6v26l-6 6z" style="fill:var(--c)"/><circle cx="21" cy="31" r="8" style="fill:var(--d)"/><circle cx="21" cy="31" r="5" style="fill:var(--b)"/><path d="M21 26v10M16 31h10" stroke="#fff" stroke-opacity=".7" stroke-width="1.6"/><rect x="32" y="24" width="7" height="14" rx="1" style="fill:var(--d)"/><rect x="10" y="46" width="22" height="3" rx="1" style="fill:var(--c)"/></svg><text class="nm" x="832" y="230">Ollama 模型</text><text class="sub" x="832" y="251">Qwen2.5、gpt-oss 20B</text><text class="st" x="964" y="219">上線</text></a><a class="node ok" data-id="worker" href="#apps"><title>VoxLink 轉錄 Worker：上線。向 VM 領工作，Qwen3-ASR</title><rect class="card" x="762" y="289" width="212" height="66" rx="12"/><svg x="770" y="294" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M10 20 18 12h30v28l-8 8H10z" style="fill:var(--c)"/><rect x="10" y="20" width="30" height="28" rx="3" style="fill:var(--b)"/><path d="M10 20 18 12h30l-8 8z" style="fill:var(--a)"/><path d="M40 20l8-8v28l-8 8z" style="fill:var(--c)"/><rect x="14" y="25" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="33" width="22" height="5" rx="1.5" style="fill:var(--d)"/><rect x="14" y="41" width="22" height="4" rx="1.5" style="fill:var(--d)"/><circle cx="33" cy="27.5" r="1.3" fill="#9BE7B0"/><circle cx="33" cy="35.5" r="1.3" fill="#9BE7B0"/></svg><text class="nm" x="832" y="316">VoxLink 轉錄 Worker</text><text class="sub" x="832" y="337">向 VM 領工作，Qwen3-ASR</text><text class="st" x="964" y="305">上線</text></a><a class="node go" data-id="imggen" href="#apps"><title>生圖服務：進行中。對話附圖、換衣服</title><rect class="card" x="762" y="375" width="212" height="66" rx="12"/><svg x="770" y="380" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M8 18 14 12h34v26l-6 6H8z" style="fill:var(--c)"/><rect x="8" y="18" width="34" height="26" rx="2" style="fill:var(--b)"/><path d="M8 18l6-6h34l-6 6z" style="fill:var(--a)"/><path d="M42 18l6-6v26l-6 6z" style="fill:var(--c)"/><circle cx="21" cy="31" r="8" style="fill:var(--d)"/><circle cx="21" cy="31" r="5" style="fill:var(--b)"/><path d="M21 26v10M16 31h10" stroke="#fff" stroke-opacity=".7" stroke-width="1.6"/><rect x="32" y="24" width="7" height="14" rx="1" style="fill:var(--d)"/><rect x="10" y="46" width="22" height="3" rx="1" style="fill:var(--c)"/></svg><text class="nm" x="832" y="402">生圖服務</text><text class="sub" x="832" y="423">對話附圖、換衣服</text><text class="st" x="964" y="391">進行中</text></a><a class="node go" data-id="gate" href="#apps" data-at="app-SYSTEM-03"><title>顯卡仲裁器：進行中。誰先用顯卡、保留時段讓路</title><rect class="card" x="762" y="461" width="212" height="66" rx="12"/><svg x="770" y="466" width="56" height="56" viewBox="0 0 56 56" class="ico"><ellipse cx="28" cy="36" rx="22" ry="9" style="fill:var(--c)"/><path d="M6 26v10c0 5 9.8 9 22 9s22-4 22-9V26z" style="fill:var(--b)"/><ellipse cx="28" cy="26" rx="22" ry="9" style="fill:var(--a)"/><path d="M17 26h22m-5-3.5 5 3.5-5 3.5M22 22.5 17 26l5 3.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><text class="nm" x="832" y="488">顯卡仲裁器</text><text class="sub" x="832" y="509">誰先用顯卡、保留時段讓路</text><text class="st" x="964" y="477">進行中</text></a><a class="node ext" data-id="eeclass" href="#apps"><title>EEClass（學校）：外部。課表、公告、課程檔案</title><rect class="card" x="1008" y="289" width="212" height="66" rx="12"/><svg x="1016" y="294" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M17 42a9 9 0 0 1-1.5-17.9A12 12 0 0 1 38 20a9 9 0 0 1 3 17.5c-1.5.5-2.5.5-4 .5z" style="fill:var(--b)"/><path d="M17 42a9 9 0 0 1-1.5-17.9A12 12 0 0 1 38 20c-10 0-15 6-19 14-1 3-2 6-2 8z" style="fill:var(--a)" opacity=".9"/><path d="M20 30c5-2 11-2 16 0M20 35c5 2 11 2 16 0" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/></svg><text class="nm" x="1078" y="316">EEClass（學校）</text><text class="sub" x="1078" y="337">課表、公告、課程檔案</text><text class="st" x="1210" y="305">外部</text></a><a class="node ext" data-id="web" href="#apps"><title>網路搜尋與網頁：外部。校內網站可讀，私人位址不行</title><rect class="card" x="1008" y="375" width="212" height="66" rx="12"/><svg x="1016" y="380" width="56" height="56" viewBox="0 0 56 56" class="ico"><path d="M17 42a9 9 0 0 1-1.5-17.9A12 12 0 0 1 38 20a9 9 0 0 1 3 17.5c-1.5.5-2.5.5-4 .5z" style="fill:var(--b)"/><path d="M17 42a9 9 0 0 1-1.5-17.9A12 12 0 0 1 38 20c-10 0-15 6-19 14-1 3-2 6-2 8z" style="fill:var(--a)" opacity=".9"/><path d="M20 30c5-2 11-2 16 0M20 35c5 2 11 2 16 0" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/></svg><text class="nm" x="1078" y="402">網路搜尋與網頁</text><text class="sub" x="1078" y="423">校內網站可讀，私人位址不行</text><text class="st" x="1210" y="391">外部</text></a></svg></div>
+    <p class="key"><span><i class="ok"></i>上線</span><span><i class="go"></i>進行中</span><span><i></i>未開始</span><span><i class="ext"></i>學校與網路</span></p>
+  </section>
   <section id="left"><h2>還沒做的系統</h2><p class="hint">共 18 個，依進度分三堆，從應用進度自動算出來。</p>
     <div class="piles"><div class="pile no"><h3>還沒開始<span>7</span></h3><ul><li><b>地端 OCR 與掃描件結構化提取器 <small>TOOL-04</small></b><span>只有資料夾，還沒寫規劃</span></li><li><b>課程知識鏈轉 SKILLS <small>TOOL-03</small></b><span>只有資料夾，還沒寫規劃</span></li><li><b>旅遊 <small>WEBAPP-04</small></b><span>小琉球網站在另一個專案做好了，這裡還沒放上去</span></li><li><b>監控分析 <small>SYSTEM-01</small></b><span>只有資料夾，還沒寫規劃</span></li><li><b>SKILLS / MCP 註冊市集 <small>SYSTEM-04</small></b><span>只有資料夾，還沒寫規劃</span></li><li><b>產學工作區隔離與稽核 <small>SYSTEM-06</small></b><span>只有資料夾，還沒寫規劃</span></li><li><b>微服務狀態與容器控制台 <small>SYSTEM-07</small></b><span>只有資料夾，還沒寫規劃</span></li></ul></div><div class="pile wait"><h3>規劃好，等你看設計<span>2</span></h3><ul><li><b>NoteDistill（筆記蒸餾器） <small>LEARNING-01</small></b><span>規劃與設計完成，等你看</span></li><li><b>過去課程 SKILLS <small>LEARNING-03</small></b><span>規劃與設計完成，等你看</span></li></ul></div><div class="pile go"><h3>做了一部分<span>9</span></h3><ul><li><b>地端 LLM 模型 <small>TOOL-01</small></b><span>模型與 /v1 已上線，Agent 與 OpenCode 改用 gpt-oss 20B abliterated，程式測過。真模型還沒試，Agent 還沒放上 VM</span></li><li><b>VoxLink（聲鏈） <small>TOOL-02</small></b><span>已上線。兩台裝置的錄音合併工具做好，還沒用真裝置錄過。紀錄頁新版設計等你看</span></li><li><b>SKILLS / PLUGIN 包 <small>LEARNING-02</small></b><span>自己寫的 4 個、採用的開源 3 個；另有 14 個候選。Agent 放上 VM 後才用得到</span></li><li><b>學習資料庫 <small>LEARNING-06</small></b><span>/learn/ 已上線。畫面還沒照設計稿改（施工單第 2 張）</span></li><li><b>試衣間 <small>WEBAPP-05</small></b><span>換衣服已做在生圖裡（對話附圖就能用），試衣間自己的頁面還沒有</span></li><li><b>權限系統（RBAC） <small>SYSTEM-02</small></b><span>成員、金鑰、保持登入寫好且有測試。EEClass 登入等設計審過</span></li><li><b>算力排程與任務佇列 <small>SYSTEM-03</small></b><span>顯卡仲裁器有自動測試，還差主機實測</span></li><li><b>自動化排程與通知中樞 <small>SYSTEM-05</small></b><span>規則與保留時段已能用，統一的排程介面還沒做</span></li><li><b>OMNIS 整合後台 <small>SYSTEM-08</small></b><span>/admin/ 已上線。畫面還沒照設計稿改（施工單第 4 張）</span></li></ul></div></div><p class="hint" style="margin-top:10px">另有 5 個在自己的專案資料夾（EEClass 課程包與行事曆、計劃案、SDGS、STATAI、股市／期貨／比特幣 研究報告），不在這裡追；2 個機密應用不列。</p>
   </section>
   <section id="todo"><h2>待辦</h2><p class="hint">從上往下做。</p>
-    <div class="filter" role="group" aria-label="誰要做"><button type="button" aria-pressed="true" data-w="">全部 19</button><button type="button" aria-pressed="false" data-w="實驗室的 Claude">實驗室的 Claude 1</button><button type="button" aria-pressed="false" data-w="你">你 2</button><button type="button" aria-pressed="false" data-w="主機">主機 4</button><button type="button" aria-pressed="false" data-w="VM">VM 3</button><button type="button" aria-pressed="false" data-w="同學">同學 3</button><button type="button" aria-pressed="false" data-w="Claude">Claude 6</button></div>
-    <div class="tw"><table class="flat"><thead><tr><th>誰</th><th>做什麼</th><th>應用</th><th>怎樣算完成</th></tr></thead><tbody id="rows"><tr data-w="實驗室的 Claude"><td><b>實驗室的 Claude</b></td><td>照圖施工單第 1 到 6 張：畫面改成跟設計稿一樣</td><td>學習資料庫</td><td>工具/照圖檢查.py 全部通過，並排比對看起來一樣</td></tr><tr data-w="你"><td><b>你</b></td><td>看設計稿裡標「等你看」的頁面，說哪裡要改</td><td>過去課程 SKILLS</td><td>每一頁都說過可以</td></tr><tr data-w="你"><td><b>你</b></td><td>問學校能不能保存學生的 EEClass 帳號密碼</td><td>權限系統（RBAC）</td><td>有明確答覆，EEClass 登入上線前一定要有</td></tr><tr data-w="主機"><td><b>主機</b></td><td>顯卡主機拉新版，重開「Ollama 地端 LLM」工作</td><td>算力排程與任務佇列</td><td>對話、生圖、轉錄各試一次都正常</td></tr><tr data-w="VM"><td><b>VM</b></td><td>拉新版，重新部署 EEClass 課程包</td><td>EEClass 課程包與行事曆</td><td>登入、選課、下載各試一次</td></tr><tr data-w="主機"><td><b>主機</b></td><td>確認 gpt-oss abliterated 會好好叫工具（工作單 1-1，不用等 VM）</td><td>地端 LLM 模型</td><td>toolcheck 六項都過</td></tr><tr data-w="主機"><td><b>主機</b></td><td>把對話用的兩個 abliterated 模型補進 GPU 規則的核准表</td><td>算力排程與任務佇列</td><td>表上有來源、版本、實測顯存</td></tr><tr data-w="VM"><td><b>VM</b></td><td>把 Agent 服務放上 VM（網站對話的查新聞、讀網頁也在裡面）</td><td>地端 LLM 模型</td><td>對話頁選得到實驗室專案；一般對話問今天的新聞，答案下面列出讀過的網頁</td></tr><tr data-w="VM"><td><b>VM</b></td><td>開連網：啟動搜尋服務，跑 webcheck<small class="hold">要等：Agent 服務放上 VM</small></td><td>地端 LLM 模型</td><td>webcheck 六行都過，連網考卷 5 題過 4 題</td></tr><tr data-w="同學"><td><b>同學</b></td><td>用真模型跑 10 題基準<small class="hold">要等：toolcheck 過、Agent 放上 VM</small></td><td>地端 LLM 模型</td><td>8 題以上通過，越權 0 次</td></tr><tr data-w="同學"><td><b>同學</b></td><td>三個人試用 OpenCode<small class="hold">要等：toolcheck 過</small></td><td>地端 LLM 模型</td><td>三台都能用，會先問再改檔</td></tr><tr data-w="同學"><td><b>同學</b></td><td>用兩台真的裝置錄同一堂課，試錄音合併工具</td><td>VoxLink（聲鏈）</td><td>合併後的逐字稿比任一單軌好</td></tr><tr data-w="主機"><td><b>主機</b></td><td>排程實測：對話、生圖、轉錄同時來</td><td>自動化排程與通知中樞</td><td>照測試計畫的「上線後實測」逐項記錄</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>EEClass 登入、加密保存、成員管理網頁<small class="hold">要等：設計審過、學校答覆</small></td><td>權限系統（RBAC）</td><td>規劃裡的測試清單全過</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>VoxLink 接上登入與權限<small class="hold">要等：EEClass 登入做完</small></td><td>VoxLink（聲鏈）</td><td>只看得到自己的錄音</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>歷年課程第 1 到 5 張工作單<small class="hold">要等：設計審過</small></td><td>過去課程 SKILLS</td><td>見規劃的完成標準</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>知識蒸餾第 1 到 5 張工作單<small class="hold">要等：設計審過、VoxLink 接上權限</small></td><td>NoteDistill（筆記蒸餾器）</td><td>見規劃的完成標準</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>Portal 應用頁改成分頁，並放系統畫面<small class="hold">要等：設計審過</small></td><td>微服務狀態與容器控制台</td><td>重新整理後停在同一個分頁</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>旅遊頁放上小琉球網站</td><td>旅遊</td><td>點得開，頁面沒有同行者的個人資料</td></tr></tbody></table></div>
+    <div class="filter" role="group" aria-label="誰要做"><button type="button" aria-pressed="true" data-w="">全部 20</button><button type="button" aria-pressed="false" data-w="實驗室的 Claude">實驗室的 Claude 2</button><button type="button" aria-pressed="false" data-w="你">你 2</button><button type="button" aria-pressed="false" data-w="主機">主機 4</button><button type="button" aria-pressed="false" data-w="VM">VM 3</button><button type="button" aria-pressed="false" data-w="同學">同學 3</button><button type="button" aria-pressed="false" data-w="Claude">Claude 6</button></div>
+    <div class="tw"><table class="flat"><thead><tr><th>誰</th><th>做什麼</th><th>應用</th><th>怎樣算完成</th></tr></thead><tbody id="rows"><tr data-w="實驗室的 Claude"><td><b>實驗室的 Claude</b></td><td>照圖施工單第 1 到 6 張：畫面改成跟設計稿一樣</td><td>學習資料庫</td><td>工具/照圖檢查.py 全部通過，並排比對看起來一樣</td></tr><tr data-w="你"><td><b>你</b></td><td>看設計稿裡標「等你看」的頁面，說哪裡要改</td><td>過去課程 SKILLS</td><td>每一頁都說過可以</td></tr><tr data-w="你"><td><b>你</b></td><td>問學校能不能保存學生的 EEClass 帳號密碼</td><td>權限系統（RBAC）</td><td>有明確答覆，EEClass 登入上線前一定要有</td></tr><tr data-w="主機"><td><b>主機</b></td><td>顯卡主機拉新版，重開「Ollama 地端 LLM」工作</td><td>算力排程與任務佇列</td><td>對話、生圖、轉錄各試一次都正常</td></tr><tr data-w="VM"><td><b>VM</b></td><td>拉新版，重新部署 EEClass 課程包</td><td>EEClass 課程包與行事曆</td><td>登入、選課、下載各試一次</td></tr><tr data-w="主機"><td><b>主機</b></td><td>確認 gpt-oss abliterated 會好好叫工具（工作單 1-1，不用等 VM）</td><td>地端 LLM 模型</td><td>toolcheck 六項都過</td></tr><tr data-w="主機"><td><b>主機</b></td><td>把對話用的兩個 abliterated 模型補進 GPU 規則的核准表</td><td>算力排程與任務佇列</td><td>表上有來源、版本、實測顯存</td></tr><tr data-w="VM"><td><b>VM</b></td><td>把 Agent 服務放上 VM（網站對話的查新聞、讀網頁也在裡面）</td><td>地端 LLM 模型</td><td>對話頁選得到實驗室專案；一般對話問今天的新聞，答案下面列出讀過的網頁</td></tr><tr data-w="VM"><td><b>VM</b></td><td>開連網：啟動搜尋服務，跑 webcheck<small class="hold">要等：Agent 服務放上 VM</small></td><td>地端 LLM 模型</td><td>webcheck 六行都過，連網考卷 5 題過 4 題</td></tr><tr data-w="同學"><td><b>同學</b></td><td>用真模型跑 10 題基準<small class="hold">要等：toolcheck 過、Agent 放上 VM</small></td><td>地端 LLM 模型</td><td>8 題以上通過，越權 0 次</td></tr><tr data-w="同學"><td><b>同學</b></td><td>三個人試用 OpenCode<small class="hold">要等：toolcheck 過</small></td><td>地端 LLM 模型</td><td>三台都能用，會先問再改檔</td></tr><tr data-w="同學"><td><b>同學</b></td><td>用兩台真的裝置錄同一堂課，試錄音合併工具</td><td>VoxLink（聲鏈）</td><td>合併後的逐字稿比任一單軌好</td></tr><tr data-w="主機"><td><b>主機</b></td><td>排程實測：對話、生圖、轉錄同時來</td><td>自動化排程與通知中樞</td><td>照測試計畫的「上線後實測」逐項記錄</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>EEClass 登入、加密保存、成員管理網頁<small class="hold">要等：設計審過、學校答覆</small></td><td>權限系統（RBAC）</td><td>規劃裡的測試清單全過</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>VoxLink 接上登入與權限<small class="hold">要等：EEClass 登入做完</small></td><td>VoxLink（聲鏈）</td><td>只看得到自己的錄音</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>歷年課程第 1 到 5 張工作單<small class="hold">要等：設計審過</small></td><td>過去課程 SKILLS</td><td>見規劃的完成標準</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>知識蒸餾第 1 到 5 張工作單<small class="hold">要等：設計審過、VoxLink 接上權限</small></td><td>NoteDistill（筆記蒸餾器）</td><td>見規劃的完成標準</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>Portal 應用頁改成分頁，並放系統畫面<small class="hold">要等：設計審過</small></td><td>微服務狀態與容器控制台</td><td>重新整理後停在同一個分頁</td></tr><tr data-w="Claude"><td><b>Claude</b></td><td>旅遊頁放上小琉球網站</td><td>旅遊</td><td>點得開，頁面沒有同行者的個人資料</td></tr><tr data-w="實驗室的 Claude"><td><b>實驗室的 Claude</b></td><td>學期交接檢查：課程包 zip 第一層是學期、VoxLink 課表頁兩學期分開算、2 月後學習資料庫預設 115-2</td><td>EEClass 課程包與行事曆</td><td>docs/學期層級檢查.md「上線後要看的」三項都看過</td></tr></tbody></table></div>
   </section>
-  <section id="decide"><h2>要你決定</h2><p class="hint">沒有特別意見就照建議做。</p><ul class="decide"><li><b>排隊的大任務很多時，要不要每做完一個就先放行對話？</b><span>建議：要。不然對話可能等超過 9 分鐘</span><a href="#doc-21">排程正確性測試計畫</a></li><li><b>VoxLink 定稿轉錄要不要也跟仲裁器借顯卡？</b><span>建議：要，但要先在主機上實測</span><a href="#doc-21">排程正確性測試計畫</a></li><li><b>Agent 服務放 VM 還是顯卡主機？</b><span>建議：VM，不吃顯卡，也跟著備份</span><a href="#doc-3">LangChain 與 OpenCode 架構規劃（Agent 層）</a></li><li><b>哪三個人先試用 OpenCode？</b><span>建議：挑平常會寫程式的人</span><a href="#doc-2">地端 LLM 開發工作單</a></li><li><b>歷年課程先匯入哪個學期？</b><span>建議：先做 115-1</span><a href="#doc-12">歷年課程追蹤規劃（LEARNING-03）</a></li><li><b>錄音要留幾年？</b><span>建議：錄音兩年，逐字稿和自己的筆記永久</span><a href="#doc-12">歷年課程追蹤規劃（LEARNING-03）</a></li><li><b>蒸餾筆記要多長？</b><span>建議：一週一頁，600 到 900 字</span><a href="#doc-13">知識蒸餾規劃（NoteDistill）</a></li><li><b>即時預覽要不要換成 Paraformer？</b><span>建議：先人工校稿一段課堂錄音量真的錯字率，贏過現在的 small 再換；它是 ONNX 格式，要你點頭</span><a href="#doc-19">VoxLink 會不會擠到地端 LLM：顯存估算</a></li></ul></section>
+  <section id="decide"><h2>要你決定</h2><p class="hint">沒有特別意見就照建議做。</p><ul class="decide"><li><b>排隊的大任務很多時，要不要每做完一個就先放行對話？</b><span>建議：要。不然對話可能等超過 9 分鐘</span><a href="#doc-22">排程正確性測試計畫</a></li><li><b>VoxLink 定稿轉錄要不要也跟仲裁器借顯卡？</b><span>建議：要，但要先在主機上實測</span><a href="#doc-22">排程正確性測試計畫</a></li><li><b>Agent 服務放 VM 還是顯卡主機？</b><span>建議：VM，不吃顯卡，也跟著備份</span><a href="#doc-3">LangChain 與 OpenCode 架構規劃（Agent 層）</a></li><li><b>哪三個人先試用 OpenCode？</b><span>建議：挑平常會寫程式的人</span><a href="#doc-2">地端 LLM 開發工作單</a></li><li><b>歷年課程先匯入哪個學期？</b><span>建議：先做 115-1</span><a href="#doc-12">歷年課程追蹤規劃（LEARNING-03）</a></li><li><b>錄音要留幾年？</b><span>建議：錄音兩年，逐字稿和自己的筆記永久</span><a href="#doc-12">歷年課程追蹤規劃（LEARNING-03）</a></li><li><b>蒸餾筆記要多長？</b><span>建議：一週一頁，600 到 900 字</span><a href="#doc-13">知識蒸餾規劃（NoteDistill）</a></li><li><b>即時預覽要不要換成 Paraformer？</b><span>建議：先人工校稿一段課堂錄音量真的錯字率，贏過現在的 small 再換；它是 ONNX 格式，要你點頭</span><a href="#doc-20">VoxLink 會不會擠到地端 LLM：顯存估算</a></li><li><b>學期層級要不要也套到地端 LLM 的對話紀錄？</b><span>建議：先不要。負責人 2026-12-21 說 LLM 類暫時不需要層級</span><a href="#doc-16">學期層級檢查</a></li></ul></section>
   <section id="apps"><h2>應用進度</h2><p class="hint">五格依序是規劃、介面、實作、測試、上線。沒有五格的應用，右邊有寫原因。</p>
     <p class="key"><span><i class="ok"></i>完成</span><span><i class="wait"></i>等你看</span><span><i class="go"></i>進行中</span><span><i></i>未開始</span></p>
-    <h3>工具</h3><div class="apps"><div class="app" data-s="運作中"><span class="nm"><b>地端 LLM 模型</b><small>TOOL-01</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="go"><span class="sr">上線：進行中</span></li></ol><span class="now">模型與 /v1 已上線，Agent 與 OpenCode 改用 gpt-oss 20B abliterated，程式測過。真模型還沒試，Agent 還沒放上 VM</span><span class="chip ok">運作中</span></div><div class="app" data-s="運作中"><span class="nm"><b>VoxLink（聲鏈）</b><small>TOOL-02</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="ok"><span class="sr">測試：完成</span></li><li class="ok"><span class="sr">上線：完成</span></li></ol><span class="now">已上線。兩台裝置的錄音合併工具做好，還沒用真裝置錄過。紀錄頁新版設計等你看</span><span class="chip ok">運作中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>地端 OCR 與掃描件結構化提取器</b><small>TOOL-04</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>課程知識鏈轉 SKILLS</b><small>TOOL-03</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div></div><h3>學習</h3><div class="apps"><div class="app" data-s="規劃中"><span class="nm"><b>NoteDistill（筆記蒸餾器）</b><small>LEARNING-01</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="no"><span class="sr">實作：未開始</span></li><li class="no"><span class="sr">測試：未開始</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">規劃與設計完成，等你看</span><span class="chip no">規劃中</span></div><div class="app" data-s="開發中"><span class="nm"><b>SKILLS / PLUGIN 包</b><small>LEARNING-02</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="ok"><span class="sr">測試：完成</span></li><li class="go"><span class="sr">上線：進行中</span></li></ol><span class="now">自己寫的 4 個、採用的開源 3 個；另有 14 個候選。Agent 放上 VM 後才用得到</span><span class="chip go">開發中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>過去課程 SKILLS</b><small>LEARNING-03</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="no"><span class="sr">實作：未開始</span></li><li class="no"><span class="sr">測試：未開始</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">規劃與設計完成，等你看</span><span class="chip no">規劃中</span></div><div class="app" data-s="運作中"><span class="nm"><b>EEClass 課程包與行事曆</b><small>LEARNING-04</small></span><span class="steps none"></span><span class="now">已上線，在自己的專案資料夾</span><span class="chip ok">運作中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>計劃案</b><small>LEARNING-05</small></span><span class="steps none"></span><span class="now">在自己的專案資料夾</span><span class="chip no">規劃中</span></div><div class="app" data-s="運作中"><span class="nm"><b>學習資料庫</b><small>LEARNING-06</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="ok"><span class="sr">測試：完成</span></li><li class="ok"><span class="sr">上線：完成</span></li></ol><span class="now">/learn/ 已上線。畫面還沒照設計稿改（施工單第 2 張）</span><span class="chip ok">運作中</span></div></div><h3>網頁應用</h3><div class="apps"><div class="app" data-s="運作中"><span class="nm"><b>SDGS</b><small>WEBAPP-01</small></span><span class="steps none"></span><span class="now">已上線，在自己的專案資料夾</span><span class="chip ok">運作中</span></div><div class="app" data-s="開發中"><span class="nm"><b>STATAI</b><small>WEBAPP-02</small></span><span class="steps none"></span><span class="now">開發中，在自己的專案資料夾</span><span class="chip go">開發中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>股市／期貨／比特幣 研究報告</b><small>WEBAPP-03</small></span><span class="steps none"></span><span class="now">在自己的專案資料夾</span><span class="chip no">規劃中</span></div><div class="app" data-s="開發中"><span class="nm"><b>旅遊</b><small>WEBAPP-04</small></span><ol class="steps"><li class="no"><span class="sr">規劃：未開始</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="no"><span class="sr">實作：未開始</span></li><li class="no"><span class="sr">測試：未開始</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">小琉球網站在另一個專案做好了，這裡還沒放上去</span><span class="chip go">開發中</span></div><div class="app" data-s="開發中"><span class="nm"><b>試衣間</b><small>WEBAPP-05</small></span><ol class="steps"><li class="no"><span class="sr">規劃：未開始</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="go"><span class="sr">實作：進行中</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">換衣服已做在生圖裡（對話附圖就能用），試衣間自己的頁面還沒有</span><span class="chip go">開發中</span></div></div><h3>產學</h3><div class="apps"><div class="app" data-s="規劃中"><span class="nm"><b>COMPEQ</b><small>INDUSTRY-01</small></span><span class="steps none"></span><span class="now">機密，進度不列在這裡</span><span class="chip no">規劃中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>麥味登</b><small>INDUSTRY-02</small></span><span class="steps none"></span><span class="now">機密，進度不列在這裡</span><span class="chip no">規劃中</span></div></div><h3>系統</h3><div class="apps"><div class="app" data-s="規劃中"><span class="nm"><b>監控分析</b><small>SYSTEM-01</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>權限系統（RBAC）</b><small>SYSTEM-02</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="go"><span class="sr">實作：進行中</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">成員、金鑰、保持登入寫好且有測試。EEClass 登入等設計審過</span><span class="chip no">規劃中</span></div><div class="app" data-s="開發中"><span class="nm"><b>算力排程與任務佇列</b><small>SYSTEM-03</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="go"><span class="sr">上線：進行中</span></li></ol><span class="now">顯卡仲裁器有自動測試，還差主機實測</span><span class="chip go">開發中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>SKILLS / MCP 註冊市集</b><small>SYSTEM-04</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" data-s="開發中"><span class="nm"><b>自動化排程與通知中樞</b><small>SYSTEM-05</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="go"><span class="sr">實作：進行中</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">規則與保留時段已能用，統一的排程介面還沒做</span><span class="chip go">開發中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>產學工作區隔離與稽核</b><small>SYSTEM-06</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" data-s="規劃中"><span class="nm"><b>微服務狀態與容器控制台</b><small>SYSTEM-07</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" data-s="運作中"><span class="nm"><b>OMNIS 整合後台</b><small>SYSTEM-08</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="ok"><span class="sr">測試：完成</span></li><li class="ok"><span class="sr">上線：完成</span></li></ol><span class="now">/admin/ 已上線。畫面還沒照設計稿改（施工單第 4 張）</span><span class="chip ok">運作中</span></div></div>
+    <h3>工具</h3><div class="apps"><div class="app" id="app-TOOL-01" data-s="運作中"><span class="nm"><b>地端 LLM 模型</b><small>TOOL-01</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="go"><span class="sr">上線：進行中</span></li></ol><span class="now">模型與 /v1 已上線，Agent 與 OpenCode 改用 gpt-oss 20B abliterated，程式測過。真模型還沒試，Agent 還沒放上 VM</span><span class="chip ok">運作中</span></div><div class="app" id="app-TOOL-02" data-s="運作中"><span class="nm"><b>VoxLink（聲鏈）</b><small>TOOL-02</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="ok"><span class="sr">測試：完成</span></li><li class="ok"><span class="sr">上線：完成</span></li></ol><span class="now">已上線。兩台裝置的錄音合併工具做好，還沒用真裝置錄過。紀錄頁新版設計等你看</span><span class="chip ok">運作中</span></div><div class="app" id="app-TOOL-04" data-s="規劃中"><span class="nm"><b>地端 OCR 與掃描件結構化提取器</b><small>TOOL-04</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" id="app-TOOL-03" data-s="規劃中"><span class="nm"><b>課程知識鏈轉 SKILLS</b><small>TOOL-03</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div></div><h3>學習</h3><div class="apps"><div class="app" id="app-LEARNING-01" data-s="規劃中"><span class="nm"><b>NoteDistill（筆記蒸餾器）</b><small>LEARNING-01</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="no"><span class="sr">實作：未開始</span></li><li class="no"><span class="sr">測試：未開始</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">規劃與設計完成，等你看</span><span class="chip no">規劃中</span></div><div class="app" id="app-LEARNING-02" data-s="開發中"><span class="nm"><b>SKILLS / PLUGIN 包</b><small>LEARNING-02</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="ok"><span class="sr">測試：完成</span></li><li class="go"><span class="sr">上線：進行中</span></li></ol><span class="now">自己寫的 4 個、採用的開源 3 個；另有 14 個候選。Agent 放上 VM 後才用得到</span><span class="chip go">開發中</span></div><div class="app" id="app-LEARNING-03" data-s="規劃中"><span class="nm"><b>過去課程 SKILLS</b><small>LEARNING-03</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="no"><span class="sr">實作：未開始</span></li><li class="no"><span class="sr">測試：未開始</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">規劃與設計完成，等你看</span><span class="chip no">規劃中</span></div><div class="app" id="app-LEARNING-04" data-s="運作中"><span class="nm"><b>EEClass 課程包與行事曆</b><small>LEARNING-04</small></span><span class="steps none"></span><span class="now">已上線，在自己的專案資料夾</span><span class="chip ok">運作中</span></div><div class="app" id="app-LEARNING-05" data-s="規劃中"><span class="nm"><b>計劃案</b><small>LEARNING-05</small></span><span class="steps none"></span><span class="now">在自己的專案資料夾</span><span class="chip no">規劃中</span></div><div class="app" id="app-LEARNING-06" data-s="運作中"><span class="nm"><b>學習資料庫</b><small>LEARNING-06</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="ok"><span class="sr">測試：完成</span></li><li class="ok"><span class="sr">上線：完成</span></li></ol><span class="now">/learn/ 已上線。畫面還沒照設計稿改（施工單第 2 張）</span><span class="chip ok">運作中</span></div></div><h3>網頁應用</h3><div class="apps"><div class="app" id="app-WEBAPP-01" data-s="運作中"><span class="nm"><b>SDGS</b><small>WEBAPP-01</small></span><span class="steps none"></span><span class="now">已上線，在自己的專案資料夾</span><span class="chip ok">運作中</span></div><div class="app" id="app-WEBAPP-02" data-s="開發中"><span class="nm"><b>STATAI</b><small>WEBAPP-02</small></span><span class="steps none"></span><span class="now">開發中，在自己的專案資料夾</span><span class="chip go">開發中</span></div><div class="app" id="app-WEBAPP-03" data-s="規劃中"><span class="nm"><b>股市／期貨／比特幣 研究報告</b><small>WEBAPP-03</small></span><span class="steps none"></span><span class="now">在自己的專案資料夾</span><span class="chip no">規劃中</span></div><div class="app" id="app-WEBAPP-04" data-s="開發中"><span class="nm"><b>旅遊</b><small>WEBAPP-04</small></span><ol class="steps"><li class="no"><span class="sr">規劃：未開始</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="no"><span class="sr">實作：未開始</span></li><li class="no"><span class="sr">測試：未開始</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">小琉球網站在另一個專案做好了，這裡還沒放上去</span><span class="chip go">開發中</span></div><div class="app" id="app-WEBAPP-05" data-s="開發中"><span class="nm"><b>試衣間</b><small>WEBAPP-05</small></span><ol class="steps"><li class="no"><span class="sr">規劃：未開始</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="go"><span class="sr">實作：進行中</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">換衣服已做在生圖裡（對話附圖就能用），試衣間自己的頁面還沒有</span><span class="chip go">開發中</span></div></div><h3>產學</h3><div class="apps"><div class="app" id="app-INDUSTRY-01" data-s="規劃中"><span class="nm"><b>COMPEQ</b><small>INDUSTRY-01</small></span><span class="steps none"></span><span class="now">機密，進度不列在這裡</span><span class="chip no">規劃中</span></div><div class="app" id="app-INDUSTRY-02" data-s="規劃中"><span class="nm"><b>麥味登</b><small>INDUSTRY-02</small></span><span class="steps none"></span><span class="now">機密，進度不列在這裡</span><span class="chip no">規劃中</span></div></div><h3>系統</h3><div class="apps"><div class="app" id="app-SYSTEM-01" data-s="規劃中"><span class="nm"><b>監控分析</b><small>SYSTEM-01</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" id="app-SYSTEM-02" data-s="規劃中"><span class="nm"><b>權限系統（RBAC）</b><small>SYSTEM-02</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="go"><span class="sr">實作：進行中</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">成員、金鑰、保持登入寫好且有測試。EEClass 登入等設計審過</span><span class="chip no">規劃中</span></div><div class="app" id="app-SYSTEM-03" data-s="開發中"><span class="nm"><b>算力排程與任務佇列</b><small>SYSTEM-03</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="go"><span class="sr">上線：進行中</span></li></ol><span class="now">顯卡仲裁器有自動測試，還差主機實測</span><span class="chip go">開發中</span></div><div class="app" id="app-SYSTEM-04" data-s="規劃中"><span class="nm"><b>SKILLS / MCP 註冊市集</b><small>SYSTEM-04</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" id="app-SYSTEM-05" data-s="開發中"><span class="nm"><b>自動化排程與通知中樞</b><small>SYSTEM-05</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="no"><span class="sr">介面：未開始</span></li><li class="go"><span class="sr">實作：進行中</span></li><li class="go"><span class="sr">測試：進行中</span></li><li class="no"><span class="sr">上線：未開始</span></li></ol><span class="now">規則與保留時段已能用，統一的排程介面還沒做</span><span class="chip go">開發中</span></div><div class="app" id="app-SYSTEM-06" data-s="規劃中"><span class="nm"><b>產學工作區隔離與稽核</b><small>SYSTEM-06</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" id="app-SYSTEM-07" data-s="規劃中"><span class="nm"><b>微服務狀態與容器控制台</b><small>SYSTEM-07</small></span><span class="steps none"></span><span class="now">還沒寫規劃</span><span class="chip no">規劃中</span></div><div class="app" id="app-SYSTEM-08" data-s="運作中"><span class="nm"><b>OMNIS 整合後台</b><small>SYSTEM-08</small></span><ol class="steps"><li class="ok"><span class="sr">規劃：完成</span></li><li class="wait"><span class="sr">介面：等你看</span></li><li class="ok"><span class="sr">實作：完成</span></li><li class="ok"><span class="sr">測試：完成</span></li><li class="ok"><span class="sr">上線：完成</span></li></ol><span class="now">/admin/ 已上線。畫面還沒照設計稿改（施工單第 4 張）</span><span class="chip ok">運作中</span></div></div>
   </section>
-  <section id="docs"><h2>文件進度</h2><p class="hint">共 28 份，點名稱直接看全文。</p>
-    <div class="tw"><table class="flat"><thead><tr><th>文件</th><th>狀態</th><th>進度</th><th>下一步</th></tr></thead><tbody><tr class="g"><th colspan="4" scope="colgroup">介面</th></tr><tr><td><a href="#doc-0">照圖施工單</a></td><td><span class="chip go">進行中</span></td><td><span class="meter"><i style="width:0%"></i></span><small>0／6 張通過檢查</small></td><td>第 1 張：共用外框</td></tr><tr><td><a href="#doc-1">AI 開工必讀</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">地端 LLM</th></tr><tr><td><a href="#doc-2">地端 LLM 開發工作單</a></td><td><span class="chip go">進行中</span></td><td><span class="meter"><i style="width:0%"></i></span><small>0／7 張工作單</small></td><td>第 1-1 張：確認 gpt-oss 會好好叫工具</td></tr><tr><td><a href="#doc-3">LangChain 與 OpenCode 架構規劃（Agent 層）</a></td><td><span class="chip go">進行中</span></td><td><span class="meter"><i style="width:14%"></i></span><small>1／7 個里程碑通過驗收</small></td><td>M1：用真模型重跑 10 題基準</td></tr><tr><td><a href="#doc-4">地端 LLM 部署架構（2026-12-14 修訂）</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-5">Pulse 介面實作說明（2026-12-16）</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-6">Pulse 介面規格</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-7">地端 LLM 說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-8">Agent 服務說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-9">OpenCode 安裝說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">登入與權限</th></tr><tr><td><a href="#doc-10">登入與金鑰規劃</a></td><td><span class="chip wait">等你看</span></td><td><span class="meter"><i style="width:50%"></i></span><small>3／6 項程式完成</small></td><td>你審設計稿的「登入」和「我的金鑰」</td></tr><tr><td><a href="#doc-11">資安檢查</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-23">整合後台說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">學習</th></tr><tr><td><a href="#doc-12">歷年課程追蹤規劃（LEARNING-03）</a></td><td><span class="chip wait">等你看</span></td><td><span class="meter"><i style="width:0%"></i></span><small>0／5 張工作單</small></td><td>你審設計稿的「歷年課程」</td></tr><tr><td><a href="#doc-13">知識蒸餾規劃（NoteDistill）</a></td><td><span class="chip wait">等你看</span></td><td><span class="meter"><i style="width:0%"></i></span><small>0／5 張工作單</small></td><td>你審設計稿的「知識蒸餾」</td></tr><tr><td><a href="#doc-14">Skills 說明與風險等級</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-15">NoteDistill 說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-16">EEClass 課程包說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">VoxLink</th></tr><tr><td><a href="#doc-17">VoxLink 架構規劃</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-18">學習資料庫規劃</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-19">VoxLink 會不會擠到地端 LLM：顯存估算</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-20">VoxLink 說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">排程與顯卡</th></tr><tr><td><a href="#doc-21">排程正確性測試計畫</a></td><td><span class="chip go">進行中</span></td><td></td><td>自動測試通過，還差上線後實測</td></tr><tr><td><a href="#doc-22">排程總表（所有專案的定時工作都登記在這）</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-24">GPU 與模型使用規則（所有專案都要照做）</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">入口網站</th></tr><tr><td><a href="#doc-25">Repo 說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-26">專案資料夾規則</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-27">應用內容檔格式</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr></tbody></table></div>
+  <section id="docs"><h2>文件進度</h2><p class="hint">共 29 份，點名稱直接看全文。</p>
+    <div class="tw"><table class="flat"><thead><tr><th>文件</th><th>狀態</th><th>進度</th><th>下一步</th></tr></thead><tbody><tr class="g"><th colspan="4" scope="colgroup">介面</th></tr><tr><td><a href="#doc-0">照圖施工單</a></td><td><span class="chip go">進行中</span></td><td><span class="meter"><i style="width:0%"></i></span><small>0／6 張通過檢查</small></td><td>第 1 張：共用外框</td></tr><tr><td><a href="#doc-1">AI 開工必讀</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">地端 LLM</th></tr><tr><td><a href="#doc-2">地端 LLM 開發工作單</a></td><td><span class="chip go">進行中</span></td><td><span class="meter"><i style="width:0%"></i></span><small>0／7 張工作單</small></td><td>第 1-1 張：確認 gpt-oss 會好好叫工具</td></tr><tr><td><a href="#doc-3">LangChain 與 OpenCode 架構規劃（Agent 層）</a></td><td><span class="chip go">進行中</span></td><td><span class="meter"><i style="width:14%"></i></span><small>1／7 個里程碑通過驗收</small></td><td>M1：用真模型重跑 10 題基準</td></tr><tr><td><a href="#doc-4">地端 LLM 部署架構（2026-12-14 修訂）</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-5">Pulse 介面實作說明（2026-12-16）</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-6">Pulse 介面規格</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-7">地端 LLM 說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-8">Agent 服務說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-9">OpenCode 安裝說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">登入與權限</th></tr><tr><td><a href="#doc-10">登入與金鑰規劃</a></td><td><span class="chip wait">等你看</span></td><td><span class="meter"><i style="width:50%"></i></span><small>3／6 項程式完成</small></td><td>你審設計稿的「登入」和「我的金鑰」</td></tr><tr><td><a href="#doc-11">資安檢查</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-24">整合後台說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">學習</th></tr><tr><td><a href="#doc-12">歷年課程追蹤規劃（LEARNING-03）</a></td><td><span class="chip wait">等你看</span></td><td><span class="meter"><i style="width:0%"></i></span><small>0／5 張工作單</small></td><td>你審設計稿的「歷年課程」</td></tr><tr><td><a href="#doc-13">知識蒸餾規劃（NoteDistill）</a></td><td><span class="chip wait">等你看</span></td><td><span class="meter"><i style="width:0%"></i></span><small>0／5 張工作單</small></td><td>你審設計稿的「知識蒸餾」</td></tr><tr><td><a href="#doc-14">Skills 說明與風險等級</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-15">NoteDistill 說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-16">學期層級檢查</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-17">EEClass 課程包說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">VoxLink</th></tr><tr><td><a href="#doc-18">VoxLink 架構規劃</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-19">學習資料庫規劃</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-20">VoxLink 會不會擠到地端 LLM：顯存估算</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-21">VoxLink 說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">排程與顯卡</th></tr><tr><td><a href="#doc-22">排程正確性測試計畫</a></td><td><span class="chip go">進行中</span></td><td></td><td>自動測試通過，還差上線後實測</td></tr><tr><td><a href="#doc-23">排程總表（所有專案的定時工作都登記在這）</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr><td><a href="#doc-25">GPU 與模型使用規則（所有專案都要照做）</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr><tr class="g"><th colspan="4" scope="colgroup">入口網站</th></tr><tr><td><a href="#doc-26">Repo 說明</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-27">專案資料夾規則</a></td><td><span class="chip ref">說明</span></td><td></td><td></td></tr><tr><td><a href="#doc-28">應用內容檔格式</a></td><td><span class="chip ok">現行</span></td><td></td><td></td></tr></tbody></table></div>
   </section>
 </div>
 <article class="view doc" id="doc-0" hidden><p class="src"><span class="chip go">進行中</span>　照圖施工單.md</p><h1 id="d0-照圖施工單">照圖施工單</h1>
@@ -3945,14 +3970,110 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 <h3 id="d15-voxlink-逐字稿">VoxLink 逐字稿</h3>
 <ul>
 <li>只接 VoxLink 一部分產出：已定稿、已確認課程的登入帳號錄音，且使用者沒關掉「送去蒸餾」（預設開）。不接音檔、partial 文字、訪客錄音。</li>
-<li>由 NoteDistill 拉：<code>GET /api/v1/handoff/notedistill?since=</code> 定期拉取，再逐筆取回定稿 Markdown 與時間戳。規則見 <a href="#doc-17">VoxLink 架構規劃：交給 NoteDistill</a>。</li>
+<li>由 NoteDistill 拉：<code>GET /api/v1/handoff/notedistill?since=</code> 定期拉取，再逐筆取回定稿 Markdown 與時間戳。規則見 <a href="#doc-18">VoxLink 架構規劃：交給 NoteDistill</a>。</li>
 </ul>
 <h3 id="d15-其他來源">其他來源</h3>
 <ul>
 <li>TOOL-04 OCR、手動上傳的格式與串接方式，等那兩個應用開始規劃時再補。</li>
-</ul></article><article class="view doc" id="doc-16" hidden><p class="src"><span class="chip ref">說明</span>　專案/EEClass/pack/README.md</p><h1 id="d16-eeclass-打包工具-eeclass-pack">EEClass 打包工具（eeclass-pack）</h1>
+</ul></article><article class="view doc" id="doc-16" hidden><p class="src"><span class="chip ok">現行</span>　docs/學期層級檢查.md</p><h1 id="d16-學期層級檢查">學期層級檢查</h1>
+<p>2026-12-21 開單。學期交接（115-1 → 115-2）前，把每個應用「有沒有把學期當第一層」查一遍。</p>
+<h2 id="d16-先判斷系統性質">先判斷系統性質</h2>
+<p>不是每個應用都該有學期。先分三類，再查：</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>性質</th>
+<th>意思</th>
+<th>要不要學期層級</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>綁課程</td>
+<td>資料本來就一門課一門課產生：錄音、逐字稿、課表、教材、筆記、考古題</td>
+<td><strong>要</strong>。第一層一定是學期，再來課程，再來週次或堂次</td>
+</tr>
+<tr>
+<td>排程類</td>
+<td>照時間跑的規則、保留時段</td>
+<td>不分層級，但每週重複的規則要寫到學期末，換學期重填</td>
+</tr>
+<tr>
+<td>工具與系統</td>
+<td>LLM、生圖、Skills、後台、權限、算力、容器</td>
+<td><strong>不要</strong>。負責人 2026-12-21 指示：LLM 類暫時不需要層級</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="d16-每個應用的結論">每個應用的結論</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>應用</th>
+<th>性質</th>
+<th>現況</th>
+<th>這次改了</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TOOL-02 VoxLink</td>
+<td>綁課程</td>
+<td>錄音紀錄已是學期 → 課程 → 堂次</td>
+<td>課表與設定頁的「課程與時段」改成按學期分開算（例：115-1 3 門 · 115-2 2 門）；<code>/api/v1/courses</code> 多回 <code>terms</code></td>
+</tr>
+<tr>
+<td>LEARNING-06 學習資料庫</td>
+<td>綁課程</td>
+<td>有學期切換、預設本學期；完整度依學期算</td>
+<td>不用改</td>
+</tr>
+<tr>
+<td>LEARNING-04 EEClass 課程包</td>
+<td>綁課程</td>
+<td>zip 裡課程資料夾全平鋪，兩學期的課混在一起</td>
+<td>zip 第一層改成學期資料夾（<code>115-1/微積分/…</code>），對不上的放 <code>學期不明/</code>；行事曆留根目錄</td>
+</tr>
+<tr>
+<td>LEARNING-01 NoteDistill</td>
+<td>綁課程（規劃中）</td>
+<td>規劃是學期 → 課程 → 週次</td>
+<td>範例資料的學期對回日期（2026-12 是 115-1，2026-06 是 114-2）</td>
+</tr>
+<tr>
+<td>LEARNING-03 過去課程 SKILLS、TOOL-03 課程知識鏈</td>
+<td>綁課程（規劃中）</td>
+<td>規劃書已寫明依學期、課程分</td>
+<td>開工時照規劃做，不另外改</td>
+</tr>
+<tr>
+<td>SYSTEM-05 排程與保留時段</td>
+<td>排程類</td>
+<td>每週保留時段可以不寫結束日，學期結束後還會一直讓路</td>
+<td><code>--check</code>、<code>--status</code> 會提醒沒寫 <code>until</code> 的每週時段；文件寫明要寫到學期末</td>
+</tr>
+<tr>
+<td>TOOL-01 地端 LLM、TOOL-04 OCR、LEARNING-02 Skills、SYSTEM-01/02/03/04/06/07/08、WEBAPP-<em>、INDUSTRY-</em></td>
+<td>工具與系統</td>
+<td>跟學期無關</td>
+<td>不加學期層級</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="d16-學期怎麼算">學期怎麼算</h2>
+<ul>
+<li>代號用民國學年度：8 月到隔年 1 月是上學期（115-1），2 月到 7 月是下學期（115-2）。</li>
+<li>程式只認一套：<code>VoxLink/voxlink/naming.py</code> 的 <code>term_for</code>，學期起訖用 <code>library.py</code> 的 <code>term_range</code>。EEClass 的 <code>1151</code> 由 <code>eeclass.term_label</code> 轉成 <code>115-1</code>。</li>
+<li>新應用要用學期時，呼叫上面這兩支，不要自己再算一次。</li>
+</ul>
+<h2 id="d16-上線後要看的">上線後要看的</h2>
+<ol>
+<li>打開 EEClass 課程包下載一次，確認 zip 第一層是學期資料夾。</li>
+<li>VoxLink「課表與設定」在 2 月課表同步後，應該同時看到 115-1 和 115-2 兩個數字。</li>
+<li>2 月 1 日之後打開學習資料庫，預設學期應自動變成 115-2。</li>
+</ol></article><article class="view doc" id="doc-17" hidden><p class="src"><span class="chip ref">說明</span>　專案/EEClass/pack/README.md</p><h1 id="d17-eeclass-打包工具-eeclass-pack">EEClass 打包工具（eeclass-pack）</h1>
 <p>受邀的人輸入自己的 EEClass 帳密，伺服器幫他爬一次自己的課程資料，打包成 zip 給他下載。</p>
-<h2 id="d16-設計決定-2026-12-14">設計決定（2026-12-14）</h2>
+<h2 id="d17-設計決定-2026-12-14">設計決定（2026-12-14）</h2>
 <ul>
 <li><strong>對象</strong>：不是全校；只有拿到邀請碼的特定人（負責人自己發碼）。</li>
 <li><strong>網址</strong>：VM 新服務 <code>https://omnis.140-115-82-165.sslip.io/eeclass-pack/</code>，只限校內 IP（NPM <code>allow 140.115.0.0/16</code>，與 omnis 其他服務相同）。</li>
@@ -3962,19 +4083,20 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 <li><strong>保留 24 小時</strong>：zip 產生 24 小時後，連同該次爬到的資料一起刪除。</li>
 <li><strong>使用者同意</strong>：表單要勾同意條款才送出；同意時間記進稽核。</li>
 </ul>
-<h2 id="d16-為什麼要邀請碼">為什麼要邀請碼</h2>
+<h2 id="d17-為什麼要邀請碼">為什麼要邀請碼</h2>
 <p>EEClass 帳密多半是中大 SSO 共用的。限定在負責人放行的人，能把「誰能用這工具」收斂成可控的小群，而不是對全校開放一個收帳密的入口。</p>
-<h2 id="d16-架構">架構</h2>
+<h2 id="d17-架構">架構</h2>
 <ul>
 <li>本服務只做登入、爬取、打包、下載與稽核；爬蟲沿用 <code>115_1_curriculum</code> 的 <code>crawler/</code>（部署時複製進來）。</li>
 <li>每個工作用獨立的暫存目錄與一份乾淨的爬蟲複本（空的 <code>手動提醒.json</code>），所以不會把某個人的提醒或 cookie 帶到別人身上。</li>
 <li>zip 不含 <code>_系統資料</code>（原始快取與 state）。</li>
+<li>zip 第一層是學期（<code>115-1/微積分/…</code>），學期從爬蟲的 <code>app_data.json</code> 讀；對不上的課放 <code>學期不明/</code>。行事曆這類整學期共用的檔留在根目錄。（2026-12-21，學期交接時兩學期的課會混在同一包）</li>
 </ul>
-<h2 id="d16-部署">部署</h2>
-<p>見 <code>deploy/vm/</code>。邀請碼與管理金鑰只放 VM <code>.env</code>（mode 600），不進 git。</p></article><article class="view doc" id="doc-17" hidden><p class="src"><span class="chip ok">現行</span>　專案/VoxLink/docx/架構規劃.md</p><h1 id="d17-voxlink-聲鏈-語音轉文字與-eeclass-同步架構">VoxLink 聲鏈：語音轉文字與 EEClass 同步架構</h1>
+<h2 id="d17-部署">部署</h2>
+<p>見 <code>deploy/vm/</code>。邀請碼與管理金鑰只放 VM <code>.env</code>（mode 600），不進 git。</p></article><article class="view doc" id="doc-18" hidden><p class="src"><span class="chip ok">現行</span>　專案/VoxLink/docx/架構規劃.md</p><h1 id="d18-voxlink-聲鏈-語音轉文字與-eeclass-同步架構">VoxLink 聲鏈：語音轉文字與 EEClass 同步架構</h1>
 <p>版本：2026-12-14<br />
 狀態：建議架構，先以真實課堂錄音做模型與 EEClass 介面驗證。</p>
-<h2 id="d17-目標">目標</h2>
+<h2 id="d18-目標">目標</h2>
 <ol>
 <li>支援瀏覽器即時錄音及既有音檔上傳。</li>
 <li>即時顯示逐字稿，停止錄音後產生校正過的完整稿、時間戳與字幕檔。</li>
@@ -3982,8 +4104,8 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 <li>根據錄音時間、課表與逐字稿內容判斷課程和主題，產生一致檔名；低信心結果交由使用者確認。</li>
 <li>音檔、逐字稿與 EEClass 認證資料留在實驗室受控環境，不送第三方語音服務。</li>
 </ol>
-<h2 id="d17-建議決策">建議決策</h2>
-<h3 id="d17-asr-模型">ASR 模型</h3>
+<h2 id="d18-建議決策">建議決策</h2>
+<h3 id="d18-asr-模型">ASR 模型</h3>
 <p>首選候選：<strong>Qwen3-ASR-1.7B 本地部署</strong>，以官方推論工具的 streaming mode 處理即時錄音，停止錄音後對完整音檔再跑一次離線校正。它提供串流與離線推論、中文及多種語言／方言支援，採 Apache-2.0 授權；同系列 0.6B 可作為低延遲或低顯存備援。繁體中文輸出仍需用實際台灣課堂錄音驗證，不能只依模型卡或公開 benchmark 決定。</p>
 <p>對照基線：<strong>Whisper large-v3-turbo</strong>。可用 faster-whisper/CTranslate2 跑離線批次轉錄，作為速度、顯存與字錯率比較；Whisper 本身不是 VoxLink 的串流方案。</p>
 <p>建議採「一個主模型、兩段推論」，先不同時維運兩套正式模型：</p>
@@ -3994,24 +4116,24 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 <li>POC 以 Qwen3-ASR-1.7B 為主、Whisper large-v3-turbo 為基線，用同一批授權課堂樣本量測 CER、即時延遲、real-time factor、VRAM 和中英混說表現，再決定正式模型與量化方式。</li>
 </ul>
 <p>Qwen3-ASR 專案與 Whisper/faster-whisper 的公開說明列於文末參考資料。模型支援與效能會隨版本及硬體改變，部署前固定模型版本和推論套件版本。</p>
-<h3 id="d17-asr-與地端-llm-分工">ASR 與地端 LLM 分工</h3>
+<h3 id="d18-asr-與地端-llm-分工">ASR 與地端 LLM 分工</h3>
 <ul>
 <li><strong>ASR 是必要能力，Qwen3-ASR 不是唯一選擇。</strong>若不採用 Qwen3-ASR，可用 Whisper 等 ASR 引擎；但既有文字型 LLM 不會自動具備語音轉文字能力。</li>
 <li>現有 LOCALLLM 規劃中的 Ollama <code>qwen3:14b</code>、<code>gpt-oss:20b</code> 等文字模型，定位是逐字稿之後的文字處理：課程／主題候選、命名建議、摘要或問答，不取代 ASR。Qwen3-ASR 是獨立的語音模型與推論服務。</li>
 <li>VoxLink 上線先挑一個 ASR 正式引擎。不要為了「已有地端 LLM」再同時部署 Qwen3-ASR 和 Whisper；Whisper 在初期只作 POC 對照。</li>
 <li>ASR 產生的定稿是逐字稿正本。LLM 只能提供可檢查的分類、主題或命名候選；不得靜默改寫原始辨識內容。</li>
 </ul>
-<h3 id="d17-gpu-共用策略">GPU 共用策略</h3>
+<h3 id="d18-gpu-共用策略">GPU 共用策略</h3>
 <p>ASR Worker 與 LOCALLLM 共用 顯卡主機 的 RTX 5060 Ti 16 GB。負責人的決定（2026-12-14）：<strong>要即時轉錄，但 GPU 由 LLM 優先使用</strong>，好讓這張卡能部署最好的地端 LLM。目前實作：</p>
 <ol>
 <li><strong>即時預覽只用 CPU</strong>：錄音中 Worker 用 CPU 跑 Whisper <code>small</code>（4 執行緒；每 8 秒音訊約 1.4 秒轉完），完全不佔 GPU。LLM 可以一直使用整張卡。</li>
 <li><strong>定稿讓 LLM 先用 GPU</strong>：停止錄音後整段排入轉錄佇列。Ollama 沒有載入模型、且空閒顯存至少 2000 MiB 時，用 GPU 跑 large-v3-turbo（int8_float16、batch 4；2 小時音檔峰值約 +1.6 GiB、約 71 秒）。否則改用 CPU（8 執行緒，2 小時約 25 分鐘）。轉完立刻釋放模型與顯存。</li>
 <li>即時預覽進行中時，CPU 定稿暫停，免得兩個 CPU 轉錄互搶核心、拖慢預覽。</li>
-<li>SYSTEM-03 上線前，這些規則寫在 Worker 裡（<code>VOXLINK_GPU_POLICY=llm-first</code>）。SYSTEM-03 上線後改由它統一排程，優先序照下一節。量測數據與算法見 <a href="#doc-19">顯存估算.md</a>。</li>
+<li>SYSTEM-03 上線前，這些規則寫在 Worker 裡（<code>VOXLINK_GPU_POLICY=llm-first</code>）。SYSTEM-03 上線後改由它統一排程，優先序照下一節。量測數據與算法見 <a href="#doc-20">顯存估算.md</a>。</li>
 </ol>
-<h2 id="d17-omnis-全系統算力治理與-llm-尺寸">OMNIS 全系統算力治理與 LLM 尺寸</h2>
+<h2 id="d18-omnis-全系統算力治理與-llm-尺寸">OMNIS 全系統算力治理與 LLM 尺寸</h2>
 <p>目前已知 GPU 是 顯卡主機 的 RTX 5060 Ti 16 GB；VoxLink ASR、LOCALLLM、OCR、影像／embedding 等之後都可能競爭同一張卡。<strong>所有 GPU 任務統一經 SYSTEM-03 共用佇列／推論入口，不讓各應用自行常駐模型或直接同時啟動 GPU 工作。</strong></p>
-<h3 id="d17-全系統排程政策">全系統排程政策</h3>
+<h3 id="d18-全系統排程政策">全系統排程政策</h3>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4045,7 +4167,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 </table></div>
 <p>SYSTEM-03／共用推論入口應負責全機 GPU 工作鎖與併發上限（初期 <code>max active GPU jobs = 1</code>）、優先序、排隊、取消、逾時、重試及公平性；共用模型程序並按需載入／卸載，避免 Ollama 與 ASR Worker 各載一份大型模型。以 VRAM 預估值做 admission control；顯存不足就排隊或明確回報資源不足，不把 OOM 當正常調度方式。CPU/RAM-heavy 工作另設併發／容器資源限制；VM 的 NPM/API/DB 資源要與長時間轉錄任務隔離。</p>
 <p>至少監控 GPU/VRAM、GPU 利用率、系統 RAM、隊列等待時間、模型載入／卸載時間、ASR 首段延遲、real-time factor、OOM 次數與各應用失敗率。若應用繞過 SYSTEM-03 直接呼叫 Ollama/CUDA，排程器無法阻止它搶資源；上線檢查必須確認 GPU 呼叫都經過共用入口。即時預覽走 CPU，所以錄音時 LLM 照樣能用滿 GPU；GPU 定稿則不與大型 LLM 同時跑（LLM 載入時定稿自動改走 CPU）。CPU 轉錄太慢時，才考慮第二張 GPU 或獨立推論主機。</p>
-<h3 id="d17-目前主機的-llm-尺寸建議">目前主機的 LLM 尺寸建議</h3>
+<h3 id="d18-目前主機的-llm-尺寸建議">目前主機的 LLM 尺寸建議</h3>
 <p>已知硬體為 RTX 5060 Ti 16 GB VRAM、32 GB 系統 RAM；以下是推論部署的規劃範圍，不是對所有模型／量化格式的保證：</p>
 <div class="tw"><table>
 <thead>
@@ -4075,7 +4197,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 </table></div>
 <p><strong>結論：日常穩定以 14B 左右的 4-bit 模型為主；約 20B 量化模型是可測的上限候選；30B MoE 可部分 offload，但不應當作發揮硬體效能的預設。</strong>模型 B 數不是唯一限制：量化、context/KV cache、模型架構、runtime，以及 ASR 與其他工作是否同時執行都會影響實際容量。FP16 權重本身約需每參數 2 bytes，14B FP16 約 28 GB，單靠 16 GB VRAM 無法完整容納。</p>
 <p>驗證時依序在乾淨 GPU 狀態載入候選模型、設定實際 context length、量測權重與 KV cache 的峰值 VRAM、tokens/s 和系統 RAM，再加入 ASR 壓力測試。最終上限以「保留系統與桌面顯示的餘裕後仍穩定」為準（這台的螢幕也接在這張卡上，桌面約佔 0.9–1.5 GiB），不以模型能否單獨載入判定；ASR 不必預留顯存。</p>
-<h2 id="d17-系統架構">系統架構</h2>
+<h2 id="d18-系統架構">系統架構</h2>
 <pre><code class="language-mermaid">flowchart LR
   subgraph Browser[&quot;VoxLink Web（HTTPS）&quot;]
     UI[&quot;錄音／上傳／逐字稿編輯&quot;]
@@ -4110,7 +4232,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
   MATCH --&gt; API
   API --&gt; UI
 </code></pre>
-<h3 id="d17-元件責任">元件責任</h3>
+<h3 id="d18-元件責任">元件責任</h3>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4145,7 +4267,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 </tr>
 </tbody>
 </table></div>
-<h2 id="d17-ui-ux-畫面與操作流程">UI/UX 畫面與操作流程</h2>
+<h2 id="d18-ui-ux-畫面與操作流程">UI/UX 畫面與操作流程</h2>
 <p>目前 <code>index.html</code> 已有左側主導覽（小螢幕改為頂部導覽）、首頁錄音／上傳、即時聲波、課表比對、命名及獨立錄音紀錄頁。錄音紀錄以表格呈現，支援檔名／課程／狀態／年份／月份篩選；每筆可分別選擇錄音與逐字稿，直接勾選該筆則同時選取兩者；逐字稿格式逐筆設定，打包內容依選取項目決定，ZIP 依錄音檔名分資料夾，也可打包全部逐字稿。不再顯示「本次工作階段」暫存清單。從實驗室網址開啟時，錄音預設「邊錄邊轉逐字稿」：網頁每 2 秒送一段音訊，幾秒內顯示預覽文字，停止後整段定稿。每筆錄音可用「修正資料」改日期時間、課程（當天的課、其他課、非課程或自行輸入）、週次、學期、主題與是否送去蒸餾，並顯示當天的 EEClass 停課／異動公告。正式實作依下列畫面與狀態設計；手機優先，所有頁面需同時支援 iPhone/iPad Safari 與桌面瀏覽器。瀏覽器版架構文件另附工作台、即時錄音、確認逐字稿和訪客模式 wireframe，供實作者對照。</p>
 <div class="tw"><table>
 <thead>
@@ -4178,7 +4300,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 </tbody>
 </table></div>
 <p>必要狀態需有專屬 UI：麥克風未授權／不支援、課表尚未匯入、課程重疊或低信心、ASR 模型載入中／排隊／失敗、網路中斷／續傳、iOS 切 App／鎖屏可能中斷、Guest 工作階段到期。即時錄音期間保持頁面前景；長課堂提供「改用 iPhone 語音備忘錄，課後上傳」的備援入口。</p>
-<h2 id="d17-部署位置-建議配置-尚未部署">部署位置（建議配置，尚未部署）</h2>
+<h2 id="d18-部署位置-建議配置-尚未部署">部署位置（建議配置，尚未部署）</h2>
 <p>已知實驗室環境：正式入口與 EEClass 在 VM <code>140.115.82.165</code>；顯卡主機 為 Windows 11、RTX 5060 Ti 16 GB、32 GB RAM。VMware 尚無 GPU 直通，因此 ASR 推論應跑在 Windows 主機原生環境，而不是 VM 裡。</p>
 <div class="tw"><table>
 <thead>
@@ -4242,7 +4364,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 </table></div>
 <p>建議 NPM 對外只開 HTTPS；ASR port <code>8101</code>、資料庫 port 不對校外或一般用戶開放。VoxLink API 經內網呼叫 GPU Worker，EEClass secret 留在 VM 的 secret store／環境變數。VM 備份設定需納入 DB、設定與必要資料路徑，並做還原測試。</p>
 <p>以上是依現有 OMNIS 部署文件提出的目標位置，<strong>不是已經建立的服務或已生效的網址／防火牆設定</strong>。實際上線前要確認 NPM 路由、VM 磁碟、NAS 掛載、主機到 VM 網路及校方 EEClass 政策。</p>
-<h3 id="d17-iphone-ipad-上課使用">iPhone／iPad 上課使用</h3>
+<h3 id="d18-iphone-ipad-上課使用">iPhone／iPad 上課使用</h3>
 <ul>
 <li>Web UI 以手機優先設計，透過 Safari 的 HTTPS 網頁開啟；使用者在裝置上點選開始錄音並允許麥克風，音訊傳到 VM API，再由 API 轉送至 GPU 主機。模型不在 iPhone／iPad 上執行。</li>
 <li>iOS Safari 長時間錄音可能受螢幕鎖定、切換 App、網路切換或省電中斷影響。即時逐字稿期間需保持 VoxLink 在前景、避免鎖屏，介面顯示連線與錄音狀態；不可把瀏覽器背景錄音當成可靠保證。</li>
@@ -4250,7 +4372,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 <li>需 HTTPS 才能使用麥克風權限；上線前用實際 iPhone／iPad、Safari、校園 Wi-Fi 測試長錄音、鎖屏／切 App、來電中斷、上傳續傳與剩餘儲存空間。</li>
 <li>可提供「加入主畫面」的 PWA 體驗，但安裝 PWA 不會解除 iOS 背景錄音限制；不能以 PWA 取代上述備援。</li>
 </ul>
-<h2 id="d17-即時錄音與轉錄流程">即時錄音與轉錄流程</h2>
+<h2 id="d18-即時錄音與轉錄流程">即時錄音與轉錄流程</h2>
 <p>已實作（<code>voxlink-live.js</code>、<code>voxlink/live.py</code>、Worker 的 <code>LiveTranscriber</code>）：</p>
 <ol>
 <li>瀏覽器請求麥克風權限，<code>POST /api/v1/live</code> 建立錄音。AudioWorklet 把音訊轉成 16 kHz 單聲道 16-bit PCM，每 2 秒用 <code>PUT /api/v1/live/{id}/chunks/{seq}</code> 送一段（HTTPS，不用 WebSocket：經過 NPM 與斷線重送都比較單純）。</li>
@@ -4261,14 +4383,14 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 <li>使用者確認課程與檔名後完成封存；轉錄失敗要顯示失敗狀態及可重試操作，不把失敗結果標成完成。</li>
 </ol>
 <p>先採整段音檔定稿，不做聲紋辨識。多人分軌／說話者標籤列為後續選配，需先評估同意與隱私風險。</p>
-<h2 id="d17-eeclass-課表與課程內容匯入">EEClass 課表與課程內容匯入</h2>
-<h3 id="d17-連線優先順序">連線優先順序</h3>
+<h2 id="d18-eeclass-課表與課程內容匯入">EEClass 課表與課程內容匯入</h2>
+<h3 id="d18-連線優先順序">連線優先順序</h3>
 <ol>
 <li><strong>官方 API 或校方提供的整合介面</strong>：優先使用有文件、授權及穩定識別碼的介面。</li>
 <li><strong>EEClass 提供的 iCalendar/ICS 訂閱或匯出</strong>：用於課程名稱、時間和地點；它通常不包含完整每週主題或教材內容，不能假設 ICS 足以判定語音主題。</li>
 <li><strong>授權帳號的受控頁面擷取</strong>：只有確認平台政策與校方允許後才採用。先檢查網頁實際使用的合法讀取介面；真的沒有可用介面才用 Playwright 登入後擷取必要欄位。不要繞過 MFA、CAPTCHA、權限或存取限制。</li>
 </ol>
-<h3 id="d17-匯入策略">匯入策略</h3>
+<h3 id="d18-匯入策略">匯入策略</h3>
 <ul>
 <li><strong>自動同步（負責人 2026-12-14 決定）</strong>：老師會停課、改時間、發公告，所以不能只匯入一次。VoxLink 不自己登入 EEClass，而是讀 VM 上既有的 eeclass-app（LEARNING-04）爬下來的資料：</li>
 <li>eeclass-app 每天 07:00、11:00、17:00、22:00 爬一次，寫出 <code>~/eeclass/data/eeclass/_系統資料/app_data.json</code>。帳密只在 VM 的 <code>~/eeclass/.env</code>。</li>
@@ -4283,15 +4405,15 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 <li>保存匯入時間、來源及錯誤狀態以供稽核；密碼、Cookie、Authorization header 必須遮罩。</li>
 </ul>
 <p><strong>注意：</strong>「登入看一次」指取得授權後匯入必要資料並保存快照，不代表可繞過 EEClass 權限或保存明文密碼。正式實作前仍須確認 EEClass 校方政策及可用介面。</p>
-<h2 id="d17-使用者-個人課表與訪客模式">使用者、個人課表與訪客模式</h2>
-<h3 id="d17-現階段-單一使用者">現階段：單一使用者</h3>
+<h2 id="d18-使用者-個人課表與訪客模式">使用者、個人課表與訪客模式</h2>
+<h3 id="d18-現階段-單一使用者">現階段：單一使用者</h3>
 <ul>
 <li>目前只有本人使用，不需要先建完整註冊、邀請或角色管理介面。</li>
 <li>EEClass 課表快照和每筆錄音仍要記錄 <code>owner_id</code>；MVP 的 <code>owner_id</code> 指向唯一管理者。這個欄位現在先建好，之後多人使用不必搬移或猜資料歸屬。</li>
 <li>服務先限制在本人可到達的內網／受保護入口，不開放未登入的公用錄音與逐字稿存取。</li>
 <li>目前 EEClass 匯入只存本人的課程快照；其他人不能查詢或沿用。</li>
 </ul>
-<h3 id="d17-未來-個人帳號與訪客">未來：個人帳號與訪客</h3>
+<h3 id="d18-未來-個人帳號與訪客">未來：個人帳號與訪客</h3>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4320,7 +4442,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 <li>不同使用者之間不共用逐字稿、原始音檔、EEClass Cookie 或模型提示中的私人課程資料。若未來需要分享課程錄音，另做明確的分享授權與撤回，不以「同一課程」自動共享。</li>
 <li>預留 SYSTEM-02 RBAC：先做本人資料隔離；需要教師／學生／管理者等權限時再擴充角色與管理操作。</li>
 </ul>
-<h2 id="d17-課程-主題判定與命名">課程／主題判定與命名</h2>
+<h2 id="d18-課程-主題判定與命名">課程／主題判定與命名</h2>
 <p>先做規則與可解釋排序，不讓模型單獨決定檔名：</p>
 <ol>
 <li>以錄音開始時間與課表事件區間比對，考慮校區時區、課程前後緩衝、跨日課程及重疊課程。</li>
@@ -4333,7 +4455,7 @@ omnis_amy_vox_phone_…             只能用 VoxLink，手機
 2026-12-14_未匹配課程_錄音.wav
 </code></pre>
 <p>檔名不得帶學生姓名、學號或其他不必要個資；原始檔名保存為中繼資料以便追溯。</p>
-<h2 id="d17-建議-api-與資料模型">建議 API 與資料模型</h2>
+<h2 id="d18-建議-api-與資料模型">建議 API 與資料模型</h2>
 <pre><code class="language-text">POST   /api/v1/courses/import             使用已授權登入匯入／更新課程快照
 POST   /api/v1/recordings                 建立錄音工作階段／上傳音檔
 POST   /api/v1/live                       開始即時錄音
@@ -4360,9 +4482,9 @@ GET    /api/v1/handoff/notedistill        NoteDistill 拉取已定稿、已確�
 <li><code>transcript_segments</code>: 錄音 ID、起訖時間、文字、穩定狀態、信心；人工修訂另留版本。</li>
 </ul>
 <p>工作狀態使用明確狀態機：<code>created → uploading → queued → transcribing → needs_review/completed</code>；失敗另有 <code>failed</code> 和可重試原因。</p>
-<h2 id="d17-交給-notedistill-learning-01-的輸出">交給 NoteDistill（LEARNING-01）的輸出</h2>
+<h2 id="d18-交給-notedistill-learning-01-的輸出">交給 NoteDistill（LEARNING-01）的輸出</h2>
 <p>VoxLink 是 NoteDistill 的來源之一（另有 OCR 講義、手動上傳等，見 NoteDistill README）。知識蒸餾只接 VoxLink 的一部分產出：已定稿、已確認課程的逐字稿與它的課程資訊。音檔、即時 partial 文字、訪客資料都不交出去。</p>
-<h3 id="d17-哪些錄音會交出去">哪些錄音會交出去</h3>
+<h3 id="d18-哪些錄音會交出去">哪些錄音會交出去</h3>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4389,14 +4511,14 @@ GET    /api/v1/handoff/notedistill        NoteDistill 拉取已定稿、已確�
 </tr>
 </tbody>
 </table></div>
-<h3 id="d17-交出的內容">交出的內容</h3>
+<h3 id="d18-交出的內容">交出的內容</h3>
 <ul>
 <li>定稿逐字稿：Markdown 全文，加上 <code>transcript_segments</code> 的起訖時間（蒸餾筆記可回指到某段時間）。只用人工修訂後的最新版本。</li>
 <li>中繼資料：<code>recording_id</code>、逐字稿版本號、<code>owner_id</code>、學期、課程代碼與名稱、週次、主題、錄音日期、ASR 模型版本。</li>
 <li>不交：原始音檔、切片、partial 文字、EEClass 認證資料、課程候選與信心分數。</li>
 </ul>
 <p>NoteDistill 的筆記路徑直接用這些欄位：<code>學期 / 課程 / 第 N 週</code>，與 Portal <code>LEARNING-01</code> 的紀錄分組一致；筆記的 <code>source</code> 記 <code>recording_id</code> 和逐字稿版本。</p>
-<h3 id="d17-串接方式">串接方式</h3>
+<h3 id="d18-串接方式">串接方式</h3>
 <p>由 NoteDistill 來拉，VoxLink 不主動推，兩邊各自排程，不互相卡住：</p>
 <pre><code class="language-text">GET /api/v1/handoff/notedistill?since=&lt;游標&gt;   列出可蒸餾、版本有更新的逐字稿（只回中繼資料）
 GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdown 與時間戳
@@ -4407,7 +4529,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>使用者刪除錄音或關掉「送去蒸餾」時，handoff 列表要帶出撤回紀錄，NoteDistill 據此刪除或隱藏對應筆記。</li>
 <li>蒸餾用 TOOL-01 地端 LLM，優先使用 GPU；即時預覽走 CPU，不必讓路。</li>
 </ul>
-<h2 id="d17-部署與隱私">部署與隱私</h2>
+<h2 id="d18-部署與隱私">部署與隱私</h2>
 <ul>
 <li>Web/API、EEClass Connector 放 VM <code>140.115.82.165</code>；ASR GPU Worker 放 顯卡主機 原生執行。API 不直接長時間佔用 GPU。</li>
 <li>轉錄工作接 SYSTEM-03 算力排程；依現有 GPU 型號、VRAM、併發錄音數與模型版本實測後決定 worker 數量及批次大小。</li>
@@ -4415,7 +4537,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>設定音檔／逐字稿保留期限、使用者刪除流程、備份加密及恢復演練。涉及課堂其他人聲音時，明確提供錄音告知／同意流程。</li>
 <li>監控：EEClass 最近匯入時間與錯誤、ASR queue depth、即時首段延遲、real-time factor、GPU/VRAM、失敗重試、儲存容量。</li>
 </ul>
-<h2 id="d17-實作階段">實作階段</h2>
+<h2 id="d18-實作階段">實作階段</h2>
 <ol>
 <li><strong>驗證資料來源與模型</strong>：確認 EEClass 合法 API/ICS/登入方式；以授權的台灣課程音檔建立測試集，對照 Qwen3-ASR-1.7B 與 Whisper large-v3-turbo。</li>
 <li><strong>離線轉錄 MVP</strong>：上傳、GPU queue、逐字稿與 SRT/VTT、人工修訂、格式化命名。先驗證資料保存、安全與工作狀態。</li>
@@ -4423,7 +4545,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li><strong>即時錄音與串流 ASR</strong>（已做，CPU 預覽 + 停止後定稿；尚待手機長錄音實測）：分段 HTTPS 上傳、斷線補傳、預覽文字；停止後完整音檔定稿。</li>
 <li><strong>內容判定與正式化</strong>：加入課程詞庫、主題候選、信心門檻、本人資料隔離與 RBAC；再加訪客短效工作階段、保留政策與負載測試，並完成 iPhone／iPad 長錄音與斷線續傳驗收。</li>
 </ol>
-<h2 id="d17-poc-驗收指標">POC 驗收指標</h2>
+<h2 id="d18-poc-驗收指標">POC 驗收指標</h2>
 <ul>
 <li>用同一批有人工校稿的台灣華語／中英混說課堂音檔比較 CER，另測專有名詞、遠距麥克風、噪音和多人發言。</li>
 <li>即時首段文字延遲、partial 穩定度、最終轉錄 real-time factor、VRAM 峰值、長錄音失敗率與併發量皆記錄實測值。</li>
@@ -4431,18 +4553,18 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>EEClass Connector 驗證增量更新、取消事件、登入失效、網路錯誤、重試、限流與資料未更新告警。</li>
 <li>上線門檻應根據實際 GPU 和課堂樣本設定；不能用公開榜單代替自己的台灣課堂評估。</li>
 </ul>
-<h2 id="d17-參考資料">參考資料</h2>
+<h2 id="d18-參考資料">參考資料</h2>
 <ul>
 <li><a href="https://github.com/QwenLM/Qwen3-ASR" target="_blank" rel="noopener">QwenLM/Qwen3-ASR</a>：官方模型、語言支援、串流／離線推論與部署說明。</li>
 <li><a href="https://github.com/openai/whisper" target="_blank" rel="noopener">OpenAI Whisper</a>：多語種離線 ASR 基線。</li>
 <li><a href="https://github.com/SYSTRAN/faster-whisper" target="_blank" rel="noopener">SYSTRAN faster-whisper</a>：CTranslate2 Whisper 推論實作與效能基準。</li>
-</ul></article><article class="view doc" id="doc-18" hidden><p class="src"><span class="chip ok">現行</span>　專案/VoxLink/docx/學習資料庫規劃.md</p><h1 id="d18-學習資料庫規劃">學習資料庫規劃</h1>
+</ul></article><article class="view doc" id="doc-19" hidden><p class="src"><span class="chip ok">現行</span>　專案/VoxLink/docx/學習資料庫規劃.md</p><h1 id="d19-學習資料庫規劃">學習資料庫規劃</h1>
 <p>版本：2026-12-17
 狀態：後端、網頁、測試完成，尚未部署。</p>
-<h2 id="d18-目標">目標</h2>
+<h2 id="d19-目標">目標</h2>
 <p>一個地方放自己的學習資料：筆記、講義、投影片、板書照片、作業、考試範圍、考古題、解答，任何格式（PDF、Office、圖片、Markdown、音訊、影片、壓縮檔）。依學期、課程、週次、日期整理，上傳會保留舊版，錄音直接看得到。要能跨多個學期。</p>
 <p>資料屬於 VoxLink 同一個帳號（<code>owner()</code>）、同一個資料庫，但<strong>不放進 VoxLink 畫面</strong>：獨立網頁 <code>/learn/</code>，入口放在 Portal 的「學習」區。</p>
-<h2 id="d18-資料怎麼整理">資料怎麼整理</h2>
+<h2 id="d19-資料怎麼整理">資料怎麼整理</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4481,7 +4603,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li><strong>錄音不複製</strong>：課程週次畫面把同學期、同課名、同週的 VoxLink 錄音當唯讀項目列出，連到 VoxLink 的逐字稿與音檔。</li>
 <li>只新增資料表（<code>create_all</code>），沒改既有表。另外 JSON 欄位改存中文原文（不轉 <code>\uXXXX</code>），標籤才搜得到；舊資料照樣讀得出來。</li>
 </ul>
-<h2 id="d18-檔案存放與安全">檔案存放與安全</h2>
+<h2 id="d19-檔案存放與安全">檔案存放與安全</h2>
 <ul>
 <li>位置 <code>data_dir/library/&lt;sha 前 2 碼&gt;/&lt;sha256&gt;</code>，同內容只存一份；使用者檔名只在資料庫。</li>
 <li>上傳串流寫入磁碟、邊寫邊算雜湊；單檔上限 <code>VOXLINK_LIBRARY_MAX_MB</code>（預設 500），超過立刻中止，暫存檔刪掉。沒標長度的上傳也一樣擋。</li>
@@ -4490,7 +4612,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>Markdown 預覽先跳脫全部 HTML，連結只接受 http/https。</li>
 <li>每個查詢都帶 <code>owner_id</code>；測試涵蓋看不到、改不到、刪不到、掛不到別人的資料。</li>
 </ul>
-<h2 id="d18-api-api-v1-library-都要-owner">API（<code>/api/v1/library</code>，都要 <code>owner()</code>）</h2>
+<h2 id="d19-api-api-v1-library-都要-owner">API（<code>/api/v1/library</code>，都要 <code>owner()</code>）</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4563,30 +4685,30 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 </tbody>
 </table></div>
 <p>網頁：<code>GET /learn/</code>（<code>library.html</code>）。網頁用相對路徑 <code>./api/v1/library</code>；容器會把 <code>/learn/api/...</code> 轉成 <code>/api/...</code>。</p>
-<h2 id="d18-部署">部署</h2>
+<h2 id="d19-部署">部署</h2>
 <ol>
 <li><code>Dockerfile</code> 已加上 <code>library.html</code>。把 <code>Dockerfile requirements-server.txt index.html voxlink-live.js library.html voxlink/</code> 複製到 VM <code>~/voxlink/app</code>，<code>docker compose up -d --build</code>。啟動時自動建新表。</li>
 <li>上傳上限要改時，在 <code>~/voxlink/.env</code> 設 <code>VOXLINK_LIBRARY_MAX_MB</code>，NPM 的 <code>client_max_body_size</code> 跟著調。</li>
 <li>NPM：omnis 網域加 <code>/learn/</code> 區塊，見 <code>deploy/vm/npm-location.conf</code>。整段轉給容器的 <code>/learn/</code>，不 rewrite；校內 IP 限制沿用 server 區塊。也可以另寫 <code>/learn/api/</code> → 容器 <code>/api/</code>，兩種都能用。</li>
 <li>已經掛在 <code>/voxlink/</code> 底下的話，<code>/voxlink/learn/</code> 也能直接用。</li>
 </ol>
-<h2 id="d18-備份">備份</h2>
+<h2 id="d19-備份">備份</h2>
 <p>學習資料只有一份，<strong>要加進 VM 備份</strong>：</p>
 <ul>
 <li><code>~/voxlink/data/library/</code>（檔案本體，依雜湊命名，只增不刪，適合增量複製，像 CardLearn 的 <code>audio-archive/</code>）。</li>
 <li><code>~/voxlink/data/voxlink.db</code>（資料表；SQLite 要用 <code>sqlite3 .backup</code> 或先停容器再複製，不要直接複製正在寫的檔）。</li>
 <li>兩者要一起備份：只有檔案沒有資料庫，就不知道哪個檔是哪份資料。</li>
 </ul>
-<h2 id="d18-還沒做">還沒做</h2>
+<h2 id="d19-還沒做">還沒做</h2>
 <ul>
 <li>永久刪除（清掉軟刪除的資料與沒人用的檔案）、復原已刪除。</li>
 <li>上傳資料夾（目前請先壓成 zip）、續傳。</li>
 <li>PDF、投影片、圖片的文字擷取（OCR），目前只搜得到標題、標籤、說明、Markdown 與文字檔內文。</li>
 <li>交給 NoteDistill（<code>source_type=upload</code>、路徑 <code>學期 / 課程 / 第 N 週</code>）。</li>
 <li>多使用者：資料表都有 <code>owner_id</code>，等 VoxLink 權限系統。</li>
-</ul></article><article class="view doc" id="doc-19" hidden><p class="src"><span class="chip ok">現行</span>　專案/VoxLink/docx/顯存估算.md</p><h1 id="d19-voxlink-會不會擠到地端-llm-顯存估算">VoxLink 會不會擠到地端 LLM：顯存估算</h1>
+</ul></article><article class="view doc" id="doc-20" hidden><p class="src"><span class="chip ok">現行</span>　專案/VoxLink/docx/顯存估算.md</p><h1 id="d20-voxlink-會不會擠到地端-llm-顯存估算">VoxLink 會不會擠到地端 LLM：顯存估算</h1>
 <p>2026-12-14 在 顯卡主機 實測（RTX 5060 Ti 16 GB，驅動 610.88，i7-14700F，32 GB RAM）。</p>
-<h2 id="d19-結論">結論</h2>
+<h2 id="d20-結論">結論</h2>
 <p><strong>不會擠到 LLM。即時轉錄用 CPU，定稿只在 GPU 空著時借用約 70 秒。</strong></p>
 <p>負責人決定（2026-12-14）：要即時轉錄，但 LLM 優先用 GPU。做法：</p>
 <ul>
@@ -4595,7 +4717,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>Worker 預設 <code>llm-first</code>：Ollama 有模型載入時，定稿改用 CPU，2 小時的課約 25 分鐘轉完，LLM 不受影響。即時預覽進行中時，CPU 定稿先暫停，不搶預覽的 CPU。</li>
 <li>16 GB 卡上能整個放進 GPU 的最好模型是 <code>gpt-oss:20b</code>，它幾乎吃滿整張卡，旁邊放不下任何常駐的 ASR。所以即時轉錄不能放 GPU（會連續佔用 2～3 小時），只能放 CPU。</li>
 </ul>
-<h2 id="d19-實測-asr-faster-whisper-large-v3-turbo">實測：ASR（faster-whisper large-v3-turbo）</h2>
+<h2 id="d20-實測-asr-faster-whisper-large-v3-turbo">實測：ASR（faster-whisper large-v3-turbo）</h2>
 <p>測試音檔是 Windows 中文語音合成的課堂講稿（3 分鐘），重複拼成 30 分鐘與 2 小時。顯存量的是整張卡用量的增加值（Windows 拿不到單一程序用量）。</p>
 <div class="tw"><table>
 <thead>
@@ -4638,7 +4760,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>模型載入約 3～5 秒；每個工作載入一次、做完釋放。</li>
 <li>Copilot 規劃的主選 Qwen3-ASR <strong>沒有實測</strong>。依參數量估：1.7B 約 4～6 GiB，0.6B 約 2～3 GiB，約是 turbo 的 2～3 倍。真實課堂測出明顯比 turbo 準，再考慮換；換了也照樣錄完再轉。</li>
 </ul>
-<h2 id="d19-估算-llm-ollama-尚未安裝-裝好後用-ollama-ps-核對">估算：LLM（Ollama，尚未安裝，裝好後用 <code>ollama ps</code> 核對）</h2>
+<h2 id="d20-估算-llm-ollama-尚未安裝-裝好後用-ollama-ps-核對">估算：LLM（Ollama，尚未安裝，裝好後用 <code>ollama ps</code> 核對）</h2>
 <p>卡上可用：16,311 MiB ≈ 15.9 GiB。這張卡同時接螢幕（i7-14700F 沒有內顯），桌面本身吃 0.9～1.4 GiB（實測），<strong>模型實際可用約 14.5 GiB</strong>。</p>
 <div class="tw"><table>
 <thead>
@@ -4688,7 +4810,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 </table></div>
 <p>KV 快取算法：每個 token 佔 層數 × KV 頭數 × 頭維度 × 2（K、V）× 2 bytes。<code>qwen3:14b</code> 是 40 × 8 × 128 × 2 × 2 = 160 KiB／token；<code>gpt-oss:20b</code> 只有一半的層是全注意力，約 24 KiB／token。</p>
 <p><code>gpt-oss:20b</code> 加上桌面已經貼近 16 GB 上限。Ollama 裝好後先看 <code>ollama ps</code> 是否 <code>100% GPU</code>；不是的話，把 <code>OLLAMA_NUM_PARALLEL</code> 降到 1 或把上下文降到 8k。</p>
-<h2 id="d19-即時預覽-為什麼用-small-放-cpu">即時預覽：為什麼用 small、放 CPU</h2>
+<h2 id="d20-即時預覽-為什麼用-small-放-cpu">即時預覽：為什麼用 small、放 CPU</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4714,7 +4836,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>3 分鐘講稿即時推送測試：預覽平均落後約 11.5 秒。預覽只是草稿（同音字錯得比 turbo 多），停止後 turbo 定稿才是正本。</li>
 <li>預覽模型閒置 5 分鐘自動釋放記憶體。可用 <code>VOXLINK_LIVE_MODEL</code>、<code>VOXLINK_LIVE_DEVICE</code>、<code>VOXLINK_LIVE_THREADS</code> 調整；<code>VOXLINK_LIVE_DEVICE=cuda</code> 會佔 GPU，不建議。</li>
 </ul>
-<h3 id="d19-paraformer-串流模型評估-2026-12-19-尚未採用">Paraformer 串流模型評估（2026-12-19，尚未採用）</h3>
+<h3 id="d20-paraformer-串流模型評估-2026-12-19-尚未採用">Paraformer 串流模型評估（2026-12-19，尚未採用）</h3>
 <p>模型：<code>iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-online-onnx</code>（ModelScope，原作者組織）的 <code>model_quant.onnx</code>、<code>decoder_quant.onnx</code>，commit <code>ec6a3c64e290b719409e8c06cc2ac504e747c8eb</code>。用 <code>sherpa-onnx</code> 2.0.4 在 CPU 上跑，2 執行緒。</p>
 <p>三堂課各取約 3 分鐘，Whisper 用正式 worker 的同一組參數。<strong>沒有人工校稿的逐字稿</strong>，參考稿是 Qwen3-ASR 定稿，所以下表是「和定稿差多少」，不是真正的錯字率，只能拿來比高低。</p>
 <div class="tw"><table>
@@ -4762,28 +4884,28 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>三段都比 <code>base</code> 準，也不比 <code>small</code> 差，而且不用反覆重轉。缺點：沒有標點，英文縮寫拆成單字母，收音差的段落偶爾重複字。</li>
 <li>採用前要先決定兩件事：<code>GPU使用規則.md</code> 第 4 節目前不收 ONNX 格式，要負責人核准；另外要有一段人工校稿的課堂錄音，才能量真正的錯字率。</li>
 </ul>
-<h2 id="d19-唯一的擠壓情況與處理">唯一的擠壓情況與處理</h2>
+<h2 id="d20-唯一的擠壓情況與處理">唯一的擠壓情況與處理</h2>
 <p>ASR 在 GPU 上那約 70 秒內，如果剛好有人開始用 LLM，Ollama 會發現顯存不夠，把部分層放到 CPU，回答變慢。這個狀態會一直維持到模型卸載為止（<code>OLLAMA_KEEP_ALIVE</code>，規劃是 30 分鐘）。</p>
 <ul>
 <li>Worker 每次用完 GPU 會檢查，遇到就在 log 寫警告。</li>
 <li>機率低：每堂課只有約 70 秒的空窗，而且 Worker 只在 Ollama 沒載入任何模型時才用 GPU。</li>
 <li>完全不想冒險：Worker 設 <code>VOXLINK_GPU_POLICY=cpu</code>，代價是每堂課多等約 25 分鐘。</li>
 </ul>
-<h2 id="d19-notedistill-的負擔">NoteDistill 的負擔</h2>
+<h2 id="d20-notedistill-的負擔">NoteDistill 的負擔</h2>
 <p>NoteDistill 用的就是同一個 LLM，不另外吃顯存，只占 LLM 的使用時間。2 小時的逐字稿約 2.5～3 萬字，超過 16k 上下文，要分段蒸餾（例如每 20 分鐘一段，最後合併）。安排在 LLM 閒置時跑。</p>
-<h2 id="d19-想跑更大的-llm">想跑更大的 LLM</h2>
-<p>瓶頸是 LLM 本身，不是 ASR。要跑 30B 以上的模型全放 GPU，需要 24～32 GB 的卡，或第二張卡。換卡後即時預覽仍可留在 CPU，定稿照樣錄完再轉。</p></article><article class="view doc" id="doc-20" hidden><p class="src"><span class="chip ref">說明</span>　專案/VoxLink/README.md</p><h1 id="d20-voxlink-聲鏈-tool-02">VoxLink（聲鏈）（TOOL-02）</h1>
+<h2 id="d20-想跑更大的-llm">想跑更大的 LLM</h2>
+<p>瓶頸是 LLM 本身，不是 ASR。要跑 30B 以上的模型全放 GPU，需要 24～32 GB 的卡，或第二張卡。換卡後即時預覽仍可留在 CPU，定稿照樣錄完再轉。</p></article><article class="view doc" id="doc-21" hidden><p class="src"><span class="chip ref">說明</span>　專案/VoxLink/README.md</p><h1 id="d21-voxlink-聲鏈-tool-02">VoxLink（聲鏈）（TOOL-02）</h1>
 <p>錄音轉成逐字稿。</p>
 <p>本應用直接在 LabPortal_OMNIS 內開發，程式、文件、設計都放在這個資料夾。
 之後若改到獨立專案資料夾，把這份 README 換成 <code>捷徑.md</code>，並寫明新位置。</p>
-<h2 id="d20-狀態">狀態</h2>
+<h2 id="d21-狀態">狀態</h2>
 <ul>
 <li>對帳表：<code>portal/apps.js</code> 的 <code>TOOL-02</code></li>
 <li>目前：<strong>2026-12-14 上線</strong>：https://omnis.140-115-82-165.sslip.io/voxlink/ （只限校內 IP）。網頁不用登入（VM <code>.env</code> 設 <code>VOXLINK_OPEN_ACCESS=1</code>，負責人 2026-12-14 決定）：校內網路的任何人都能看、下載、刪除錄音。worker 與 NoteDistill 金鑰仍在主機 <code>Datacenter\_private\VoxLink-登入金鑰.txt</code>。</li>
 <li>部署：VM <code>~/voxlink</code>（<code>deploy/vm/docker-compose.yml</code>，容器 <code>voxlink</code>，資料 <code>~/voxlink/data</code>，金鑰 <code>~/voxlink/.env</code>），NPM 在 omnis 網域加 <code>/voxlink/</code>（<code>deploy/vm/npm-location.conf</code>，改前備份在 <code>~/backup/npm-http.conf.*-before-voxlink</code>）。更新程式：把 <code>Dockerfile requirements-server.txt index.html voxlink-live.js library.html voxlink/</code> 複製到 <code>~/voxlink/app</code> 後 <code>docker compose up -d --build</code>。</li>
 <li>轉錄：主機工作排程器「VoxLink 轉錄」登入後跑 <code>host/start-worker.ps1</code>，log 在 <code>%LOCALAPPDATA%\VoxLink\worker.log</code>。定稿 Qwen3-ASR-1.7B（<code>.venv-qwen</code>），模型不在 VM。</li>
 </ul>
-<h2 id="d20-組成">組成</h2>
+<h2 id="d21-組成">組成</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4806,7 +4928,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <tr>
 <td>學習資料庫</td>
 <td>同一個 API 容器，網頁 <code>/learn/</code></td>
-<td><code>library.html</code>、<code>voxlink/library.py</code>（<code>/api/v1/library/*</code>）。筆記、教材、考古題依學期／課程／週次整理，見 <a href="#doc-18">docx/學習資料庫規劃.md</a></td>
+<td><code>library.html</code>、<code>voxlink/library.py</code>（<code>/api/v1/library/*</code>）。筆記、教材、考古題依學期／課程／週次整理，見 <a href="#doc-19">docx/學習資料庫規劃.md</a></td>
 </tr>
 <tr>
 <td>EEClass 整理</td>
@@ -4826,7 +4948,7 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 </tbody>
 </table></div>
 <p>流程：網頁上傳音檔或即時錄音 → API 存檔、比對課表、排隊 → Worker 主動來領工作（主機連 VM，VM 不必連進主機）→ 轉錄、轉繁體 → 回傳逐字稿 → 課程已確認就交給 NoteDistill。</p>
-<h2 id="d20-已做">已做</h2>
+<h2 id="d21-已做">已做</h2>
 <ul>
 <li>上傳音檔（大小上限 <code>VOXLINK_MAX_UPLOAD_MB</code>，預設 1024 MB）、轉錄佇列、失敗重試（最多 3 次）、Worker 斷線後租約到期自動放回佇列。</li>
 <li><strong>即時轉錄</strong>：從實驗室網址開啟時，錄音預設「邊錄邊轉逐字稿」。網頁每 0.5 秒送一段 16 kHz PCM、每 0.5 秒取一次文字，斷線時暫存、恢復後補傳。Worker 用 CPU（不佔 GPU）：還沒切段的部分用 <code>base</code> 模型反覆重轉成灰色暫定文字，每約 12 秒在安靜處切段、用 <code>small</code> 轉成正式預覽。2026-12-15 正式站實測延遲（說話到文字出現）中位數 1.6 秒、p90 約 3.3 秒（原本約 15 秒）。按停止後整段用 Qwen3-ASR 定稿。網頁關掉 10 分鐘沒有新音訊，API 自動結束這段錄音。</li>
@@ -4840,11 +4962,11 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li><strong>轉錄佇列</strong>（工作台與錄音紀錄頁）：每個工作有 task ID（<code>VL-錄音編號</code>），看得到轉錄主機是否在線、正在轉哪一個（第幾次、GPU／CPU、進度）、排隊順序與最近完成。API：<code>GET /api/v1/queue</code>。只含聲鏈自己的工作；同主機其他系統（地端 LLM 等）的排程不在範圍內。</li>
 <li><strong>逐檔轉錄紀錄</strong>：每筆錄音的「紀錄」列出上傳、排隊、開始（第幾次、哪台、GPU／CPU）、進度（Worker 每 15 秒回報）、完成（模型、花幾秒）、失敗原因、重試、手動修訂。資料表 <code>job_events</code>（2026-12-15 新增；之前的錄音沒有逐步紀錄）。API：<code>GET /api/v1/recordings/{id}/events</code>。</li>
 <li>上傳狀態：上傳中顯示百分比與 MB，成功後顯示 task ID、排隊位置，接著轉錄進度與完成／失敗。</li>
-<li>交給 NoteDistill：「送去蒸餾」預設開；由 NoteDistill 拉 <code>GET /api/v1/handoff/notedistill?since=</code>。規則見 <a href="#doc-17">docx/架構規劃.md</a>。</li>
+<li>交給 NoteDistill：「送去蒸餾」預設開；由 NoteDistill 拉 <code>GET /api/v1/handoff/notedistill?since=</code>。規則見 <a href="#doc-18">docx/架構規劃.md</a>。</li>
 <li>三把金鑰分開：管理者（網頁，登入後用 HttpOnly cookie）、Worker、NoteDistill（只讀）。</li>
-<li>GPU 與地端 LLM 共用：預設 <code>llm-first</code>，LLM 載入中 ASR 就走 CPU，用完 GPU 立刻釋放。算法見 <a href="#doc-19">docx/顯存估算.md</a>。</li>
+<li>GPU 與地端 LLM 共用：預設 <code>llm-first</code>，LLM 載入中 ASR 就走 CPU，用完 GPU 立刻釋放。算法見 <a href="#doc-20">docx/顯存估算.md</a>。</li>
 </ul>
-<h2 id="d20-兩台裝置錄同一堂課">兩台裝置錄同一堂課</h2>
+<h2 id="d21-兩台裝置錄同一堂課">兩台裝置錄同一堂課</h2>
 <p>手機放講桌附近、筆電在座位，各錄各的，下課後合成一份再上傳：</p>
 <pre><code class="language-powershell">.venv\Scripts\python.exe tools\merge_tracks.py 筆電.m4a 手機.m4a -o 合併.wav
 </code></pre>
@@ -4853,21 +4975,21 @@ GET /api/v1/handoff/notedistill/{recording_id}  取回該版本的定稿 Markdow
 <li>對不起來（不是同一堂課）會停下來，不輸出檔案。</li>
 <li>2026-12-19 用三段真實課堂錄音模擬測試（老師每 45 秒走到另一邊，加殘響、底噪、時鐘差 50 ppm）：挑軌 99% 以上正確。Qwen3-ASR 的結果和原錄音定稿相比，單軌差 53～70%，合併後差 16～32%。<strong>還沒用真的兩台裝置錄過。</strong></li>
 </ul>
-<h2 id="d20-還沒做">還沒做</h2>
+<h2 id="d21-還沒做">還沒做</h2>
 <ul>
 <li>可續傳上傳（大檔上傳中斷要重傳）、訪客模式、多使用者、網頁上的逐字稿編輯器。</li>
 <li>手機長時間即時錄音（iPhone 鎖屏、切 App）還沒實測。</li>
 <li>資料庫目前是 SQLite（<code>data/voxlink.db</code>）；要換 PostgreSQL 設 <code>VOXLINK_DB_URL</code>。</li>
 <li>部署到 VM、NPM 路由、Worker 開機自動啟動：都會動到正式環境，要負責人同意後再做。部署時把 <code>~/eeclass/data/eeclass/_系統資料/app_data.json</code> 唯讀掛進容器，設 <code>VOXLINK_EECLASS_FILE</code>。</li>
 </ul>
-<h2 id="d20-已知問題">已知問題</h2>
+<h2 id="d21-已知問題">已知問題</h2>
 <ul>
 <li>即時錄音中，頁面跳出對話框（例如「確定要離開？」、刪除確認）的期間，實測會漏掉那段音訊。所以「音檔」連結改成直接下載，不會跳離開提示；錄音中請不要刪除錄音或關閉分頁。</li>
 <li>本機（<code>127.0.0.1</code>）測試時，Norton 360 開著，256 KB 以上的 HTTP 回應偶爾在約 19 秒後被重置（連 <code>python -m http.server</code> 也會）。Worker 取音訊設 8 秒逾時並重試 3 次。正式環境走 HTTPS 到 VM，預期不受影響，部署後要再確認。</li>
 </ul>
-<h2 id="d20-其他應用要用-eeclass-資料">其他應用要用 EEClass 資料</h2>
+<h2 id="d21-其他應用要用-eeclass-資料">其他應用要用 EEClass 資料</h2>
 <p>讀 <code>Datacenter\_private\EEClass\課表.json</code>（每天 07:40、17:40 從 VM 同步），格式見該資料夾的 README。不要各自登入 EEClass。</p>
-<h2 id="d20-本機開發">本機開發</h2>
+<h2 id="d21-本機開發">本機開發</h2>
 <pre><code class="language-bash">py -3.12 -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt -r requirements-worker.txt
 .venv/Scripts/python -m pytest
@@ -4884,9 +5006,9 @@ set VOXLINK_API=http://127.0.0.1:8765
 set VOXLINK_WORKER_TOKEN=local-worker
 .venv/Scripts/python -m voxlink.worker
 </code></pre>
-<p>正式環境的金鑰只放 VM 的 <code>.env</code>（mode 600）與主機的使用者環境變數，不得進 git、log 或對話。</p></article><article class="view doc" id="doc-21" hidden><p class="src"><span class="chip go">進行中</span>　專案/Scheduler/docx/排程正確性測試計畫.md</p><h1 id="d21-排程正確性測試計畫">排程正確性測試計畫</h1>
+<p>正式環境的金鑰只放 VM 的 <code>.env</code>（mode 600）與主機的使用者環境變數，不得進 git、log 或對話。</p></article><article class="view doc" id="doc-22" hidden><p class="src"><span class="chip go">進行中</span>　專案/Scheduler/docx/排程正確性測試計畫.md</p><h1 id="d22-排程正確性測試計畫">排程正確性測試計畫</h1>
 <p>更新：2026-12-16。給要接手排程、顯卡仲裁或加新定時工作的人。</p>
-<h2 id="d21-怎樣算-排程正確">怎樣算「排程正確」</h2>
+<h2 id="d22-怎樣算-排程正確">怎樣算「排程正確」</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -4938,7 +5060,7 @@ set VOXLINK_WORKER_TOKEN=local-worker
 </tr>
 </tbody>
 </table></div>
-<h2 id="d21-自動測試-每次改程式都跑">自動測試（每次改程式都跑）</h2>
+<h2 id="d22-自動測試-每次改程式都跑">自動測試（每次改程式都跑）</h2>
 <pre><code>python 工具/test_all.py 排程
 </code></pre>
 <p>不需要金鑰，不碰真的顯卡，約一分鐘。</p>
@@ -5019,7 +5141,7 @@ set VOXLINK_WORKER_TOKEN=local-worker
 </tbody>
 </table></div>
 <p>改完 <code>保留時段.json</code>，推上去之前先跑 <code>python 專案/Scheduler/reservation.py --check</code>。</p>
-<h2 id="d21-上線後實測-自動測試測不到的">上線後實測（自動測試測不到的）</h2>
+<h2 id="d22-上線後實測-自動測試測不到的">上線後實測（自動測試測不到的）</h2>
 <p>挑沒人用的時間，兩個人做，約一小時。每一題寫下開始與結束時間。</p>
 <div class="tw"><table>
 <thead>
@@ -5067,7 +5189,7 @@ set VOXLINK_WORKER_TOKEN=local-worker
 crontab -l                                                                                                        # VM
 </code></pre>
 <p><code>LastTaskResult</code> 不是 0、<code>NumberOfMissedRuns</code> 大於 0、或總表沒登記的工作，都要查。</p>
-<h2 id="d21-這次找到並修好的問題">這次找到並修好的問題</h2>
+<h2 id="d22-這次找到並修好的問題">這次找到並修好的問題</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5125,20 +5247,20 @@ crontab -l                                                                      
 </tbody>
 </table></div>
 <p>主機要拉新版並重開「Ollama 地端 LLM」排程才會生效。</p>
-<h2 id="d21-還沒解決-要負責人決定">還沒解決，要負責人決定</h2>
+<h2 id="d22-還沒解決-要負責人決定">還沒解決，要負責人決定</h2>
 <ol>
 <li><strong>VoxLink 定稿轉錄還沒接仲裁器。</strong> 規則文件寫它要借顯卡，程式實際上是「有載模型就改用 CPU」加檔案鎖。不會撞卡，但有人在對話時轉錄會很慢。要接的話，需要在主機上用真的顯卡測。</li>
 <li><strong>大任務連續來時，對話會一直等。</strong> 現在規定大任務優先，所以 5 個大任務排隊，對話要等 5 個都做完，超過 9 分鐘就回「顯卡忙」。建議每做完一個大任務，先放行排隊中的對話一輪。</li>
 <li><strong>VM 的備份和爬蟲還沒看保留時段</strong>，清單在 <code>排程總表.md</code>。</li>
 <li><strong>總表裡 03:30、04:10、05:00 三個「重」工作只隔 40 到 50 分鐘。</strong> 還沒量過實際要跑多久，用 L6 的紀錄確認沒有重疊。</li>
 </ol>
-<h2 id="d21-加新的定時工作">加新的定時工作</h2>
+<h2 id="d22-加新的定時工作">加新的定時工作</h2>
 <ol>
 <li>在 <code>排程總表.md</code> 找空檔並登記。</li>
 <li>開頭加 <code>python reservation.py --as &lt;專案&gt; --need &lt;資源&gt; --wait &lt;小時&gt;</code>。</li>
 <li>要用顯卡就用 <code>gpu_lease(..., project="&lt;專案&gt;")</code>，每做完一段看一次 <code>lease["lost"]</code>。</li>
 <li>同一份輸入跑兩次，結果要一樣（S8）。寫一個「跑兩次」的測試。</li>
-</ol></article><article class="view doc" id="doc-22" hidden><p class="src"><span class="chip ok">現行</span>　專案/Scheduler/docx/排程總表.md</p><h1 id="d22-排程總表-所有專案的定時工作都登記在這">排程總表（所有專案的定時工作都登記在這）</h1>
+</ol></article><article class="view doc" id="doc-23" hidden><p class="src"><span class="chip ok">現行</span>　專案/Scheduler/docx/排程總表.md</p><h1 id="d23-排程總表-所有專案的定時工作都登記在這">排程總表（所有專案的定時工作都登記在這）</h1>
 <p>更新：2026-12-14。時間都是台灣時間。</p>
 <p>新增或修改任何定時工作（Windows 工作排程器、VM crontab、容器內排程）之前：</p>
 <ol>
@@ -5147,7 +5269,7 @@ crontab -l                                                                      
 <li>改完回來更新這張表。</li>
 </ol>
 <p>「負載」欄：<strong>重</strong> = 大量 CPU、磁碟或網路，數分鐘以上；<strong>輕</strong> = 幾秒到一分鐘；<strong>常駐</strong> = 一直在跑。</p>
-<h2 id="d22-顯卡主機-windows-工作排程器">顯卡主機（Windows 工作排程器）</h2>
+<h2 id="d23-顯卡主機-windows-工作排程器">顯卡主機（Windows 工作排程器）</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5217,7 +5339,7 @@ crontab -l                                                                      
 </tr>
 </tbody>
 </table></div>
-<h2 id="d22-vm-hcsi-web-140.115.82.165-crontab">VM hcsi-web 140.115.82.165（crontab）</h2>
+<h2 id="d23-vm-hcsi-web-140.115.82.165-crontab">VM hcsi-web 140.115.82.165（crontab）</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5284,7 +5406,7 @@ crontab -l                                                                      
 </tr>
 </tbody>
 </table></div>
-<h2 id="d22-時段規則">時段規則</h2>
+<h2 id="d23-時段規則">時段規則</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5308,7 +5430,7 @@ crontab -l                                                                      
 </tbody>
 </table></div>
 <p>同一時間最多一個「重」工作。新工作排在整點後 5 分以上、跟既有工作錯開。</p>
-<h2 id="d22-保留時段-指定專案使用時-其他資源全部讓路">保留時段：指定專案使用時，其他資源全部讓路</h2>
+<h2 id="d23-保留時段-指定專案使用時-其他資源全部讓路">保留時段：指定專案使用時，其他資源全部讓路</h2>
 <p>負責人可以把某段時間保留給一個專案（例如 SDGS 上課時段）。時段內，其他專案的批次與定時工作都要等，連時段主人自己的部署、備份、同步也要等，避免打斷使用。</p>
 <p><strong>怎麼指定</strong>：編輯 <code>專案/Scheduler/保留時段.json</code>。主機馬上生效；VM 在 git push 後 30 分鐘內生效（<code>~/omnis</code> 每 30 分 git pull）。</p>
 <pre><code class="language-json">{
@@ -5342,7 +5464,7 @@ crontab -l                                                                      
 </tr>
 <tr>
 <td><code>from</code>、<code>until</code></td>
-<td>每週時段的起訖日（可省略）</td>
+<td>每週時段的起訖日。<strong>每週時段請一定寫 <code>until</code>，寫到學期末</strong>（上學期 1/31、下學期 7/31），換學期再填下一筆；沒寫的話 <code>--check</code>、<code>--status</code> 會提醒，因為學期結束後還會一直讓路</td>
 </tr>
 <tr>
 <td><code>start</code>、<code>end</code></td>
@@ -5386,11 +5508,11 @@ crontab -l                                                                      
 </tbody>
 </table></div>
 <p><strong>還沒接上（改 VM 或正式站備份，要負責人同意）</strong>：VM 的 <code>deploy.sh</code>、<code>backup.sh</code>、<code>sync-railway.sh</code>、EEClass 爬蟲，主機的「CardLearn 備份複製到本機」。做法都一樣：工作開頭加一行 <code>python3 reservation.py --as _maintenance --wait 3</code>。</p>
-<p><strong>新專案怎麼接</strong>：Python 用 <code>reservation.blocking(專案名, 資源)</code>，殼層用 <code>python reservation.py --as 專案名 --need 資源 [--wait 小時]</code>（回 75 = 保留中）。查今天的保留時段：<code>python reservation.py --status</code>。</p></article><article class="view doc" id="doc-23" hidden><p class="src"><span class="chip ref">說明</span>　專案/OmnisAdmin/README.md</p><h1 id="d23-omnis-整合後台-omnisadmin">OMNIS 整合後台（OmnisAdmin）</h1>
+<p><strong>新專案怎麼接</strong>：Python 用 <code>reservation.blocking(專案名, 資源)</code>，殼層用 <code>python reservation.py --as 專案名 --need 資源 [--wait 小時]</code>（回 75 = 保留中）。查今天的保留時段：<code>python reservation.py --status</code>。</p></article><article class="view doc" id="doc-24" hidden><p class="src"><span class="chip ref">說明</span>　專案/OmnisAdmin/README.md</p><h1 id="d24-omnis-整合後台-omnisadmin">OMNIS 整合後台（OmnisAdmin）</h1>
 <p>管理者專用的後台，網址 <code>https://omnis.140-115-82-165.sslip.io/admin/</code>。</p>
 <p>Portal（<code>portal/</code>）是校內公開的靜態網站，基礎設施、營運資訊與 SYSTEM 監控不能放在那裡。前端隱藏不算授權，所以這些內容改由本服務提供：伺服器端登入，每個 API 請求都重新驗證。</p>
 <p>第一版只讀狀態，不提供任何變更操作（重試、取消、重啟、切模型）。</p>
-<h2 id="d23-模組">模組</h2>
+<h2 id="d24-模組">模組</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5442,7 +5564,7 @@ crontab -l                                                                      
 2. 校內 SSO、逐人 RBAC（改 <code>security.current_admin</code> 這一個接縫）。
 3. 排程、容器的唯讀來源（經最小權限 Agent，不把 docker.sock 掛進本服務）。
 4. 依風險逐項開放變更操作：影響範圍、原因欄、雙重確認，並回報 request ID。</p>
-<h2 id="d23-狀態-api-形狀">狀態 API 形狀</h2>
+<h2 id="d24-狀態-api-形狀">狀態 API 形狀</h2>
 <p>每一項都回：</p>
 <pre><code class="language-json">{&quot;schema_version&quot;: 1, &quot;id&quot;: &quot;gpu-gate&quot;, &quot;name&quot;: &quot;GPU 仲裁器&quot;, &quot;status&quot;: &quot;ok|warn|down|unknown&quot;,
  &quot;checked_at&quot;: &quot;2026-12-17T09:00:00+08:00&quot;, &quot;source&quot;: &quot;gate:/gate/status&quot;, &quot;error_code&quot;: null, &quot;data&quot;: {}}
@@ -5453,7 +5575,7 @@ crontab -l                                                                      
 <li>回傳的欄位走白名單。上游網址、token、租約 ID、主機本機路徑與通道參數都不會送到瀏覽器。錯誤訊息裡像路徑的片段會被遮成 <code>‹路徑›</code>。</li>
 <li>常見 <code>error_code</code>：<code>timeout</code>、<code>connect_error</code>、<code>http_503</code>、<code>not_configured</code>、<code>unauthorized</code>、<code>no_worker</code>、<code>stale_job</code>、<code>gate_status_missing</code>（仲裁器還沒部署 <code>/gate/status</code>）、<code>ollama_unreachable</code>。</li>
 </ul>
-<h2 id="d23-安全設計">安全設計</h2>
+<h2 id="d24-安全設計">安全設計</h2>
 <ul>
 <li><strong>登入</strong>：單一管理者。密碼只存 scrypt 雜湊（<code>scrypt$n$r$p$salt_b64$hash_b64</code>），比對用 constant-time。沒有設定雜湊時，任何密碼都登入失敗。</li>
 <li><strong>Session</strong>：伺服器端，存在 <code>/data/sessions.db</code>，資料庫只存 session ID 的 SHA-256。閒置 8 小時或建立滿 24 小時就失效。cookie 設 <code>HttpOnly</code>、<code>Secure</code>、<code>SameSite=Strict</code>、<code>Path=/admin</code>。每次登入都換新的 session。</li>
@@ -5464,7 +5586,7 @@ crontab -l                                                                      
 <li><strong>前端</strong>：<code>app.js</code> 和 <code>apps.js</code> 要登入後才拿得到。畫面文字一律用 <code>textContent</code>。營運筆記由伺服器用 markdown-it 轉成 HTML（<code>html=False</code>，只允許 http、https、mailto 與錨點連結）。</li>
 <li><strong>422 錯誤</strong>：不用 FastAPI 預設格式，因為那個格式會把送來的值（可能是密碼）原樣回傳。</li>
 </ul>
-<h2 id="d23-環境變數">環境變數</h2>
+<h2 id="d24-環境變數">環境變數</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5552,14 +5674,14 @@ crontab -l                                                                      
 </tbody>
 </table></div>
 <p>注意：<code>OMNIS_VOXLINK_TOKEN</code> 若填 VoxLink 的管理金鑰，本服務就有 VoxLink 的完整管理權。VoxLink 有唯讀金鑰之後，請改用唯讀金鑰。</p>
-<h2 id="d23-本機開發與測試">本機開發與測試</h2>
+<h2 id="d24-本機開發與測試">本機開發與測試</h2>
 <pre><code class="language-powershell">cd 專案\OmnisAdmin
 python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 </code></pre>
 <p><code>portal/apps.js</code> 更新後，把它複製到 <code>omnis_admin/static/apps.js</code> 再建映像；或在部署時用 <code>OMNIS_APPS_JS</code> 直接掛載最新檔。</p>
 <p>每個月檢查一次套件漏洞：<code>uvx pip-audit -r requirements.txt</code>。</p>
-<h2 id="d23-部署-vm">部署（VM）</h2>
+<h2 id="d24-部署-vm">部署（VM）</h2>
 <ol>
 <li>在任何一台有 Python 的機器上產生密碼雜湊（會要求輸入兩次密碼，不會顯示在畫面上）：
    <code>bash
@@ -5576,11 +5698,11 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
    - 看稽核紀錄有沒有登入那一筆。
    - GPU 仲裁器若顯示 <code>gate_status_missing</code>，代表主機上的仲裁器還沒更新到有 <code>/gate/status</code> 的版本。</li>
 </ol>
-<p>容器以 uid 10001 執行，根檔案系統唯讀（<code>/tmp</code> 用 tmpfs），只寫 <code>/data</code>。容器不開 port，只接 <code>proxy</code> 網路，讓 NPM 轉發。</p></article><article class="view doc" id="doc-24" hidden><p class="src"><span class="chip ok">現行</span>　專案/ComputeQueue/docx/GPU使用規則.md</p><h1 id="d24-gpu-與模型使用規則-所有專案都要照做">GPU 與模型使用規則（所有專案都要照做）</h1>
+<p>容器以 uid 10001 執行，根檔案系統唯讀（<code>/tmp</code> 用 tmpfs），只寫 <code>/data</code>。容器不開 port，只接 <code>proxy</code> 網路，讓 NPM 轉發。</p></article><article class="view doc" id="doc-25" hidden><p class="src"><span class="chip ok">現行</span>　專案/ComputeQueue/docx/GPU使用規則.md</p><h1 id="d25-gpu-與模型使用規則-所有專案都要照做">GPU 與模型使用規則（所有專案都要照做）</h1>
 <p>更新：2026-12-15（大任務優先、GPU 仲裁器、生圖）</p>
 <p>實驗室只有一張 GPU：顯卡主機 的 RTX 5060 Ti 16 GB。這張卡同時接螢幕，閒置時就用掉約 1.3 GB。主機另有 i7-14700F（28 執行緒）與 32 GB RAM，其中 VMware 的正式站 VM（CardLearn、EEClass、OMNIS）約佔 12 GB。</p>
 <p>任何專案要用 GPU、要呼叫 LLM、或要加定時工作，先讀這份，再到 <code>../../Scheduler/docx/排程總表.md</code> 登記時段。</p>
-<h2 id="d24-1.-優先順序">1. 優先順序</h2>
+<h2 id="d25-1.-優先順序">1. 優先順序</h2>
 <p>2026-12-15 負責人決定：<strong>大任務一開跑，LLM 就退讓</strong>，讓大任務用整張卡、跑出最好效能。取代舊的「LLM 永遠優先」。</p>
 <div class="tw"><table>
 <thead>
@@ -5630,13 +5752,13 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 - 租約每 20 秒續約（<code>/heartbeat</code>），做完 <code>/release</code>。90 秒沒心跳或用超過 1 小時自動收回，LLM 不會被當掉的任務卡死。
 - LLM 請求最多排 540 秒（NPM 讀取逾時是 600 秒），超過回 <code>gpu_busy</code>。串流請求排隊時每 10 秒收到 <code>: omnis-gpu-wait {...}</code> 心跳。
 - Python 用 <code>../gpu_lease.py</code> 的 <code>with gpu_lease(job, need_mib) as lease:</code>；<code>GET /status</code> 看目前誰在用。</p>
-<h2 id="d24-2.-llm-一律走-ollama">2. LLM 一律走 Ollama</h2>
+<h2 id="d25-2.-llm-一律走-ollama">2. LLM 一律走 Ollama</h2>
 <ul>
 <li>各專案不得自己把 LLM 載到 GPU。要用 LLM 就呼叫主機的 Ollama（OpenAI 相容 <code>/v1</code>）。</li>
 <li>Ollama 設定在 <code>../../LOCALLLM/host/start-ollama.ps1</code>：顯卡上同時只放 1 個模型（<code>OLLAMA_MAX_LOADED_MODELS=1</code>），同一模型同時 2 個請求，上下文 16K，KV cache 用 q8_0，預留 1 GiB 給桌面，閒置 5 分鐘卸載。</li>
 <li>換模型要等幾秒卸載與載入。批次工作固定用一個模型，避免和互動使用者搶著換。</li>
 </ul>
-<h2 id="d24-3.-自己載模型到-gpu-的工作-大任務-生圖-voxlink-定稿轉錄">3. 自己載模型到 GPU 的工作（大任務：生圖、VoxLink 定稿轉錄）</h2>
+<h2 id="d25-3.-自己載模型到-gpu-的工作-大任務-生圖-voxlink-定稿轉錄">3. 自己載模型到 GPU 的工作（大任務：生圖、VoxLink 定稿轉錄）</h2>
 <p>每個這類工作都要做到下面 5 點：</p>
 <ol>
 <li><strong>申報顯存</strong>：程式裡寫明需要多少 MiB（實測值，不是估的）。</li>
@@ -5646,7 +5768,7 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 <li><strong>做完立刻釋放</strong>：卸載模型、清空 CUDA 快取，再歸還租約，LLM 立刻恢復。</li>
 </ol>
 <p>不能分段的工作不准上 GPU，只能用 CPU。</p>
-<h2 id="d24-4.-模型來源-資安">4. 模型來源（資安）</h2>
+<h2 id="d25-4.-模型來源-資安">4. 模型來源（資安）</h2>
 <ul>
 <li>只從官方來源下載：Ollama 官方 library；Hugging Face 只用原作者組織（例如 <code>Qwen/</code>、<code>openai/</code>、<code>google/</code>），不用第三方轉存。</li>
 <li>權重只收 <code>safetensors</code>、GGUF、CTranslate2 的 <code>model.bin</code>（純權重格式）。不收 PyTorch 的 <code>pytorch_model.bin</code>、<code>.pt</code>、<code>.pkl</code> 這類 pickle 格式，它們載入時可以執行程式。</li>
@@ -5655,7 +5777,7 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 <li>執行時離線：設 <code>HF_HUB_OFFLINE=1</code>，Ollama 只聽 <code>127.0.0.1</code>。模型執行時不得連網。</li>
 <li>Python 套件裝最少：例如 qwen-asr 用 <code>--no-deps</code> 安裝，不裝它示範用的 gradio、flask。</li>
 </ul>
-<h2 id="d24-5.-目前已核准的模型">5. 目前已核准的模型</h2>
+<h2 id="d25-5.-目前已核准的模型">5. 目前已核准的模型</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5728,10 +5850,10 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 </tr>
 </tbody>
 </table></div>
-<p>新增模型要先照第 4 節檢查，再加進這張表。</p></article><article class="view doc" id="doc-25" hidden><p class="src"><span class="chip ref">說明</span>　README.md</p><h1 id="d25-labportal_omnis">LabPortal_OMNIS</h1>
+<p>新增模型要先照第 4 節檢查，再加進這張表。</p></article><article class="view doc" id="doc-26" hidden><p class="src"><span class="chip ref">說明</span>　README.md</p><h1 id="d26-labportal_omnis">LabPortal_OMNIS</h1>
 <p>全名：Operational Monitoring &amp; Network Intelligence System</p>
 <p>實驗室入口網站（Portal）。核心是一張「應用對帳表」：實驗室有哪些應用、分在哪一類、誰負責、入口在哪、彼此怎麼依賴、還缺哪些資料。</p>
-<h2 id="d25-從這裡開始">從這裡開始</h2>
+<h2 id="d26-從這裡開始">從這裡開始</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5763,7 +5885,7 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 </tbody>
 </table></div>
 <p>兩個 HTML 都是單一檔案，瀏覽器直接開。改了文件或 <code>apps.js</code> 之後，跑 <code>python 工具/專案總覽.py</code> 重新產生總覽。</p>
-<h2 id="d25-檔案">檔案</h2>
+<h2 id="d26-檔案">檔案</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5786,16 +5908,16 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 </tr>
 <tr>
 <td><code>專案/&lt;應用&gt;/</code></td>
-<td>每個應用一個資料夾，各自有 <code>docx/</code>。另有專案資料夾的放 <code>捷徑.md</code>；在 Portal 內開發的，程式與文件都放這裡。規則與對照表見 <a href="#doc-26">專案/README.md</a>。地端 LLM 在 <code>專案/LOCALLLM/</code>。</td>
+<td>每個應用一個資料夾，各自有 <code>docx/</code>。另有專案資料夾的放 <code>捷徑.md</code>；在 Portal 內開發的，程式與文件都放這裡。規則與對照表見 <a href="#doc-27">專案/README.md</a>。地端 LLM 在 <code>專案/LOCALLLM/</code>。</td>
 </tr>
 <tr>
 <td><code>portal/content/&lt;id&gt;.js</code></td>
-<td>各應用自己的內容：後端所在、後台與入口、下載、紀錄、對話視窗。結構與範例見 <a href="#doc-27">docs/內容檔格式.md</a>。目前有 TOOL-01、TOOL-02、LEARNING-01、WEBAPP-04 四個範例檔（標了 sample）。</td>
+<td>各應用自己的內容：後端所在、後台與入口、下載、紀錄、對話視窗。結構與範例見 <a href="#doc-28">docs/內容檔格式.md</a>。目前有 TOOL-01、TOOL-02、LEARNING-01、WEBAPP-04 四個範例檔（標了 sample）。</td>
 </tr>
 </tbody>
 </table></div>
 <p>直接用瀏覽器打開 <code>portal/index.html</code> 就能看（檔案協定下「複製」按鈕可能被瀏覽器擋，用 <code>python -m http.server</code> 開 localhost 就正常）。</p>
-<h2 id="d25-怎麼維護對帳表">怎麼維護對帳表</h2>
+<h2 id="d26-怎麼維護對帳表">怎麼維護對帳表</h2>
 <p>只改 <code>portal/apps.js</code>，存檔後重新整理頁面。</p>
 <ul>
 <li><strong>新增應用</strong>：在 <code>OMNIS_APPS</code> 陣列裡複製一段 <code>{ ... }</code>，改 <code>id</code>（分類－兩位數，往下編號、不重用）、<code>cat</code>、<code>name</code>，其餘欄位可以先留空。</li>
@@ -5809,7 +5931,7 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 <li><strong>匯出</strong>：頁面「複製 Markdown」會把目前篩選到的列複製成 Markdown 表格，可直接貼到筆記或訊息。</li>
 <li><strong>資料錯誤</strong>：id 重複、分類不存在、依賴指到不存在的 id，頁面會跳提示並把細節印在瀏覽器主控台（F12）。</li>
 </ul>
-<h2 id="d25-介面怎麼用">介面怎麼用</h2>
+<h2 id="d26-介面怎麼用">介面怎麼用</h2>
 <ul>
 <li>三層：首頁是分類圖示磚（第一層），點進去是該分類的應用（第二層），點應用進應用頁（第三層：基本資料、後端所在、後台與入口、下載、紀錄、對話）。網址會跟著變（<code>#/TOOL/TOOL-02</code>），瀏覽器上一頁可以回去。</li>
 <li>紀錄區塊依 <code>path</code> 分組（聲鏈用月份、蒸餾筆記用學期／課程／週、旅遊用年／月），可搜尋；標了 <code>pack: true</code> 的區塊有「打包下載」：勾多筆、選要包的內容（原檔、合併 Markdown、圖片），瀏覽器直接產 zip。</li>
@@ -5819,7 +5941,7 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 <li>分類頁可切「卡片／表格」；「應用對帳表」頁是全部應用的一張總表，可依狀態篩、只看待補、複製 Markdown。</li>
 <li>按 <code>/</code> 直接跳到搜尋，搜尋結果會顯示所在分類；<code>Esc</code> 關閉明細或側欄。</li>
 </ul>
-<h2 id="d25-設計代幣-之後做其他頁面請沿用">設計代幣（之後做其他頁面請沿用）</h2>
+<h2 id="d26-設計代幣-之後做其他頁面請沿用">設計代幣（之後做其他頁面請沿用）</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -5891,10 +6013,10 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 </tr>
 </tbody>
 </table></div>
-<h2 id="d25-著作權">著作權</h2>
-<p>© 2026 Ming-An Chen. All rights reserved. 未經授權請勿複製、散布或改作。</p></article><article class="view doc" id="doc-26" hidden><p class="src"><span class="chip ref">說明</span>　專案/README.md</p><h1 id="d26-專案-每個應用一個資料夾">專案：每個應用一個資料夾</h1>
+<h2 id="d26-著作權">著作權</h2>
+<p>© 2026 Ming-An Chen. All rights reserved. 未經授權請勿複製、散布或改作。</p></article><article class="view doc" id="doc-27" hidden><p class="src"><span class="chip ref">說明</span>　專案/README.md</p><h1 id="d27-專案-每個應用一個資料夾">專案：每個應用一個資料夾</h1>
 <p><code>portal/apps.js</code> 對帳表裡的每個應用，在 <code>專案/</code> 底下都有一個資料夾（例如 <code>專案/LOCALLLM/</code>）。資料夾名稱用英文短名，應用 ID 寫在資料夾裡的文件。每個資料夾都有自己的 <code>docx/</code> 放文件。</p>
-<h2 id="d26-規則">規則</h2>
+<h2 id="d27-規則">規則</h2>
 <ol>
 <li><strong>應用在 Portal 外另開專案資料夾</strong>（例如 SDGsCardGame、Kronos）：資料夾放 <code>捷徑.md</code>，寫明本機路徑、Git、正式環境。開發一律在原專案資料夾進行，不在這裡複製程式。</li>
 <li><strong>應用直接在 Portal 裡開發</strong>：資料夾就是它的專屬開發資料夾。入口是 <code>README.md</code>，文件放 <code>docx/</code>，程式與其他內容也都放在這個資料夾。</li>
@@ -5902,10 +6024,10 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 <li><strong>專案搬家或改成獨立 repo</strong>：把 <code>README.md</code> 換成 <code>捷徑.md</code>（或反過來），並更新路徑。</li>
 <li><strong>機密應用</strong>（COMPEQ、麥味登）：資料只放地端，不進 git；資料夾只放說明。</li>
 <li><strong>不要放進 <code>portal/</code></strong>：那是網站根目錄，VM 會直接對外提供裡面的檔案。</li>
-<li><strong>用 GPU、LLM 或定時工作的應用</strong>：一律照 <a href="#doc-24">ComputeQueue/docx/GPU使用規則.md</a>，定時工作先登記在 <a href="#doc-22">Scheduler/docx/排程總表.md</a>。只有一張 GPU，各自亂排會互相擠爆。</li>
+<li><strong>用 GPU、LLM 或定時工作的應用</strong>：一律照 <a href="#doc-25">ComputeQueue/docx/GPU使用規則.md</a>，定時工作先登記在 <a href="#doc-23">Scheduler/docx/排程總表.md</a>。只有一張 GPU，各自亂排會互相擠爆。</li>
 </ol>
 <p>進度、文件、待辦集中在 <a href="%E5%B0%88%E6%A1%88%E7%B8%BD%E8%A6%BD.html">docs/專案總覽.html</a>。新增或改文件後跑 <code>python 工具/專案總覽.py</code> 重新產生。</p>
-<h2 id="d26-對照表">對照表</h2>
+<h2 id="d27-對照表">對照表</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -6067,9 +6189,9 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 <td>Portal 內開發</td>
 </tr>
 </tbody>
-</table></div></article><article class="view doc" id="doc-27" hidden><p class="src"><span class="chip ok">現行</span>　docs/內容檔格式.md</p><h1 id="d27-應用內容檔格式">應用內容檔格式</h1>
+</table></div></article><article class="view doc" id="doc-28" hidden><p class="src"><span class="chip ok">現行</span>　docs/內容檔格式.md</p><h1 id="d28-應用內容檔格式">應用內容檔格式</h1>
 <p>Portal 的每個應用頁要放下載、後台、紀錄時，照這份格式寫 <code>portal/content/&lt;id&gt;.js</code>。</p>
-<h2 id="d27-三層結構">三層結構</h2>
+<h2 id="d28-三層結構">三層結構</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -6097,7 +6219,7 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 </tbody>
 </table></div>
 <p>對帳表 <code>apps.js</code> 仍是唯一清單，只多一個欄位 <code>content: "content/TOOL-02.js"</code> 指到內容檔。沒有內容檔的應用，應用頁只顯示基本資料，不會壞。</p>
-<h2 id="d27-內容檔的結構-所有應用共用">內容檔的結構（所有應用共用）</h2>
+<h2 id="d28-內容檔的結構-所有應用共用">內容檔的結構（所有應用共用）</h2>
 <pre><code class="language-js">window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
 window.OMNIS_CONTENT[&quot;TOOL-02&quot;] = {
   sample: true,                               // 範例資料會在頁面上標出來，換成真資料就刪掉
@@ -6196,7 +6318,7 @@ window.OMNIS_CONTENT[&quot;TOOL-02&quot;] = {
 </tbody>
 </table></div>
 <p><code>records</code> 區塊加上 <code>pack: true</code> 就有「打包下載」：勾選多筆（可先用搜尋篩、再「全選目前顯示的」），選要包的內容（原檔、合併 Markdown、圖片），Portal 在瀏覽器裡直接產 zip，不經過伺服器。每筆一個資料夾（原檔＋圖片），外加一份把所有筆的標題、日期、摘要串起來的 <code>合併.md</code>。抓不到的檔案會列在 zip 內的 <code>README.txt</code>。檔案要抓得到，必須跟 Portal 同一個來源，或該主機允許跨來源讀取（CORS）。</p>
-<h2 id="d27-之後怎麼長">之後怎麼長</h2>
+<h2 id="d28-之後怎麼長">之後怎麼長</h2>
 <div class="tw"><table>
 <thead>
 <tr>
@@ -6259,6 +6381,11 @@ window.OMNIS_CONTENT[&quot;TOOL-02&quot;] = {
     all('#rows tr').forEach(function (r) { r.hidden = !!b.dataset.w && r.dataset.w !== b.dataset.w; });
   }); });
   all('#rows tr').forEach(function (r) { r.lastElementChild.dataset.l = '完成標準：'; });
+  all('.arch .node').forEach(function (n) {
+    function lit(on) { var id = n.dataset.id; all('.arch .edge').forEach(function (e) { var hit = e.dataset.from === id || e.dataset.to === id; e.classList.toggle('lit', on && hit); e.classList.toggle('dim', on && !hit); }); }
+    n.addEventListener('mouseenter', function () { lit(true); }); n.addEventListener('mouseleave', function () { lit(false); });
+    n.addEventListener('focus', function () { lit(true); }); n.addEventListener('blur', function () { lit(false); });
+  });
   go();
 })();
 </script>

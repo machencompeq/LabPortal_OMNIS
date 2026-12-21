@@ -76,6 +76,12 @@ def _row(r) -> dict:
     return out
 
 
+def open_ended(rows: list[dict]) -> list[str]:
+    """每週時段沒寫 until 的提醒：換學期後還會一直讓路。回傳一行一筆。"""
+    return [f"第 {i} 筆（{r['project']}）是每週時段但沒寫 until，換學期後還會一直讓路；請寫到學期末（上學期 01-31、下學期 07-31）"
+            for i, r in enumerate(rows, 1) if not r.get("date") and not r.get("until")]
+
+
 def _parse(data) -> tuple[list[dict], list[str]]:
     items = data.get("reservations") if isinstance(data, dict) else None
     if not isinstance(items, list):
@@ -166,10 +172,15 @@ def main(argv: list[str] | None = None) -> int:
     if a.check:
         path, good, bad = _read(None)
         print("\n".join(bad) if bad else f"{path.name} 沒有問題，共 {len(good)} 筆。")
+        for line in open_ended(good):
+            print("提醒：" + line)
         return 1 if bad else 0
     if a.status:
         now = datetime.now(TW)
-        for r in load():
+        rows = load()
+        for line in open_ended(rows):
+            print("提醒：" + line, file=sys.stderr)
+        for r in rows:
             spans = [w for w in _windows_on(r, now.date() - timedelta(days=1)) if w[1] > now] + _windows_on(r, now.date())
             for s, e in spans:
                 mark = "進行中" if s <= now < e else ""

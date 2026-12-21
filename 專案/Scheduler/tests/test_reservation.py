@@ -214,3 +214,14 @@ class RealFile(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenEnded(unittest.TestCase):
+    """每週時段沒寫 until：照常生效，但 --check 與 --status 要提醒寫到學期末。"""
+
+    def test_weekly_without_until_is_flagged(self):
+        rows = [TUE, {**TUE, "until": "2027-01-31"}, {"project": "SDGS", "date": "2027-03-05", "start": "09:00", "end": "12:00"}]
+        notes = r.open_ended(rows)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("第 1 筆", notes[0])
+        self.assertIn("學期末", notes[0])

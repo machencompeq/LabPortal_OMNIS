@@ -42,6 +42,8 @@ def fake_crawler(dir: Path):
         "open(os.path.join(a.out, '行事曆.html'), 'w').write('cal')\n"
         "open(os.path.join(a.out, '微積分', '檔案', 'w1.pdf'), 'w').write('pdf')\n"
         "open(os.path.join(a.out, '_系統資料', 'state.json'), 'w').write('{}')\n"
+        "open(os.path.join(a.out, '_系統資料', 'app_data.json'), 'w', encoding='utf-8').write("
+        "    '{\"courses\": [{\"name\": \"微積分\", \"full\": \"微積分\", \"info\": {\"學期\": \"1151\"}}]}')\n"
         "open(os.path.join(a.out, '微積分', '助教_管理資料', 'students.txt'), 'w').write('secret')\n",
         encoding="utf-8")
     (dir / "手動提醒.json").write_text('{"exams":[{"course":"我的"}]}', encoding="utf-8")
@@ -102,6 +104,8 @@ def test_zip_excludes_system_and_ta_data(client, cfg):
         names = zf.namelist()
     assert any("行事曆.html" in n for n in names)
     assert any("w1.pdf" in n for n in names)
+    assert "115-1/微積分/檔案/w1.pdf" in names, "課程要放在學期資料夾底下"
+    assert "行事曆.html" in names, "行事曆這類全學期共用的檔留在根目錄"
     assert not any("_系統資料" in n for n in names), "原始快取不應進 zip"
     assert not any("助教_管理資料" in n for n in names), "助教端學生個資不應進 zip"
 
@@ -212,3 +216,18 @@ def test_audit_ip_cannot_be_faked(client, cfg):
 @pytest.mark.parametrize("path", ["/api/v1/jobs/..%2f..%2faudit.log/download", "/..%2fserver%2fsettings.py", "/%2e%2e/requirements.txt"])
 def test_path_traversal(client, path):
     assert client.get(path).status_code == 404
+
+
+def test_zip_puts_unknown_course_under_unknown_term(tmp_path):
+    from server.jobs import course_terms, term_label
+    out = tmp_path / "out"
+    (out / "_系統資料").mkdir(parents=True)
+    (out / "_系統資料" / "app_data.json").write_text(
+        json.dumps({"courses": [{"name": "資料庫系統", "full": "資料庫系統 (IM3001)", "info": {"學期": "1152"}},
+                                {"name": "沒有學期", "info": {}}]}, ensure_ascii=False), encoding="utf-8")
+    terms = course_terms(out)
+    assert terms["資料庫系統"] == "115-2"
+    assert terms["資料庫系統 (IM3001)"] == "115-2"
+    assert "沒有學期" not in terms
+    assert term_label("1151") == "115-1" and term_label("abc") == ""
+    assert course_terms(tmp_path / "沒有這個資料夾") == {}

@@ -5,8 +5,10 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import queue
+import re
 import secrets
 import shutil
 import subprocess
@@ -28,6 +30,38 @@ STATUS_FAILED = "failed"
 
 # 爬蟲用的資料夾名稱沿用 115_1_curriculum（VoxLink/eeclass App 不讀這裡，彼此獨立）
 _EXCLUDE_FROM_ZIP = {"_系統資料"}
+_APP_DATA = Path("_系統資料") / "app_data.json"   # 爬蟲的原始快取，裡面有每門課的學期
+UNKNOWN_TERM = "學期不明"
+
+
+def _safe_name(s: str) -> str:
+    return re.sub(r'[\\/:*?"<>|]', "_", s).strip()
+
+
+def term_label(raw: str) -> str:
+    """EEClass 的 1151 → 115-1；看不懂就回空字串。"""
+    m = re.fullmatch(r"(\d{3})([12])", str(raw or "").strip())
+    return f"{m[1]}-{m[2]}" if m else ""
+
+
+def course_terms(out_dir: Path) -> dict[str, str]:
+    """課程資料夾名稱 → 學期。讀爬蟲的 app_data.json；讀不到就回空 dict，zip 會全部放「學期不明」。"""
+    try:
+        data = json.loads((out_dir / _APP_DATA).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, str] = {}
+    for c in (data.get("courses", []) if isinstance(data, dict) else []):
+        if not isinstance(c, dict):
+            continue
+        term = term_label((c.get("info") or {}).get("學期", ""))
+        if not term:
+            continue
+        for key in (c.get("name"), c.get("full")):
+            if key:
+                out[str(key)] = term
+                out[_safe_name(str(key))] = term
+    return out
 
 
 @dataclass
@@ -192,6 +226,7 @@ class JobManager:
 
     def _zip(self, job_dir: Path, out_dir: Path) -> tuple[Path, int]:
         zip_path = job_dir / "eeclass課程資料.zip"
+        terms = course_terms(out_dir)   # 第一層放學期（115-1／115-2），同一個 zip 裡跨學期的課才分得開
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
             for path in out_dir.rglob("*"):
                 if path.is_dir():
@@ -201,7 +236,9 @@ class JobManager:
                     continue
                 if "助教_管理資料" in rel.parts:  # 學生個資：這個工具是給學生拿自己的課程資料，不含助教端個資
                     continue
-                zf.write(path, rel)
+                if len(rel.parts) > 1:   # 課程資料夾 → 學期/課程/…；根目錄的行事曆等檔案留在根目錄
+                    rel = Path(terms.get(rel.parts[0], UNKNOWN_TERM)) / rel
+                zf.write(path, str(rel).replace("\\", "/"))
         return zip_path, zip_path.stat().st_size
 
     # ── 到期清除 ─────────────────────────────────────────────────
