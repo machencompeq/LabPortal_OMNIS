@@ -159,7 +159,7 @@
       if (e.event === "model") model = `${e.auto ? "自動選了" : "使用"} ${S.models.find((m) => m.id === e.model)?.label || e.model}${e.think ? "，深思" : ""}。${e.auto ? e.why + "。" : ""}`;
       if (e.event === "tool_start") steps.push({ ...e, run: true });
       if (e.event === "tool_end") { const i = steps.findIndex((s) => s.id === e.id); i < 0 ? steps.push(e) : (steps[i] = e); }
-      if (e.event === "nudge") notes.push(e.text);
+      if (e.event === "nudge" || e.event === "retry") notes.push(e.text);
       if (e.event === "decision") steps.push({ name: e.decision === "approve" ? `${e.by} 核准了` : `${e.by} 拒絕了${e.note ? "：" + e.note : ""}`, plain: true });
     }
     const stepHTML = steps.map((s) => s.plain ? `<details open><summary>${esc(s.name)}</summary></details>`
@@ -309,7 +309,7 @@
     const body = {
       mcp: () => b.mcp.map((m) => item(`${esc(m.name)} ${pill(m.state, m.state === "已連線" ? "ok" : m.state === "連不上" ? "bad" : "")}`, m.description, (m.error ? `<p class="note bad">${esc(m.error)}</p>` : "") + tags(m.tools), sw("mcp", m.name, m.enabled, m.from && "disabled"))).join("") || "<p>沒有設定 MCP 伺服器。管理者在 mcp.json 加上。</p>",
       plugin: () => b.plugins.map((p) => item(`${esc(p.name)} <span class="muted">${esc(p.version)}</span>`, p.description, (p.error ? `<p class="note bad">載入失敗：${esc(p.error)}</p>` : "") + tags([...p.tools, ...p.skills.map((s) => "Skill " + s), ...(p.hooks ? [`${p.hooks} 個掛勾`] : [])]), sw("plugin", p.name, p.enabled, p.error && "disabled"))).join("") || "<p>沒有外掛。管理者把資料夾放進 plugins。</p>",
-      skill: () => b.skills.map((s) => item(`/${esc(s.id)}`, s.description, tags([s.source, ...s.files]), sw("skill", s.id, s.enabled))).join("") + (b.skill_errors || []).map((e) => `<p class="note bad">${esc(e.id)} 沒有載入：${esc(e.error)}</p>`).join("") || "<p>沒有 Skill。</p>",
+      skill: () => b.skills.map((s) => item(`/${esc(s.id)}`, s.description, tags([s.source, `${s.risk}風險：${s.risk_why.join("、")}`, ...s.files]), sw("skill", s.id, s.enabled))).join("") + (b.skill_errors || []).map((e) => `<p class="note bad">${esc(e.id)} 沒有載入：${esc(e.error)}</p>`).join("") || "<p>沒有 Skill。</p>",
       tool: () => b.tools.map((t) => item(`<code>${esc(t.name)}</code>`, t.description, `<div class="tags">${pill(EFFECT[t.effect][0], EFFECT[t.effect][1])}${pill(t.source)}</div>`)).join(""),
     }[tab]();
     const names = { mcp: "MCP 伺服器", plugin: "外掛", skill: "Skills", tool: "全部工具" };

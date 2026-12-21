@@ -10,6 +10,8 @@ class Choice:
     think: bool
     why: str
     auto: bool
+    reasoning: str = "none"      # 送給 /v1 的 reasoning_effort；空字串代表不送，用模型自己的預設
+    context: int = 0             # 這個模型的上下文上限；0 代表用整台共用的設定
 
 
 class Router:
@@ -24,6 +26,16 @@ class Router:
 
     def thinks(self, model: str) -> bool:
         return bool(self.rules["models"].get(model, {}).get("think"))
+
+    def context(self, model: str) -> int:
+        return int(self.rules["models"].get(model, {}).get("context", 0))
+
+    def reasoning(self, model: str, think: bool, effort: int = -1) -> str:
+        """gpt-oss 關不掉思考，只有 low／medium／high；其他模型用 none 關掉，不送就是打開。"""
+        levels = self.rules["models"].get(model, {}).get("levels")
+        if not levels:
+            return "" if think else "none"
+        return levels[0] if not think else levels[-1] if effort >= 3 else levels[len(levels) // 2]
 
     def pick(self, wanted: str, text: str, image: bool) -> Choice:
         if wanted and wanted != "auto":

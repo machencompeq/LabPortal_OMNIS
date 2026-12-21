@@ -17,7 +17,7 @@ const load = () => {
   try {
     return JSON.parse(readFileSync(new URL("./models.json", import.meta.url), "utf8"))
   } catch {
-    return { routes: [], fallback: "qwen3:14b" }
+    return { routes: [], fallback: "huihui_ai/gpt-oss-abliterated:20b" }
   }
 }
 

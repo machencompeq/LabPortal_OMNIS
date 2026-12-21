@@ -20,6 +20,28 @@
           "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"] },
           "limit": { "context": 16384, "output": 3072 }
         },
+        // 自動規則的預設，查檔、改檔、跑工具都用它。gpt-oss 關不掉思考，只有 low、medium、high
+        "huihui_ai/gpt-oss-abliterated:20b": {
+          "name": "gpt-oss 20B abliterated（做事）",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 16384, "output": 3072 },
+          "body": { "reasoning_effort": "low" }
+        },
+        // 同一個模型、想久一點。分成兩個名字，切換時不用重新載入顯卡
+        "huihui_ai/gpt-oss-abliterated:20b-think": {
+          "modelID": "huihui_ai/gpt-oss-abliterated:20b",
+          "name": "gpt-oss 20B abliterated（深思，較慢）",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 16384, "output": 4096 },
+          "body": { "reasoning_effort": "medium" }
+        },
+        // 原版。abliterated 版叫工具不穩時，用它比對
+        "gpt-oss:20b": {
+          "name": "gpt-oss 20B 原版",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 16384, "output": 3072 },
+          "body": { "reasoning_effort": "low" }
+        },
         // limit 一定要寫：不寫時 OpenCode 會當成 200K 上下文，實際只有 16K，長對話會被截掉
         "qwen3:14b": {
           "name": "Qwen3 14B（中文、程式）",
@@ -27,12 +49,17 @@
           "limit": { "context": 16384, "output": 3072 },
           "body": { "reasoning_effort": "none" }
         },
-        // 同一個模型、開思考。分成兩個名字，切換時不用重新載入顯卡
         "qwen3:14b-think": {
           "modelID": "qwen3:14b",
           "name": "Qwen3 14B（深思，較慢）",
           "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
           "limit": { "context": 16384, "output": 4096 }
+        },
+        "huihui_ai/qwen2.5-abliterate:14b": {
+          "name": "Qwen2.5 14B abliterated（中文問答）",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 16384, "output": 3072 },
+          "body": { "reasoning_effort": "none" }
         },
         "gemma4:12b": {
           "name": "Gemma 4 12B（看圖）",
@@ -43,11 +70,11 @@
     }
   },
 
-  // 標題、摘要也用地端模型，不會另外找雲端模型
+  // 標題、摘要也用地端模型，不會另外找雲端模型。跟主要模型用同一個：顯卡一次只放一個，用別的每次都要換
   "agents": {
-    "title": { "model": "omnis/qwen3:14b" },
-    "summary": { "model": "omnis/qwen3:14b" },
-    "compaction": { "model": "omnis/qwen3:14b" }
+    "title": { "model": "omnis/huihui_ai/gpt-oss-abliterated:20b" },
+    "summary": { "model": "omnis/huihui_ai/gpt-oss-abliterated:20b" },
+    "compaction": { "model": "omnis/huihui_ai/gpt-oss-abliterated:20b" }
   },
 
   // 一般權限：後面的規則蓋過前面。原生功能都保留，只是會先問。
@@ -66,6 +93,7 @@
     // 預設只公告實驗室的；要用自己的，在最後加一行 allow，例如 "resource": "my-*"
     { "action": "skill", "resource": "*", "effect": "deny" },
     { "action": "skill", "resource": "omnis-*", "effect": "allow" }
+    // __OMNIS_OPEN_SKILLS__ 安裝時補上採用過的開源 Skill：低風險直接用，中、高風險每次先問
   ],
 
   // 硬規則：專案設定與「一律允許」都蓋不掉

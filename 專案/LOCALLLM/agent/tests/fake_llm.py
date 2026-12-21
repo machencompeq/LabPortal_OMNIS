@@ -4,6 +4,7 @@
 全部做完後回「完成：」加上最後一個工具結果的開頭。其他文字直接回「收到：…」。
   GPUWAIT  先送兩行仲裁器的排隊心跳再開始回答
   GPUBUSY  送出仲裁器的「顯卡忙」錯誤
+  BADCALL  第一次回 500，模擬 Ollama 讀不懂 gpt-oss 寫的工具參數；BADCALLS 是每次都這樣
   FORGET   第一次直接回答，不查資料（測 Agent 會不會要求先讀檔）
 
 單獨執行：python fake_llm.py 8799
@@ -72,6 +73,8 @@ class Handler(BaseHTTPRequestHandler):
         SEEN.append(body)
         HEADERS.append(dict(self.headers))
         ask = " ".join(text_of(m["content"]) for m in body.get("messages", []) if m["role"] == "user")
+        if "BADCALLS" in ask or "BADCALL" in ask and not (len(SEEN) > 1 and SEEN[-2]["messages"] == body["messages"]):
+            return self._json(500, {"error": {"message": "error parsing tool call: raw='{\"path\":\"a\"}]', err=invalid character", "type": "api_error"}})
         out = decide(body)
         usage = {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}
         msg = {"role": "assistant", "content": out.get("text")}

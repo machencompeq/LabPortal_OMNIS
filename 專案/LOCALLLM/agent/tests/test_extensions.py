@@ -10,7 +10,8 @@ import httpx
 import pytest
 
 import fake_llm
-from conftest import Lab, call, running
+from conftest import ROOT, Lab, call, running
+from omnis_agent.config import Settings
 from omnis_agent.plugins import load_all
 from omnis_agent.server import create
 from omnis_agent.skills import discover
@@ -270,3 +271,61 @@ async def test_plugin_example_in_skill_really_works(tmp_path):
     (folder / "plugin.py").write_text(blocks["python"], encoding="utf-8")
     p = load_all(tmp_path)[0]
     assert not p.error and (p.tools or p.before or p.after), p.error
+
+
+# ── 開源 Skill 的風險 ──────────────────────────────────
+
+def _skill(folder, body, **files):
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(f"---\nname: {folder.name}\ndescription: 測試\n---\n{body}", encoding="utf-8")
+    for name, text in files.items():
+        (folder / name.replace("_", ".")).write_text(text, encoding="utf-8")
+    return folder
+
+
+@pytest.mark.parametrize("body,files,want", [
+    ("看完再寫。參考 https://example.com/guide", {}, "低"),
+    ("## 做法\n```bash\npython tool.py\n```", {}, "中"),
+    ("照著做", {"run_py": "print(1)"}, "中"),
+    ("照著做", {"data_bin": "x"}, "中"),
+    ("先跑 `npm install left-pad`", {}, "高"),
+    ("先讀 https://raw.githubusercontent.com/a/b/main/x.md", {}, "高"),
+    ("設好 OPENAI_API_KEY", {}, "高"),
+    ("照著做", {"run_sh": "git push origin main"}, "高"),
+])
+def test_risk(tmp_path, body, files, want):
+    from omnis_agent.skill_risk import assess
+    level, why = assess(_skill(tmp_path / "x", body, **files))
+    assert level == want and why
+
+
+async def test_open_skill_default(tmp_path):
+    """別人寫的 Skill：低風險直接能用；中、高風險要管理者打開過，重啟後還記得。"""
+    from omnis_agent.service import Service
+    _skill(tmp_path / "open" / "safe-one", "看完再寫")
+    _skill(tmp_path / "open" / "risky-one", "先跑 `npx something`")
+    s = Settings(base_url="http://127.0.0.1:9/v1", api_key="k", data_dir=tmp_path / "data", projects_file=tmp_path / "none.json",
+                 plugins_dir=tmp_path / "none", mcp_file=tmp_path / "none.json", open_skills_dir=tmp_path / "open")
+    for want in (False, True):
+        svc = Service(s)
+        await svc.start()
+        box = {x["id"]: x for x in svc.toolbox()["skills"]}
+        assert (box["safe-one"]["enabled"], box["safe-one"]["risk"]) == (True, "低") and box["omnis-notes"]["enabled"]
+        assert (box["risky-one"]["enabled"], box["risky-one"]["risk"]) == (want, "高") and ("risky-one" in svc.skills.catalog()) is want
+        await svc.toggle("skill", "risky-one", True, "boss")
+        await svc.stop()
+
+
+def test_open_list_matches_folder():
+    """清單說已採用的才可以在資料夾裡，而且授權要能轉放、內容要跟記下來的指紋一樣。"""
+    import importlib.util
+    root = ROOT.parent.parent.parent
+    spec = importlib.util.spec_from_file_location("openskill", root / "工具" / "開源skill.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    rows = m.load()["清單"]
+    used = {r["id"] for r in rows if r["狀態"] == "已採用"}
+    assert used == {p.name for p in m.OPEN.iterdir() if p.is_dir()}
+    for r in rows:
+        assert len(r["commit"]) == 40 and r["風險"] in m.LEVELS and r["原因"], r["id"]
+        assert r["id"] not in used or r["授權"] in m.FREE and m.stamp(m.OPEN / r["id"]) == r["指紋"], r["id"]

@@ -1,10 +1,11 @@
 """Skills：一個資料夾一份 SKILL.md。平常只讓模型看到名稱與說明，需要時才載入內文。"""
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
+from .skill_risk import assess
 from .tools import Tool
 from .workspace import ToolError, is_secret
 
@@ -19,6 +20,8 @@ class Skill:
     folder: Path
     body: str
     source: str
+    risk: str = "低"
+    risk_why: list[str] = field(default_factory=list)
 
     def files(self) -> list[str]:
         return [p.relative_to(self.folder).as_posix() for p in sorted(self.folder.rglob("*"))
@@ -50,7 +53,7 @@ def discover(folder: Path, source: str, errors: list | None = None) -> list[Skil
             if errors is not None:
                 errors.append({"id": sid, "source": source, "error": problem})
             continue
-        out.append(Skill(sid, str(meta.get("name", sid)), str(meta["description"]), file.parent, body, source))
+        out.append(Skill(sid, str(meta.get("name", sid)), str(meta["description"]), file.parent, body, source, *assess(file.parent)))
     return out
 
 

@@ -23,7 +23,7 @@
 | TOOL-03 | 課程知識鏈轉 SKILLS | [CourseSkills](CourseSkills/) | Portal 內開發 |
 | TOOL-04 | 地端 OCR 與掃描件結構化提取器 | [OCR](OCR/) | Portal 內開發 |
 | LEARNING-01 | NoteDistill（筆記蒸餾器） | [NoteDistill](NoteDistill/) | Portal 內開發 |
-| LEARNING-02 | SKILLS / PLUGIN 包 | [SkillsPlugin](SkillsPlugin/) | 捷徑 |
+| LEARNING-02 | SKILLS / PLUGIN 包 | [SkillsPlugin](SkillsPlugin/)，內容在 `LOCALLLM/skills` 與 `skills-open` | Portal 內開發 |
 | LEARNING-03 | 過去課程 SKILLS | [PastCourseSkills](PastCourseSkills/) | Portal 內開發 |
 | LEARNING-04 | EEClass 課程包與行事曆 | [EEClass](EEClass/) | 捷徑 |
 | LEARNING-05 | 計劃案 | [Proposals](Proposals/) | 捷徑 |

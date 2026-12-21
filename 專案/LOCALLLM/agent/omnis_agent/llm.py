@@ -51,11 +51,11 @@ class LLM:
         # 排隊最久 540 秒，讀取逾時要比它長；不走公司或學校的代理伺服器
         self.http = httpx2.AsyncClient(transport=GateTransport(), timeout=httpx2.Timeout(600, connect=15), headers=headers)
 
-    def chat(self, model: str, think: bool):
+    def chat(self, model: str, reasoning: str):
         # max_retries=0：顯卡忙的時候重試只會讓隊伍更長
         return ChatOpenAI(model=model, base_url=self.s.base_url, api_key=self.s.api_key, http_async_client=self.http, http_socket_options=(),
                           max_retries=0, streaming=True, stream_usage=True, use_responses_api=False, temperature=0.2,
-                          extra_body={"max_tokens": self.s.output_tokens} | ({} if think else {"reasoning_effort": "none"}))
+                          extra_body={"max_tokens": self.s.output_tokens} | ({"reasoning_effort": reasoning} if reasoning else {}))
 
     async def models(self) -> list[str]:
         r = await self.http.get(self.s.base_url + "/models", headers={"Authorization": f"Bearer {self.s.api_key}"}, timeout=10)

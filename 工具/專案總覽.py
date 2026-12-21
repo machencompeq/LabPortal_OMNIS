@@ -121,6 +121,29 @@ def build(data, cats, apps):
                 esc(now), '<span class="chip %s">%s</span>' % ({"運作中": "ok", "開發中": "go"}.get(a["status"], "no"), esc(a["status"]))))
         rows.append("</div>")
 
+    # 還沒做的系統：依五步的進度自動分堆，不另外手寫清單
+    piles = {"還沒開始": ("no", []), "規劃好，等你看設計": ("wait", []), "做了一部分": ("go", [])}
+    elsewhere, secret = [], 0
+    for a in apps:
+        st = data["應用階段"].get(a["id"])
+        if a["secret"]:
+            secret += 1
+        elif st:
+            s = st["步驟"]
+            if s.count("完成") < len(s):
+                key = "做了一部分" if s[2] != "未開始" else "規劃好，等你看設計" if s[0] == "完成" else "還沒開始"
+                piles[key][1].append((a, st["現在"]))
+        elif a["outside"]:
+            elsewhere.append(a["name"])
+        elif a["status"] != "運作中":
+            piles["還沒開始"][1].append((a, "只有資料夾，還沒寫規劃"))
+    left = "".join('<div class="pile %s"><h3>%s<span>%d</span></h3><ul>%s</ul></div>' % (
+        tone, esc(k), len(v), "".join('<li><b>%s <small>%s</small></b><span>%s</span></li>' % (
+            esc(a["name"]), a["id"], esc(now)) for a, now in v)) for k, (tone, v) in piles.items())
+    left_note = "另有 %d 個在自己的專案資料夾（%s），不在這裡追；%d 個機密應用不列。" % (
+        len(elsewhere), "、".join(elsewhere), secret)
+    left_n = sum(len(v) for _, v in piles.values())
+
     todo = "".join('<tr data-w="%s"><td><b>%s</b></td><td>%s%s</td><td>%s</td><td>%s</td></tr>' % (
         esc(t["誰"]), esc(t["誰"]), esc(t["做"]),
         '<small class="hold">要等：%s</small>' % esc(t["等"]) if t.get("等") else "",
@@ -157,6 +180,7 @@ def build(data, cats, apps):
         "@@更新@@": esc(data["更新"]), "@@設計@@": urllib.parse.quote(DESIGN), "@@目錄@@": "".join(nav),
         "@@上線@@": str(live), "@@應用數@@": str(len(apps)), "@@等看@@": str(wait), "@@你的@@": str(mine),
         "@@決定數@@": str(len(data["決定"])), "@@文件數@@": str(len(docs)), "@@應用@@": "".join(rows),
+        "@@還沒做@@": left, "@@還沒做說明@@": esc(left_note), "@@還沒做數@@": str(left_n),
         "@@篩選@@": filt, "@@待辦@@": todo, "@@決定@@": decide, "@@文件表@@": "".join(table), "@@全文@@": arts,
     }.items():
         page = page.replace(key, val)
@@ -240,6 +264,15 @@ td small { color:var(--soft); font-size:13px; }
 .doc code { font-family:Consolas,ui-monospace,monospace; font-size:.9em; background:#EFF2F5; padding:1px 5px; border-radius:4px; }
 .doc pre { background:#EFF2F5; padding:14px 16px; border-radius:8px; overflow-x:auto; line-height:1.5; } .doc pre code { background:none; padding:0; overflow-wrap:normal; }
 .doc hr { display:none; } .doc img { max-width:100%; }
+.piles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:start; }
+.pile { background:var(--panel); border:1px solid var(--rule); border-top:4px solid var(--no); border-radius:12px; }
+.pile.wait { border-top-color:#E08A1E; } .pile.go { border-top-color:var(--go); }
+.pile h3 { display:flex; justify-content:space-between; align-items:baseline; font-size:16px; margin:0; padding:12px 18px 8px; }
+.pile h3 span { font-size:24px; font-weight:600; color:var(--soft); }
+.pile ul { list-style:none; margin:0; padding:0; }
+.pile li { padding:9px 18px; border-top:1px solid var(--rule); }
+.pile li b { display:block; font-weight:600; line-height:1.4; } .pile li b small { color:var(--soft); font-size:13px; font-weight:400; white-space:nowrap; }
+.pile li span { display:block; color:var(--soft); font-size:14px; line-height:1.5; }
 .bar { display:none; } .foot { max-width:1080px; margin:36px auto 0; color:var(--soft); font-size:13px; }
 @media (max-width:980px) {
   .shell { display:block; }
@@ -247,7 +280,7 @@ td small { color:var(--soft); font-size:13px; }
   .bar button { min-height:44px; font:inherit; padding:6px 16px; border:1px solid #8A95A1; border-radius:8px; background:var(--panel); color:var(--ink); }
   nav { display:none; position:fixed; inset:57px 0 0 0; height:auto; z-index:6; border:0; } nav.open { display:block; }
   nav li a { min-height:44px; } html { scroll-padding-top:70px; }
-  .top { grid-template-columns:1fr 1fr 1fr; } .top .design { grid-column:1/-1; }
+  .top { grid-template-columns:1fr 1fr 1fr; } .top .design { grid-column:1/-1; } .piles { grid-template-columns:1fr; }
   .app { grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; } .app .nm { order:1; } .app .chip { order:2; } .app .steps { order:3; grid-column:1/-1; } .app .now { order:4; grid-column:1/-1; } .steps.none { display:none; }
 }
 @media (max-width:640px) {
@@ -267,7 +300,7 @@ td small { color:var(--soft); font-size:13px; }
   <input id="q" type="search" placeholder="搜尋文件內容" aria-label="搜尋文件內容">
   <p id="none" class="upd" hidden style="padding-top:12px">找不到，換個詞試試。</p>
   <div data-home><h2>總覽</h2><ul>
-    <li><a href="#home">專案現況</a></li><li><a href="#apps">應用進度</a></li><li><a href="#todo">待辦</a></li><li><a href="#decide">要你決定</a></li><li><a href="#docs">文件進度</a></li>
+    <li><a href="#home">專案現況</a></li><li><a href="#left">還沒做的系統</a></li><li><a href="#apps">應用進度</a></li><li><a href="#todo">待辦</a></li><li><a href="#decide">要你決定</a></li><li><a href="#docs">文件進度</a></li>
     <li><a href="@@設計@@" target="_blank">介面設計（另開）</a></li>
   </ul></div>
   <div id="list">@@目錄@@</div>
@@ -282,6 +315,9 @@ td small { color:var(--soft); font-size:13px; }
     <a href="#decide"><b>@@決定數@@</b><span>題要你決定</span></a>
     <a href="#apps"><b>@@上線@@<small>／@@應用數@@</small></b><span>個應用已上線</span></a>
   </div>
+  <section id="left"><h2>還沒做的系統</h2><p class="hint">共 @@還沒做數@@ 個，依進度分三堆，從應用進度自動算出來。</p>
+    <div class="piles">@@還沒做@@</div><p class="hint" style="margin-top:10px">@@還沒做說明@@</p>
+  </section>
   <section id="todo"><h2>待辦</h2><p class="hint">從上往下做。</p>
     <div class="filter" role="group" aria-label="誰要做">@@篩選@@</div>
     <div class="tw"><table class="flat"><thead><tr><th>誰</th><th>做什麼</th><th>應用</th><th>怎樣算完成</th></tr></thead><tbody id="rows">@@待辦@@</tbody></table></div>

@@ -4,6 +4,7 @@
 """
 import asyncio
 import json
+import re
 
 import httpx
 import pytest
@@ -195,20 +196,47 @@ async def test_skills(lab):
 
 # ── 模型與顯卡 ─────────────────────────────────────────
 
+OSS = "huihui_ai/gpt-oss-abliterated:20b"
+
+
 def test_router():
     r = Router(Settings().models_file)
-    assert (r.pick("auto", "你好", False).model, r.pick("auto", "你好", False).think) == ("huihui_ai/qwen2.5-abliterate:14b", False)
-    assert r.pick("auto", "為什麼會慢", False).model == "huihui_ai/qwen2.5-abliterate:14b" and r.pick("auto", "這是什麼", True).model == "gemma4:12b"
+    assert (r.pick("auto", "你好", False).model, r.pick("auto", "你好", False).think) == (OSS, False)
+    assert r.pick("auto", "為什麼會慢", False).model == OSS and r.pick("auto", "為什麼會慢", False).think
+    assert r.pick("auto", "這是什麼", True).model == "gemma4:12b"
     assert r.pick("qwen3:14b-think", "x", False).think
     with pytest.raises(ValueError):
         r.pick("gpt-9", "x", False)
+    # gpt-oss 關不掉思考，只收三個等級；其他模型用 none 關
+    assert [r.reasoning(OSS, *a) for a in ((False, 0), (False, 1), (True, 2), (True, 3), (True, -1))] == ["low", "low", "medium", "high", "medium"]
+    assert (r.reasoning("qwen3:14b", False), r.reasoning("qwen3:14b", True)) == ("none", "")
+
+
+def test_opencode_has_every_model():
+    """自動選到的模型，OpenCode 設定裡一定要有；不然選「自動」就會失敗。"""
+    home = Settings().models_file.parent / "opencode"
+    conf = re.sub(r"^\s*//.*$|(?<=[\s,])// .*$", "", (home / "opencode.jsonc").read_text(encoding="utf-8"), flags=re.M)
+    conf = json.loads(conf)
+    have, rules = conf["providers"]["omnis"]["models"], json.loads(Settings().models_file.read_text(encoding="utf-8"))
+    want = {rules["fallback"], *(r["model"] + ("-think" if r.get("think") else "") for r in rules["routes"])}
+    assert want <= set(have) and set(rules["models"]) <= {m.get("modelID", k) for k, m in have.items()}
+    for name, m in have.items():
+        levels = rules["models"].get(m.get("modelID", name), {}).get("levels")
+        assert not levels or m["body"]["reasoning_effort"] in levels, name
+        assert m["limit"]["context"] == rules["models"].get(m.get("modelID", name), {}).get("context", Settings().context_tokens), name
+    # 標題、摘要跟主要模型用同一個，不然每次都要換模型
+    assert {a["model"] for a in conf["agents"].values()} == {"omnis/" + rules["fallback"]}
 
 
 async def test_auto_model_on_the_wire(lab):
     await lab.ask("你好")
-    assert fake_llm.SEEN[-1]["model"] == "huihui_ai/qwen2.5-abliterate:14b" and fake_llm.SEEN[-1]["reasoning_effort"] == "none"
+    assert fake_llm.SEEN[-1]["model"] == OSS and fake_llm.SEEN[-1]["reasoning_effort"] == "low"
     await lab.ask("分析這段程式")
-    assert fake_llm.SEEN[-1]["model"] == "huihui_ai/qwen2.5-abliterate:14b"   # 新模型沒有思考模式，深思規則也關思考
+    assert fake_llm.SEEN[-1]["model"] == OSS and fake_llm.SEEN[-1]["reasoning_effort"] == "medium"
+    await lab.ask("嗨", model=OSS, effort=3)
+    assert fake_llm.SEEN[-1]["reasoning_effort"] == "high"
+    await lab.ask("嗨", model="qwen3:14b", effort=1)
+    assert fake_llm.SEEN[-1]["reasoning_effort"] == "none"
     t = await lab.ask("這張圖", images=[PNG])
     assert fake_llm.SEEN[-1]["model"] == "gemma4:12b" and "image_url" in json.dumps(fake_llm.SEEN[-1])
     await lab.ask("左邊那個呢", session=t["session"])               # 追問圖片，繼續用看得懂圖的模型
@@ -304,3 +332,38 @@ async def test_page_is_served(lab):
     assert "app.js" in (await lab.http.get("/agent/")).text
     assert (await lab.http.get("/agent/app.js")).headers["content-type"].startswith("text/javascript")
     assert (await lab.http.get("/agent/projects.json")).status_code == 404
+
+
+# ── gpt-oss 的毛病 ─────────────────────────────────────
+
+async def test_bad_tool_call_is_retried(lab):
+    """Ollama 讀不懂模型寫的工具參數會回 500，重問一次就好；一直壞就停，不能沒完沒了。"""
+    t = await lab.ask("BADCALL\n" + call("read_project_file", path="app.py"))
+    assert t["status"] == "done" and "排隊上限" in t["answer"]
+    assert [e["event"] for e in lab.svc.store.events(t["task_id"])].count("retry") >= 1
+    fake_llm.SEEN.clear()
+    t = await lab.ask("BADCALLS")
+    assert t["status"] == "failed" and len(fake_llm.SEEN) == 3
+
+
+async def test_messy_tool_name(lab):
+    from omnis_agent.graph import tool_name
+    assert [tool_name(x) for x in ("functions.edit_file<|channel|>commentary", "edit_file", None)] == ["edit_file", "edit_file", ""]
+    t = await lab.ask(call("functions.read_project_file<|channel|>json", path="app.py"))
+    assert "排隊上限" in t["answer"] and not t["denied"]
+
+
+def test_toolcheck(capsys):
+    """假模型只會講話不會叫工具，所以要用工具的題目應該全部沒過，不用工具的要過。"""
+    from omnis_agent import toolcheck
+    srv, url = fake_llm.start()
+    try:
+        assert toolcheck.main(Settings(base_url=url, api_key="k"), [OSS, "qwen3:14b-think"], 1) == 1
+    finally:
+        srv.shutdown()
+    out = capsys.readouterr().out
+    assert out.count("沒過  0/1") == 8 and out.count("過  1/1") == 4, out
+    assert toolcheck.main(Settings(), ["沒有這個"], 1) == 2
+    ok = {c.name: c.ok for c in toolcheck.CASES}
+    edit = [{"name": "edit_file", "args": {"path": "app.py", "old": "LIMIT = 5", "new": "LIMIT = 8"}}]
+    assert ok["讀完接著改"](edit, "") and not ok["讀完接著改"]([], "改好了") and not ok["做完會收尾"](edit, "")

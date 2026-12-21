@@ -65,9 +65,10 @@ $env:OMNIS_LLM_API_KEY  = Read-Host "金鑰"
    打開 Portal 的對話頁，重新整理。輸入框下面會多一個「一般對話」按鈕，按它登入、選專案，問「這個專案在做什麼？」。
    再開一個一般對話問「今天有什麼新聞？」，答案下面要列出讀過的網頁。
 
-5. **跑基準**，通過 8 題以上才開放給其他人
+5. **檢查模型並跑基準**。`toolcheck` 看會不會好好叫工具（幾分鐘），過了再跑基準；通過 8 題以上才開放給其他人
 
    ```bash
+   docker exec omnis-agent python -m omnis_agent toolcheck
    docker exec omnis-agent python -m omnis_agent bench --label first
    ```
 
@@ -143,14 +144,25 @@ omnis_machen_llm_opencode-nb_…    只給筆電上的 OpenCode
 | 想加 | 放哪 | 範例 |
 |---|---|---|
 | 一套做事方法 | `../skills/<名稱>/SKILL.md` | `omnis-notes` |
+| 別人寫的 Skill | `../skills-open/`，用 `python 工具/開源skill.py` 採用，分風險等級 | 見 `專案/SkillsPlugin/README.md` |
 | 現成的外部工具 | `mcp.json` | `omnis` |
 | 自己寫的工具，或在存檔前後做事 | `plugins/<名稱>/` | `zh-tw` |
 | 新的 Agent | `agents/<名稱>.md` | `ask`、`build`、`ops` |
 | 自動選模型規則 | `../models.json` | 看圖、深思、一般 |
 
-改完要重啟服務。`skills`、`mcp.json`、`plugins`、`agents` 和 `models.json` 都包在映像檔裡，VM 上要 `docker compose up -d --build`。
+改完要重啟服務。`skills`、`skills-open`、`mcp.json`、`plugins`、`agents` 和 `models.json` 都包在映像檔裡，VM 上要 `docker compose up -d --build`。
+
+## 模型
+
+自動選模型的預設是 `huihui_ai/gpt-oss-abliterated:20b`，看圖換 `gemma4:12b`。規則在 `../models.json`，OpenCode 共用。
+
+- gpt-oss 關不掉思考，只收 `low`、`medium`、`high`。對話頁的思考程度：快與一般是 `low`，深入是 `medium`，最深是 `high`。
+- 它偶爾把工具參數寫壞，Ollama 會直接回 500（ollama#17638）。Agent 會請它重寫，最多兩次。
+- 換模型前先比較：`python -m omnis_agent toolcheck --model A --model B`，每題要對八成以上。
+- 一個模型在主機上另外設了比較大的上下文時，在 `models.json` 那一筆加 `"context"`，並改 `../opencode/opencode.jsonc` 的 `limit`。測試會檢查兩邊一致。
 
 ## 還沒驗證的
+
 
 - 真的模型：測試用的是假模型，流程對，答題品質要看第 5、6 步的基準。
 - 搜尋服務（SearXNG）：設定寫好了，還沒跑過。維基百科、論文索引與讀網頁用真的網站試過。

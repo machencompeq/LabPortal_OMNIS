@@ -1,17 +1,17 @@
 {
-  "說明": "自動選模型的規則。OpenCode 外掛與 Agent 服務共用這一份。由上往下比對，第一條符合的就用；顯卡一次只載一個模型，所以規則盡量留在同一個模型，只有看圖才換。",
-  "_還原": "2026-12-17 預設模型由 qwen3:14b 換成 huihui_ai/qwen2.5-abliterate:14b。還原：把下面 routes 的「一般」「深思」與 fallback 改回 qwen3:14b（深思 think 改回 true），其餘不用動。舊值：一般 qwen3:14b think=false；深思 qwen3:14b think=true；fallback qwen3:14b。",
+  "說明": "自動選模型的規則。OpenCode 外掛與 Agent 服務共用這一份，都是要用工具做事的地方；Portal 一般對話的模型清單在 portal/content/TOOL-01.js。由上往下比對，第一條符合的就用；顯卡一次只載一個模型，所以規則盡量留在同一個模型，只有看圖才換。levels 是模型只收的思考等級，由低到高；沒寫的模型用 none 關思考。context 是這個模型在主機上另外設過的上下文，沒寫就是共用的 16384。",
+  "_還原": "2026-12-21 自動選的模型換成 huihui_ai/gpt-oss-abliterated:20b。還原：把下面 routes 的「一般」「深思」與 fallback 改成 huihui_ai/qwen2.5-abliterate:14b（深思 think 改 false）。更早之前是 qwen3:14b（深思 think=true）。OpenCode 的標題、摘要模型在 opencode/opencode.jsonc，要一起改。",
   "models": {
     "huihui_ai/qwen2.5-abliterate:14b": { "label": "Qwen2.5 14B abliterated", "use": "中文、一般問答（無思考模式）", "vision": false, "think": false },
     "qwen3:14b": { "label": "Qwen3 14B", "use": "中文、程式、工具呼叫", "vision": false, "think": true },
     "gemma4:12b": { "label": "Gemma 4 12B", "use": "看圖", "vision": true, "think": false },
-    "gpt-oss:20b": { "label": "gpt-oss 20B", "use": "推理、英文、程式（手動選用，不在自動規則裡）", "vision": false, "think": true },
-    "huihui_ai/gpt-oss-abliterated:20b": { "label": "gpt-oss 20B abliterated", "use": "推理、英文、程式（手動選用，不在自動規則裡）", "vision": false, "think": true }
+    "gpt-oss:20b": { "label": "gpt-oss 20B", "use": "推理、英文、程式", "vision": false, "think": true, "levels": ["low", "medium", "high"] },
+    "huihui_ai/gpt-oss-abliterated:20b": { "label": "gpt-oss 20B abliterated", "use": "查檔、改檔、跑工具（自動規則的預設）", "vision": false, "think": true, "levels": ["low", "medium", "high"] }
   },
   "routes": [
     { "id": "看圖", "when": { "image": true }, "model": "gemma4:12b", "think": false, "why": "內容有圖片" },
-    { "id": "深思", "when": { "keywords": ["為什麼", "分析", "規劃", "設計", "除錯", "找出原因", "比較", "重構", "審查", "證明", "debug", "refactor", "review"] }, "model": "huihui_ai/qwen2.5-abliterate:14b", "think": false, "why": "需要推理的問題（新模型沒有思考模式）" },
-    { "id": "一般", "when": {}, "model": "huihui_ai/qwen2.5-abliterate:14b", "think": false, "why": "一般問答" }
+    { "id": "深思", "when": { "keywords": ["為什麼", "分析", "規劃", "設計", "除錯", "找出原因", "比較", "重構", "審查", "證明", "debug", "refactor", "review"] }, "model": "huihui_ai/gpt-oss-abliterated:20b", "think": true, "why": "需要推理的問題" },
+    { "id": "一般", "when": {}, "model": "huihui_ai/gpt-oss-abliterated:20b", "think": false, "why": "一般任務" }
   ],
-  "fallback": "huihui_ai/qwen2.5-abliterate:14b"
+  "fallback": "huihui_ai/gpt-oss-abliterated:20b"
 }

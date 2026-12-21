@@ -48,7 +48,7 @@ window.OMNIS_APPS = [
     brief: "自架大型語言模型，OpenAI 相容 API；先做 Portal 對話，之後接 OpenCode",
     status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/v1",
     tags: ["LLM", "LangChain", "OpenCode", "API", "Agent"], deps: [],
-    confidential: false, updated: "2026-12-15", note: "需 API key；只限校內", content: "content/TOOL-01.js?v=20261218b" },
+    confidential: false, updated: "2026-12-15", note: "需 API key；只限校內", content: "content/TOOL-01.js?v=20261221a" },
 
   { id: "TOOL-02", cat: "TOOL", name: "VoxLink（聲鏈）",
     brief: "Voice eXtraction & Linkage：錄音轉成逐字稿",
@@ -76,10 +76,10 @@ window.OMNIS_APPS = [
     confidential: false, updated: "2026-12-14", note: "", content: "content/LEARNING-01.js" },
 
   { id: "LEARNING-02", cat: "LEARNING", name: "SKILLS / PLUGIN 包",
-    brief: "實驗室自製的 Skill 與 Plugin 套件庫",
-    status: "規劃中", owner: "", url: "",
-    tags: ["SKILL", "PLUGIN"], deps: [],
-    confidential: false, updated: "2026-12-14", note: "" },
+    brief: "自己寫的，和依風險等級整理的開源 Skill",
+    status: "開發中", owner: "", url: "",
+    tags: ["SKILL", "PLUGIN", "開源"], deps: ["TOOL-01"],
+    confidential: false, updated: "2026-12-21", note: "", content: "content/LEARNING-02.js?v=20261221a" },
 
   { id: "LEARNING-03", cat: "LEARNING", name: "過去課程 SKILLS",
     brief: "歷年課程已轉成 SKILL 的知識包，可直接掛載",

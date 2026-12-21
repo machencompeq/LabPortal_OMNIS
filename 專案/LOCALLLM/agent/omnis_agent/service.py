@@ -59,6 +59,7 @@ class Service:
         for t in builtin() + self.skills.tools() + self.web.tools():
             self.registry.add(t)
         self.skills.add(discover(self.s.skills_dir, "實驗室", self.skills.errors))
+        self.skills.add(discover(self.s.open_skills_dir, "開源", self.skills.errors))
         state = self.store.toggles()
         if self.s.mcp_file.exists():
             for name, cfg in json.loads(self.s.mcp_file.read_text(encoding="utf-8")).get("servers", {}).items():
@@ -72,6 +73,8 @@ class Service:
             if not server.origin:
                 server.enabled = state.get(("mcp", name), server.enabled)
         self.skills.off = {n for (k, n), on in state.items() if k == "skill" and not on}
+        # 別人寫的、又會跑指令或連外的，管理者打開過才能用
+        self.skills.off |= {s.id for s in self.skills.all.values() if s.source == "開源" and s.risk != "低" and not state.get(("skill", s.id))}
         self._saver = AsyncSqliteSaver.from_conn_string(str(self.s.data_dir / "checkpoints.db"))
         self._checkpoints = await self._saver.__aenter__()
         self.graph = g.build(self.s, self.llm, self._checkpoints)
@@ -321,7 +324,8 @@ class Service:
         if project.industry:                          # 產學專案：不掛 MCP、不連外
             tools = [x for x in tools if not x.source.startswith("MCP") and x.effect != "network"]
         active = [p for p in self.plugins if p.on]
-        return g.Run(agent, Ctx(project, t["owner"]), level, Choice(t["model"], t["think"], t["why"], True), tools,
+        return g.Run(agent, Ctx(project, t["owner"]), level, Choice(t["model"], t["think"], t["why"], True, self.router.reasoning(t["model"], t["think"], t["effort"]),
+                                                                           self.router.context(t["model"])), tools,
                      self.skills.catalog() if "load_skill" in agent.tools else "", self.router.vision(t["model"]),
                      lambda kind, data: self.emit(t["task_id"], kind, data),
                      [h for p in active for h in p.before], [h for p in active for h in p.after], web, t["mode"],
@@ -394,7 +398,7 @@ class Service:
             "plugins": [{"name": p.name, "version": p.version, "description": p.description, "enabled": p.on, "error": p.error,
                          "tools": [t.name for t in p.tools], "skills": [s.id for s in p.skills], "mcp": list(p.mcp),
                          "hooks": len(p.before) + len(p.after)} for p in self.plugins],
-            "skills": [{"id": s.id, "name": s.name, "description": s.description, "source": s.source, "files": s.files(),
+            "skills": [{"id": s.id, "name": s.name, "description": s.description, "source": s.source, "risk": s.risk, "risk_why": s.risk_why, "files": s.files(),
                         "enabled": s.id not in self.skills.off} for s in self.skills.all.values()],
             "skill_errors": self.skills.errors,
             "web_source": self.web.source,

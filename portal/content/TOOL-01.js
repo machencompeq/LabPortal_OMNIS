@@ -26,10 +26,10 @@ window.OMNIS_CONTENT = window.OMNIS_CONTENT || {};
         system: "你是實驗室的助理，用台灣繁體中文回答。你本身不會產生圖片；使用者想生圖時，請他打開輸入框裡的「生圖」開關，再輸入想要的畫面描述送出，由實驗室的地端生圖模型產生。",
         projectBudget: 24000 },
       { kind: "records", label: "模型", hint: "顯卡上同時只放一個，換模型要等幾秒；閒置 5 分鐘自動卸載", items: [
-        { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "約 12 GB", status: "已修好，可在對話選單選用（2026-12-18）", tags: ["推理"],
+        { title: "gpt-oss:20b", date: "2026-12-14", path: ["Ollama"], vram: "約 12 GB", status: "可在對話選單選用", tags: ["推理"],
           summary: "推理、英文、寫程式、agent。MoE，每個 token 只用 3.6B 參數，約 90 tok/s。中文較弱。之前間歇崩潰（CUDA 302）是主機記憶體承諾額度不足，不是顯卡問題。" },
-        { title: "huihui_ai/gpt-oss-abliterated:20b", date: "2026-12-18", path: ["Ollama"], vram: "約 12 GB", status: "可在對話選單選用", tags: ["推理"],
-          summary: "gpt-oss 20B 的 abliterated 版（移除拒答機制），速度與 gpt-oss 相同。" },
+        { title: "huihui_ai/gpt-oss-abliterated:20b", date: "2026-12-18", path: ["Ollama"], vram: "約 12 GB", status: "Agent 與 OpenCode 的預設", tags: ["推理", "Agent"],
+          summary: "gpt-oss 20B 的 abliterated 版（移除拒答機制），速度與 gpt-oss 相同。查檔、改檔、跑工具用它；叫工具穩不穩要在主機上跑 toolcheck 確認。" },
         { title: "huihui_ai/qwen2.5-abliterate:14b", date: "2026-12-17", path: ["Ollama"], vram: "約 9.0 GB＋上下文（實測載入後 12.3 GB）", status: "網站對話預設", tags: ["中文"],
           summary: "Qwen2.5 14B 的 abliterated 版（移除拒答機制），Q4 量化，100% 跑在 GPU。中文回答正常，沒有思考模式，對話頁的「思考程度」對它只會多查幾輪。" },
         { title: "qwen3:14b", date: "2026-12-14", path: ["Ollama"], vram: "約 9.3 GB＋上下文", status: "已安裝", tags: ["中文"],

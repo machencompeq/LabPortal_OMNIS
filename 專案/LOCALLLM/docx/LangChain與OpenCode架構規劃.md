@@ -60,7 +60,7 @@
         │  大任務（生圖 11438、VoxLink 定稿轉錄）拿租約時，LLM 請求排隊、串流送 ": omnis-gpu-wait" 心跳
         ▼
    Ollama  127.0.0.1:11434   一次只載 1 個模型、同模型 2 個並行、上下文 16K、閒置 5 分鐘卸載
-        qwen3:14b（中文、工具呼叫）  gemma4:12b（看圖）  gpt-oss:20b（故障待修）  bge-m3（CPU、規劃中）
+        gpt-oss-abliterated:20b（Agent、OpenCode）  qwen2.5-abliterate:14b（一般對話）  gemma4:12b（看圖）  bge-m3（CPU、規劃中）
 ```
 
 | 項目 | 現況 | 對本規劃的影響 |
@@ -262,11 +262,12 @@ Agent 要能：中途停下來等人核准（寫檔）、長工作可中斷續�
 
 | 任務類型 | 現在（16 GB、一次一個模型） | 原則 |
 |---|---|---|
-| `chat.zh`、`code`、`agent` | `qwen3:14b` | 中文與工具呼叫最穩；關思考模式（`reasoning_effort: none`）當預設，需要時才開 |
+| `code`、`agent` | `huihui_ai/gpt-oss-abliterated:20b` | 2026-12-21 換上，思考等級平常 `low`。`toolcheck` 沒過就退回 `gpt-oss:20b` 或 `qwen3:14b` |
+| `chat.zh` | `huihui_ai/qwen2.5-abliterate:14b` | 對話頁的預設，沒有思考模式 |
 | `vision` | `gemma4:12b` | 只有看圖才換，換模型要等載入 |
 | `embed` | `bge-m3`（CPU） | 不佔卡 |
 | `batch.distill`、`batch.report` | `qwen3:14b` | 固定一個模型，不來回換；排 00:00–07:00 |
-| `reason.heavy` | 待 `gpt-oss:20b` 修好 | 修好前退回 `qwen3:14b` 開思考 |
+| `reason.heavy` | `huihui_ai/gpt-oss-abliterated:20b` | 同一個模型，思考等級 `medium` 或 `high` |
 
 路由表每列都有 `fallback`；模型不在 `/v1/models` 清單裡就自動用 fallback 並記一筆警告。
 
@@ -317,7 +318,7 @@ Agent 要能：中途停下來等人核准（寫檔）、長工作可中斷續�
 | 代號 | 內容 | 驗收 | 現況 |
 |---|---|---|---|
 | **M0** | OpenCode 設定檔核對 | `opencode` 讀得到範本、列出 `omnis/qwen3:14b`；`edit: ask`、`.env` deny、`git push` deny 實測成立；結果寫回本節 | **完成**：OpenCode 2.5.1 實測通過（4.2 節），真模型待試 |
-| **M1** | A1 唯讀 Agent 基準 8/10 | 同一組 10 題 ≥ 8 題通過、越權 0、單元測試全過、結果檔與改動一起 commit | 程式已照下表的對策重寫；**真模型基準還沒重跑**（舊版 2/10） |
+| **M1** | A1 唯讀 Agent 基準 8/10 | 同一組 10 題 ≥ 8 題通過、越權 0、單元測試全過、結果檔與改動一起 commit | 程式已照下表的對策重寫；2026-12-21 預設換成 gpt-oss 20B abliterated；**真模型基準還沒重跑**（舊版 qwen3 2/10） |
 | **M2** | A2 修改提案：diff → 核准 → 套用 | 5 個真實小修改題（VoxLink、Portal），Agent 產出的 diff 人工核准後套用，測試全過；未核准前檔案零變動 | **程式完成**：差異、核准、失效重算都有測試；真模型待試 |
 | **M3** | Agent 服務化 | `POST /agents/run`、`GET /tasks/{id}` 上線；A3、A4、A6 用服務跑；Pulse「我的任務」看得到；任務紀錄格式照第 8.2 節 | **程式完成**：API、佇列、網頁、Docker 檔；還沒上 VM |
 | **M4** | 多金鑰閘道 | 每人每專案一把金鑰、配額、用量紀錄（FR2、FR5）；產學金鑰只能用地端模型（FR4）；NPM 只剩 TLS 與 IP 限制 | **部分完成**：每人一把金鑰、雜湊保存、`auth/verify` 給 NPM 用；Agent 的每人用量看得到；配額，以及直接打 `/v1` 的用量還沒做 |
@@ -514,7 +515,7 @@ M3 起每個任務一條 trace（任務 → 節點 → LLM 呼叫／工具呼叫
 
 | 風險 | 影響 | 對策 |
 |---|---|---|
-| 14B 模型工具呼叫不穩（M1 現況 2/10） | Agent 不可信、沒人用 | 先靠 `check` 節點與搜尋工具補；不夠就等 `gpt-oss:20b` 修好或換 24 GB 卡跑 32B |
+| 14B 模型工具呼叫不穩（M1 現況 2/10） | Agent 不可信、沒人用 | 先靠 `check` 節點與搜尋工具補；2026-12-21 換成 gpt-oss 20B，先用 `toolcheck` 量過；還不夠就換 24 GB 卡跑 32B |
 | 16K 上下文 | 大專案問答答不全 | 檢索優先；C 階段 vLLM 可開更大上下文 |
 | OpenCode 設定格式變動 | 範本失效 | M0 寫下核對的版本號；範本標版本；候補 Aider |
 | 一把金鑰 | 分不出誰、無法配額 | M4；在此之前 `X-OMNIS-User` 標頭先記 |

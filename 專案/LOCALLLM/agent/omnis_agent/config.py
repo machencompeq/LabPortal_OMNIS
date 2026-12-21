@@ -59,6 +59,8 @@ class Settings:
     agents_dir: Path = HERE / "agents"
     plugins_dir: Path = field(default_factory=lambda: Path(_env("OMNIS_AGENT_PLUGINS", str(HERE / "plugins"))))
     skills_dir: Path = field(default_factory=lambda: Path(_env("OMNIS_AGENT_SKILLS", str(LLM_DIR / "skills"))))
+    # 別人寫的 Skill，由 工具/開源skill.py 採用後放進來
+    open_skills_dir: Path = field(default_factory=lambda: Path(_env("OMNIS_AGENT_OPEN_SKILLS", str(LLM_DIR / "skills-open"))))
     models_file: Path = LLM_DIR / "models.json"
     web_dir: Path = HERE / "web"
     context_tokens: int = field(default_factory=lambda: int(_env("OMNIS_LLM_CONTEXT", "16384")))

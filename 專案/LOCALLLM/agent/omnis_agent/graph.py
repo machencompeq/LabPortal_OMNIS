@@ -6,6 +6,7 @@
 """
 import hashlib
 import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ COMMON = ("一律用繁體中文（台灣用語）回答。簡短、直接。工
           "工具被拒絕時，照實告訴使用者，不要繞路。不要請使用者提供金鑰或密碼。")
 
 REFUSED = "使用者拒絕了這個動作。"
+BAD_CALL = "error parsing tool call"
 WEB = ("這次可以連網，今天是 {today}。專案裡的事查專案；外面的、會變的、你不確定的，先用 web_search 找，再用 web_fetch 讀一到三個網頁，讀過才寫進答案。"
        "寫出是哪個網站說的。網頁說法不一致就都寫出來。網頁沒寫的不要猜。")
 
@@ -45,6 +47,11 @@ def asks(mode: str, tool: Tool, ctx: Ctx, args: dict) -> bool:
         return mode == "manual" or not (tool.auto and tool.auto(ctx, args))
     free = {"edits": ("write",), "auto": ("write", "exec")}.get(mode, ())
     return not (tool.source == "內建" and tool.effect in free)
+
+
+def tool_name(name: str | None) -> str:
+    """gpt-oss 有時會把自己的格式記號混進工具名稱，例如 functions.edit_file<|channel|>commentary。"""
+    return re.sub(r"<\|.*", "", name or "", flags=re.S).strip().removeprefix("functions.")
 
 
 def known_urls(messages: list) -> set[str]:
@@ -161,23 +168,31 @@ def build(settings: Settings, llm, checkpointer):
         system = "\n\n".join(filter(None, [run.agent.prompt, COMMON, f"專案：{run.ctx.project.name}",
                                            WEB.format(today=datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")) if run.web else "", PLAN if run.mode == "plan" else "", run.skills_text,
                                            "已經查夠多次了，現在用手上的資料直接回答。" if last_step else ""]))
-        budget = settings.context_tokens - settings.output_tokens - estimate(system) - estimate(json.dumps(schemas, ensure_ascii=False)) - 200
+        budget = (run.choice.context or settings.context_tokens) - settings.output_tokens - estimate(system) - estimate(json.dumps(schemas, ensure_ascii=False)) - 200
         prompt = [SystemMessage(system), *fit(state["messages"], max(budget, 1000), run.vision)]
-        chat = llm.chat(run.choice.model, run.choice.think)
+        chat = llm.chat(run.choice.model, run.choice.reasoning)
         if schemas and not last_step:
             chat = chat.bind_tools(schemas)
-        whole = None
-        async for part in chat.astream(prompt):
-            whole = part if whole is None else whole + part
-            if isinstance(part.content, str) and part.content:
-                run.emit("token", {"text": part.content})
+        for left in (2, 1, 0):
+            whole = None
+            try:
+                async for part in chat.astream(prompt):
+                    whole = part if whole is None else whole + part
+                    if isinstance(part.content, str) and part.content:
+                        run.emit("token", {"text": part.content})
+                break
+            except Exception as e:
+                # gpt-oss 偶爾把工具參數寫壞，Ollama 會直接回 500（ollama#17638）。這種錯重問就好，其他的照樣往外丟
+                if BAD_CALL not in str(e) or not left or (whole is not None and whole.content):
+                    raise
+                run.emit("retry", {"text": "模型把工具參數寫壞了，請它重寫一次"})
         if whole is None:
             raise RuntimeError("模型沒有回應任何內容")
         use = whole.usage_metadata or {}
         run.emit("usage", {"in": use.get("input_tokens", 0), "out": use.get("output_tokens", 0)})
-        calls = [dict(c) for c in whole.tool_calls]
+        calls = [{**c, "name": tool_name(c["name"])} for c in whole.tool_calls]
         # 參數不是合法 JSON 的呼叫也要留下來，才能把錯誤告訴模型
-        calls += [{"name": c["name"] or "?", "args": {"__bad__": c["args"]}, "id": c["id"] or f"bad{i}", "type": "tool_call"}
+        calls += [{"name": tool_name(c["name"]) or "?", "args": {"__bad__": c["args"]}, "id": c["id"] or f"bad{i}", "type": "tool_call"}
                   for i, c in enumerate(whole.invalid_tool_calls)]
         return {"messages": [AIMessage(whole.content or "", tool_calls=calls)], "steps": state["steps"] + 1}
 

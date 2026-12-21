@@ -609,7 +609,7 @@
     r.addEventListener("click", onClick);
     V.search.addEventListener("input", () => { S.search = V.search.value; drawList(); });
     V.search.addEventListener("keydown", e => { if (e.key === "Escape" && V.search.value) { e.stopPropagation(); V.search.value = ""; S.search = ""; drawList(); } });
-    if (V.model) { V.model.value = S.model; V.model.onchange = () => { S.model = V.model.value; setPref("model", S.model); warm(); }; }
+    if (V.model) { V.model.value = S.model; V.model.onchange = () => { if (labNow()) { S.labModel = V.model.value; setPref("labmodel", S.labModel); return drawModeBtn(); } S.model = V.model.value; setPref("model", S.model); warm(); }; }
     V.list.addEventListener("click", e => { if (e.target.closest("a") && mobile()) setSide(false); });
     const ta = V.ta;
     ta.addEventListener("input", () => { grow(); syncSend(); });
@@ -736,8 +736,8 @@
     drawModeBtn(); if (!V.modePop.hidden) drawModes();
   }
   function effortNote() {
-    const thinks = !(MODELS.find(m => m.id === S.model) || {}).nothink;
-    return S.effort < 2 ? "直接回答，比較快。" : thinks ? "先思考再回答，比較準，也比較慢。" : "這個模型沒有思考模式，只會多查幾輪。要思考請換 Qwen3。";
+    const thinks = !(MODELS.find(m => m.id === (labNow() ? S.labModel : S.model)) || {}).nothink;
+    return S.effort < 2 ? "直接回答，比較快。" : thinks ? "先思考再回答，比較準，也比較慢。" : "這個模型沒有思考模式，只會多查幾輪。要思考請換 gpt-oss 或 Qwen3。";
   }
   function drawModeBtn() {
     if (!mounted()) return;
@@ -859,6 +859,7 @@
         else if (e.event === "gpu_wait") L.gpu = e.text;
         else if (e.event === "model") L.model = e.model;
         else if (e.event === "nudge") { L.reply = ""; L.status = "先查資料再回答"; }
+        else if (e.event === "retry") L.status = e.text;
         else if (e.event === "tool_start") { L.reply = ""; L.gpu = ""; L.status = `正在${toolLabel(e.name, e.args)}…`; }
         else if (e.event === "tool_end") {
           L.status = ""; L.tools.push({ name: e.name, label: toolLabel(e.name, e.args), ok: e.ok, ...(!e.ok && String(e.text).includes("使用者拒絕了這個動作") ? { no: true } : {}) });
@@ -880,7 +881,7 @@
     try {
       if (!lab.task) {
         const proj = ((AG && AG.projects) || []).find(p => p.name === lab.project), mode = S.labMode;
-        t = await ag("/agents/build/run", { method: "POST", body: { project: lab.project, input: msgText(q) || "請看圖", model: pics.length ? "auto" : S.model, session: lab.session || "", images: pics, web: !!(S.net && proj && proj.web), mode, effort: S.effort } });
+        t = await ag("/agents/build/run", { method: "POST", body: { project: lab.project, input: msgText(q) || "請看圖", model: pics.length ? "auto" : S.labModel, session: lab.session || "", images: pics, web: !!(S.net && proj && proj.web), mode, effort: S.effort } });
         Object.assign(lab, { session: t.session, task: t.task_id, mode }); saveIndex();
       }
       for (;;) {
@@ -1268,6 +1269,11 @@
     V.labBtn.innerHTML = `${ic("folder")}<span>${esc(lab || "一般對話")}</span>`; V.labBtn.setAttribute("aria-pressed", String(!!lab));
     V.labBtn.title = lab ? `實驗室專案：${lab}` : "選實驗室專案，模型就能讀和改那個專案的檔案"; V.labBtn.setAttribute("aria-label", V.labBtn.title);
     V.modelWrap.hidden = S.gen;
+    if (V.model) {                              // 實驗室專案多一個「自動」，而且自己記住選擇，不跟一般對話混在一起
+      const auto = V.model.querySelector('option[value="auto"]');
+      if (lab && !auto) V.model.insertAdjacentHTML("afterbegin", '<option value="auto">自動（依問題選模型）</option>'); else if (!lab && auto) auto.remove();
+      V.model.value = lab ? S.labModel : S.model;
+    }
     drawGenInfo();
     drawPop(); drawPics(); syncSend();
   }
@@ -1397,6 +1403,7 @@
     };
   }
   function ensureVision() {
+    if (labNow()) return;                       // 實驗室專案有圖時，伺服器會自己選看得懂圖的
     const cur = MODELS.find(m => m.id === S.model); if (cur && cur.vision) return;
     const v = MODELS.find(m => m.vision); if (!v) return;
     S.model = v.id; setPref("model", v.id); if (V.model) V.model.value = v.id;
@@ -1851,7 +1858,7 @@
   /* ── 預熱：開頁或換模型時先送 1 token 請求，讓模型先載進顯卡 ── */
   function warm() {
     if (CFG.warm === false || !ENDPOINT || (CFG.auth && !pref("key"))) return;
-    fetch(ENDPOINT, { method: "POST", headers: hdrs(), body: JSON.stringify({ model: S.model, max_tokens: 1, reasoning_effort: "none", messages: [{ role: "user", content: "hi" }] }) }).catch(() => {});
+    fetch(ENDPOINT, { method: "POST", headers: hdrs(), body: JSON.stringify({ model: S.model, max_tokens: 1, reasoning_effort: (MODELS.find(m => m.id === S.model) || {}).fast || "none", messages: [{ role: "user", content: "hi" }] }) }).catch(() => {});
   }
 
   /* ── 初始化 ── */
@@ -1966,6 +1973,7 @@
     S.convs.sort((a, b) => (b.updated || 0) - (a.updated || 0));
     S.model = MODELS.some(m => m.id === pref("model")) ? pref("model") : MODELS[0] ? MODELS[0].id : "default";
     S.mode = ["manual", "plan", "auto"].includes(pref("mode")) ? pref("mode") : "auto";
+    S.labModel = MODELS.some(m => m.id === pref("labmodel")) ? pref("labmodel") : "auto";
     S.labMode = MODES.some(m => m[0] === pref("labmode")) ? pref("labmode") : "manual";      // 會改檔，第一次用先問
     S.effort = /^[0-3]$/.test(pref("effort") || "") ? +pref("effort") : pref("think") ? 2 : 1;      // 以前開著「深入思考」的人沿用
     S.net = pref("net") !== "off";

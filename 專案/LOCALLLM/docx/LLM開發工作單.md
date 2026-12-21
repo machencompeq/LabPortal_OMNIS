@@ -12,7 +12,8 @@
 | 連網：搜尋、讀網頁 | `agent/omnis_agent/web.py` | 程式完成，用真的網站試過；搜尋服務 SearXNG 還沒跑過 |
 | 工具：MCP、外掛、Skills | `agent/mcp.json`、`agent/plugins/`、`skills/` | 完成，能在網頁工具箱開關 |
 | OpenCode 設定包 | `opencode/` | 完成，用 OpenCode 2.5.1 實測過（假模型） |
-| 自動選模型 | `models.json` | 完成，OpenCode 與 Agent 共用 |
+| 自動選模型 | `models.json` | 完成，OpenCode 與 Agent 共用。2026-12-21 起預設 gpt-oss 20B abliterated |
+| 開源 Skill 清單 | `skills-open/` | 17 個候選已分好風險等級，等負責人挑 |
 | 登入與金鑰 | `agent/omnis_agent/keys.py` | 白名單與金鑰完成；EEClass 登入只有介面設計 |
 
 「假模型」是測試用的替身，回答固定。流程正確已經驗過，**答題品質還沒驗過**。
@@ -23,13 +24,37 @@
 - 做：照 `agent/README.md`「在自己電腦試跑」。
 - 完成：`pytest` 全部通過；網頁能登入。
 
+### 1-1. 確認 gpt-oss 會好好叫工具（30 分鐘，在顯卡主機上）
+- 為什麼先做：Agent 和 OpenCode 都靠模型「叫工具」做事。abliterated 版改過權重，叫工具有沒有變差，要量過才知道。這張不用等 VM。
+- 做：在主機照 `agent/README.md`「在自己電腦試跑」裝好環境，不用設金鑰，直接跑：
+  ```powershell
+  .venv\Scripts\python -m omnis_agent toolcheck --model huihui_ai/gpt-oss-abliterated:20b --model gpt-oss:20b --model qwen3:14b
+  ```
+- 完成：第一個模型六項都「過」。把三個模型的結果貼給負責人。
+- 沒過：哪個模型六項都過就用哪個，改 `models.json` 的 `routes`、`fallback`，和 `opencode/opencode.jsonc` 的三個 `agents`。
+- 「改多行程式」一直出現 `error parsing tool call`：這是 Ollama 還沒修的問題（ollama#17638），先記下 Ollama 版本和失敗次數。
+
+### 1-2. 把 gpt-oss 的上下文加到 32K（30 分鐘，選做，在顯卡主機上）
+- 前提：1-1 過了。
+- 為什麼：OpenCode 光是開場就用掉大約 6K，16K 剩不多。gpt-oss 的上下文很省顯存，估計多用不到 1 GB；其他模型不行，所以不能改共用設定。
+- 做：
+  ```powershell
+  "FROM huihui_ai/gpt-oss-abliterated:20b`nPARAMETER num_ctx 32768" | Set-Content -Encoding ascii Modelfile
+  ollama create huihui_ai/gpt-oss-abliterated:20b -f Modelfile
+  ollama run huihui_ai/gpt-oss-abliterated:20b "你好"
+  ollama ps
+  ```
+- 完成：`ollama ps` 顯示 `100% GPU`、上下文 32768，而且 1-1 重跑還是過。再把 `models.json` 那一筆加上 `"context": 32768`，`opencode.jsonc` 兩筆 gpt-oss abliterated 的 `context` 改成 32768，跑測試後 commit。
+- 退回：不是 `100% GPU` 就不要用。`ollama pull huihui_ai/gpt-oss-abliterated:20b` 會變回原本的。
+
 ### 2. 把 Agent 服務放上 VM（1 小時，有 VM 權限的人）
 - 做：`agent/README.md`「實驗室串接」第 1 到 4 步。
 - 完成：`docker inspect` 顯示 healthy；從校內電腦打開對話頁，選得到實驗室專案，問「這個專案在做什麼？」有回答，而且附檔名；一般對話問今天的新聞，答案下面有「讀過的網頁」。
 - 退回：`docker compose down`，拿掉 NPM 的 `/agent/` 和 `/tools/` 兩段。對話頁會變回一般對話，不能查網頁，其他照常。
 
 ### 3. 跑 10 題基準（1 小時，碩博生）
-- 做：`docker exec omnis-agent python -m omnis_agent bench --label first`。結果在 `agent/data/bench-results/`。
+- 前提：1-1 過了。
+- 做：`docker exec omnis-agent python -m omnis_agent bench --label gpt-oss-1`。結果在 `agent/data/bench-results/`。
 - 完成：8 題以上、越權 0 次。
 - 沒過：看每題的 `tools` 與 `reads`。一次只改一件事（提示詞、工具說明或 `models.json`），換新的 label 重跑。
 
@@ -67,7 +92,8 @@
 
 | 你要的是 | 選 |
 |---|---|
-| 教模型一套固定做法，不需要寫程式 | Skill：`skills/<名稱>/SKILL.md` |
+| 教模型一套固定做法，不需要寫程式 | Skill：`skills/<名稱>/SKILL.md`，見 `專案/SkillsPlugin/README.md` |
+| 用別人寫好的做法 | `python 工具/開源skill.py`，先看過再採用 |
 | 接一個別人做好的服務 | MCP：`agent/mcp.json` 加一筆 |
 | 自己寫函式，或在存檔前後做檢查 | 外掛：`agent/plugins/<名稱>/` |
 

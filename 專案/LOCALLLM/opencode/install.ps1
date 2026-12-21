@@ -81,12 +81,21 @@ function Copy-OmnisDir([string]$From, [string]$Rel) {
 }
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
 $text = (Read-Utf8 (Join-Path $here "opencode.jsonc")).Replace("__OMNIS_BASE_URL__", $BaseUrl.TrimEnd("/"))
+# 採用過的開源 Skill（工具/開源skill.py 管理）
+$open = Join-Path $here "..\skills-open"
+$adopted = @((Read-Utf8 (Join-Path $open "清單.json") | ConvertFrom-Json)."清單" | Where-Object { $_."狀態" -eq "已採用" })
+$rules = foreach ($s in $adopted) {
+  $effect = if ($s."風險" -eq "低") { "allow" } else { "ask" }
+  "`n    ,{ `"action`": `"skill`", `"resource`": `"$($s.id)`", `"effect`": `"$effect`" }"
+}
+$text = [regex]::Replace($text, "(?m)^\s*// __OMNIS_OPEN_SKILLS__.*$", [string]($rules -join ""))
 [IO.File]::WriteAllText((Join-Path $ConfigDir "opencode.jsonc"), $text, $utf8)
 $script:files += "opencode.jsonc"
 Copy-Omnis (Join-Path $here "AGENTS.md") "AGENTS.md"
 foreach ($dir in "agents", "commands", "plugins") { Copy-OmnisDir (Join-Path $here $dir) $dir }
 Copy-Omnis (Join-Path $here "..\models.json") "plugins\omnis-guard\models.json"
 Copy-OmnisDir (Join-Path $here "..\skills") "skills"
+foreach ($s in $adopted) { Copy-OmnisDir (Join-Path $open $s.id) "skills\$($s.id)" }
 # 上一版有、這一版沒有的檔案要清掉
 if ($old) {
   foreach ($rel in $old.files) {

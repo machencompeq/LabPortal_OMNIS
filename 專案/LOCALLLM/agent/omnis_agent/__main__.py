@@ -1,4 +1,4 @@
-"""python -m omnis_agent serve｜member｜disable｜key｜keys｜revoke｜bench｜webcheck"""
+"""python -m omnis_agent serve｜member｜disable｜key｜keys｜revoke｜toolcheck｜bench｜webcheck"""
 import argparse
 import sys
 
@@ -34,6 +34,9 @@ def main() -> int:
     c.add_argument("--model", default="auto")
     c.add_argument("--agent", default="ask")
     c.add_argument("--exam", default="", help="考卷名稱，不填就跟 agent 同名；連網的考卷是 web")
+    c = sub.add_parser("toolcheck", help="檢查模型會不會好好用工具，換模型前先跑這個")
+    c.add_argument("--model", action="append", default=[], help="可以寫很多次來比較；名稱後面加 -think 就開思考。不填就用自動規則的預設")
+    c.add_argument("--times", type=int, default=5, help="每題問幾次")
     c = sub.add_parser("webcheck", help="檢查連網：搜得到、讀得到、內網連不到")
     c.add_argument("query", nargs="?", default="國立中央大學")
     a = p.parse_args()
@@ -46,6 +49,9 @@ def main() -> int:
     if a.cmd == "bench":
         from .bench import main as bench
         return bench(s, a.agent, a.model, a.label, a.exam)
+    if a.cmd == "toolcheck":
+        from .toolcheck import main as toolcheck
+        return toolcheck(s, a.model, max(1, a.times))
     if a.cmd == "webcheck":
         import asyncio
         from .web import check
