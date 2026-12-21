@@ -93,7 +93,10 @@ class SkillBook:
             s = self.get(id)
             if path not in s.files():
                 raise ToolError(f"這個 skill 的附檔只有：{'、'.join(s.files()) or '（無）'}")
-            return (s.folder / path).read_text(encoding="utf-8")
+            try:
+                return (s.folder / path).read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                raise ToolError(f"{path} 不是文字檔，讀不了。需要的話請使用者自己打開看。")
 
         return [
             Tool("load_skill", "讀一個 skill 的完整做法。", {"id": S}, ["id"], "read", load_skill, "Skills"),

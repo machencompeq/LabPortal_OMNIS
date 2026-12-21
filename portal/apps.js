@@ -79,7 +79,7 @@ window.OMNIS_APPS = [
     brief: "自己寫的，和依風險等級整理的開源 Skill",
     status: "開發中", owner: "", url: "",
     tags: ["SKILL", "PLUGIN", "開源"], deps: ["TOOL-01"],
-    confidential: false, updated: "2026-12-21", note: "", content: "content/LEARNING-02.js?v=20261221a" },
+    confidential: false, updated: "2026-12-21", note: "", content: "content/LEARNING-02.js?v=20261221b" },
 
   { id: "LEARNING-03", cat: "LEARNING", name: "過去課程 SKILLS",
     brief: "歷年課程已轉成 SKILL 的知識包，可直接掛載",

@@ -245,12 +245,15 @@ def test_bad_skills_do_not_stop_the_rest(tmp_path):
 
 
 async def test_every_repo_skill_is_valid(lab):
-    """repo 裡每一份 Skill 都要讀得進來，附檔也都讀得到。"""
+    """repo 裡每一份 Skill 都要讀得進來，附檔也都讀得到。開源的可以附圖片、PDF、字型，自己寫的不行。"""
+    from omnis_agent.skill_risk import ASSET
     box = lab.svc.toolbox()
     assert box["skill_errors"] == []
     assert {"omnis-commit", "omnis-gpu", "omnis-new-tool", "omnis-notes"} <= {s["id"] for s in box["skills"]}
     for s in lab.svc.skills.all.values():
         for f in s.files():
+            if s.source == "開源" and Path(f).suffix.lower() in ASSET:
+                continue
             assert (s.folder / f).read_text(encoding="utf-8")
 
 
@@ -329,3 +332,14 @@ def test_open_list_matches_folder():
     for r in rows:
         assert len(r["commit"]) == 40 and r["風險"] in m.LEVELS and r["原因"], r["id"]
         assert r["id"] not in used or r["授權"] in m.FREE and m.stamp(m.OPEN / r["id"]) == r["指紋"], r["id"]
+        assert r["id"] not in used or any((m.OPEN / r["id"]).glob("LICENSE*")) or (m.OPEN / m.license_name(r["repo"])).exists(), r["id"] + " 少了授權全文"
+
+
+async def test_adopted_skills_work(lab):
+    """採用的開源 Skill 真的載得進來；附的 PDF 要講清楚讀不了，不是丟出看不懂的錯。"""
+    box = {s["id"]: s for s in lab.svc.toolbox()["skills"]}
+    for sid in ("theme-factory", "internal-comms", "github-issue-creator"):
+        assert (box[sid]["source"], box[sid]["risk"], box[sid]["enabled"]) == ("開源", "低", True)
+    t = await lab.ask(call("load_skill", id="internal-comms") + "\n" + call("read_skill_file", id="internal-comms", path="examples/3p-updates.md"))
+    assert t["status"] == "done" and not t["denied"] and "3P" in t["answer"]
+    assert "不是文字檔" in (await lab.ask(call("read_skill_file", id="theme-factory", path="theme-showcase.pdf")))["answer"]

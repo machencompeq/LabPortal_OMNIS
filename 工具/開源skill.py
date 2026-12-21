@@ -84,6 +84,22 @@ def head_of(folder: Path) -> dict:
     return {"description": re.sub(r"\s+", " ", d[1]).strip().strip("\"'") if d else ""}
 
 
+def license_name(repo: str) -> str:
+    return f"LICENSE-{repo.replace('/', '-')}.txt"
+
+
+def keep_license(item: dict, folder: Path) -> None:
+    """MIT 與 Apache 都要求複製時附上授權全文。skill 自己沒附，就把那個 repo 的放在旁邊。"""
+    if any(folder.glob("LICENSE*")):
+        return
+    z = repo_zip(item["repo"], item["commit"])
+    top = z.namelist()[0].split("/")[0]
+    name = next((n for n in z.namelist() if re.fullmatch(re.escape(top) + r"/LICENSE(\.\w+)?", n)), None)
+    if not name:
+        raise SystemExit(f"{item['repo']} 沒有附授權全文，不能複製進公開的 repo。")
+    (OPEN / license_name(item["repo"])).write_bytes(z.read(name))
+
+
 def tokens(folder: Path) -> str:
     """載入後大約吃掉多少上下文。地端模型只有 16K，太大的 skill 一載入就沒空間做事。"""
     text = (folder / "SKILL.md").read_text(encoding="utf-8")
@@ -122,6 +138,7 @@ def adopt(data: dict, item: dict) -> None:
         level, _ = assess(folder)
         if stamp(folder) != item.get("指紋") or level != item.get("風險"):
             raise SystemExit("內容或等級跟清單記的不一樣，先跑「檢查」再看一次。")
+        keep_license(item, folder)
         shutil.rmtree(OPEN / item["id"], ignore_errors=True)
         shutil.copytree(folder, OPEN / item["id"])
     item["狀態"], item["採用"] = "已採用", dt.date.today().isoformat()

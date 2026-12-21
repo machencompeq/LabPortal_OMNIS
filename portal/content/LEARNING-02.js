@@ -120,7 +120,7 @@ window.OMNIS_CONTENT["LEARNING-02"] = {
      "path": [
       "低風險：只有文字說明"
      ],
-     "status": "候選",
+     "status": "已採用",
      "source": "microsoft/skills",
      "license": "MIT",
      "size": "約 1.0K token",
@@ -135,7 +135,7 @@ window.OMNIS_CONTENT["LEARNING-02"] = {
      "path": [
       "低風險：只有文字說明"
      ],
-     "status": "候選",
+     "status": "已採用",
      "source": "anthropics/skills",
      "license": "Apache-2.0",
      "size": "約 0.4K token",
@@ -150,7 +150,7 @@ window.OMNIS_CONTENT["LEARNING-02"] = {
      "path": [
       "低風險：只有文字說明"
      ],
-     "status": "候選",
+     "status": "已採用",
      "source": "anthropics/skills",
      "license": "Apache-2.0",
      "size": "約 0.9K token",

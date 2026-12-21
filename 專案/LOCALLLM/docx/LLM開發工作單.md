@@ -13,7 +13,7 @@
 | 工具：MCP、外掛、Skills | `agent/mcp.json`、`agent/plugins/`、`skills/` | 完成，能在網頁工具箱開關 |
 | OpenCode 設定包 | `opencode/` | 完成，用 OpenCode 2.5.1 實測過（假模型） |
 | 自動選模型 | `models.json` | 完成，OpenCode 與 Agent 共用。2026-12-21 起預設 gpt-oss 20B abliterated |
-| 開源 Skill 清單 | `skills-open/` | 17 個候選已分好風險等級，等負責人挑 |
+| 開源 Skill 清單 | `skills-open/` | 採用 3 個（2026-12-21 負責人同意）：`theme-factory`、`internal-comms`、`github-issue-creator`；另有 14 個候選 |
 | 登入與金鑰 | `agent/omnis_agent/keys.py` | 白名單與金鑰完成；EEClass 登入只有介面設計 |
 
 「假模型」是測試用的替身，回答固定。流程正確已經驗過，**答題品質還沒驗過**。
