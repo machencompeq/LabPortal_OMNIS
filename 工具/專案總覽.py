@@ -93,7 +93,7 @@ def chip(text):
 
 
 # ── 系統架構流向圖：資料在 專案總覽.json 的「架構」，這裡只排版 ──────────────
-NODE_W, NODE_H, PITCH, LANE_W, ARCH_TOP, ARCH_BOTTOM = 212, 66, 86, 246, 64, 54
+NODE_W, NODE_H, PITCH, LANE_W, ARCH_TOP, ARCH_BOTTOM = 226, 74, 94, 262, 64, 54
 ARCH_TONE = {"上線": "ok", "進行中": "go", "未開始": "no", "外部": "ext"}
 APP_TONE = {"運作中": "上線", "開發中": "進行中", "規劃中": "未開始"}
 SHADES = {   # 亮面高光、亮面、正面、正面暗部
@@ -119,6 +119,8 @@ ICONS = {
     "cloud": '<path d="M17 42a9 9 0 0 1-1.5-17.9A12 12 0 0 1 38 20a9 9 0 0 1 3 17.5c-1.5.5-2.5.5-4 .5z" style="fill:var(--b)"/>'
              '<path d="M17 42a9 9 0 0 1-1.5-17.9A12 12 0 0 1 38 20c-10 0-15 6-19 14-1 3-2 6-2 8z" style="fill:var(--a)" opacity=".9"/>'
              '<path d="M20 30c5-2 11-2 16 0M20 35c5 2 11 2 16 0" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/>',
+    "phone": '<rect x="17" y="6" width="24" height="44" rx="5" style="fill:var(--b)"/><rect x="19.5" y="9" width="19" height="38" rx="3" fill="#10161C"/>'
+             '<circle cx="29" cy="40" r="3.2" fill="#E5484D"/><path d="M23 26v4m3-7v10m3-13v16m3-12v8m3-6v4" stroke="#8FE3EC" stroke-width="1.6" stroke-linecap="round"/>',
     "people": '<circle cx="20" cy="18" r="7" style="fill:var(--a)"/><path d="M6 44c0-9 6-14 14-14s14 5 14 14z" style="fill:var(--b)"/>'
               '<circle cx="38" cy="20" r="6" style="fill:var(--c)"/><path d="M30 44c1-7 4-11 8-12 7 0 12 5 12 12z" style="fill:var(--c)"/>',
     "person": '<circle cx="28" cy="17" r="8" style="fill:var(--a)"/><path d="M12 46c0-10 7-16 16-16s16 6 16 16z" style="fill:var(--b)"/>'
@@ -169,6 +171,20 @@ def render_arch(arch, apps):
         mid = ((sx + 3 * c1 + 3 * c2 + tx) / 8, (sy + 3 * cy1 + 3 * cy2 + ty) / 8)
         return 'M%.0f %.0f C%.0f %.0f %.0f %.0f %.0f %.0f' % (sx, sy, c1, cy1, c2, cy2, tx, ty), mid
 
+    def icon(n, tone):
+        """有 Blender 算好的 PNG 就用（工具/架構圖示.py），沒有就退回 SVG 小圖。"""
+        png = "圖/架構/%s-%s.png" % (n["圖"], tone)
+        if (OUT.parent / png).is_file():
+            return '<image class="pic" href="%s" x="%d" y="%d" width="80" height="80"/>' % (urllib.parse.quote(png), n["x"] + 1, n["y"] - 4)
+        return '<svg x="%d" y="%d" width="60" height="60" viewBox="0 0 56 56" class="ico">%s</svg>' % (n["x"] + 11, n["y"] + 7, ICONS[n["圖"]])
+
+    def mark(n, tone):
+        """右上角的狀態記號：形狀也不同，不只靠顏色分。"""
+        x, y = n["x"] + NODE_W - 15, n["y"] + 15
+        if tone == "ext":
+            return '<rect class="mk" x="%d" y="%d" width="9" height="9" rx="1.5"/>' % (x - 4.5, y - 4.5)
+        return '<circle class="mk" cx="%d" cy="%d" r="4.5"/>' % (x, y)
+
     out = []
     for box in arch["框"]:
         first, last = min(box["欄"]), max(box["欄"])
@@ -190,14 +206,14 @@ def render_arch(arch, apps):
         out.append(
             '<a class="node %s" data-id="%s" %s><title>%s：%s。%s</title>'
             '<rect class="card" x="%d" y="%d" width="%d" height="%d" rx="12"/>'
-            '<svg x="%d" y="%d" width="56" height="56" viewBox="0 0 56 56" class="ico">%s</svg>'
+            '%s'
             '<text class="nm" x="%d" y="%d">%s</text><text class="sub" x="%d" y="%d">%s</text>'
-            '<text class="st" x="%d" y="%d">%s</text></a>' % (
+            '%s</a>' % (
                 tone, n["代號"], link, esc(n["名"]), esc(n["狀態"]), esc(n.get("說明", "")),
                 n["x"], n["y"], NODE_W, NODE_H,
-                n["x"] + 8, n["y"] + 5, ICONS[n["圖"]],
-                n["x"] + 70, n["y"] + 27, esc(n["名"]), n["x"] + 70, n["y"] + 48, esc(n.get("說明", "")),
-                n["x"] + NODE_W - 10, n["y"] + 16, esc(n["狀態"])))
+                icon(n, tone),
+                n["x"] + 84, n["y"] + 33, esc(n["名"]), n["x"] + 84, n["y"] + 53, esc(n.get("說明", "")),
+                mark(n, tone)))
     grads = "".join(
         '<linearGradient id="gA-%s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient>'
         '<linearGradient id="gB-%s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient>' % (
@@ -208,7 +224,7 @@ def render_arch(arch, apps):
             '<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.2" flood-color="#1A222C" flood-opacity=".28"/></filter>'
             '<filter id="card" x="-5%" y="-10%" width="110%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#1A222C" flood-opacity=".10"/></filter></defs>')
     return '<svg class="arch" viewBox="0 0 %d %d" role="img" aria-label="系統架構流向圖" style="min-width:%dpx">%s%s</svg>' % (
-        width, height, int(width * 0.78), defs, "".join(out))
+        width, height, int(width * 0.68), defs, "".join(out))
 
 def build(data, cats, apps):
     docs = data["文件"]
@@ -396,13 +412,14 @@ td small { color:var(--soft); font-size:13px; }
 .arch .node { cursor:pointer; text-decoration:none; }
 .arch .card { fill:url(#gCard); stroke:var(--rule); stroke-width:1.2; filter:url(#card); transition:stroke .15s; }
 .arch .node:hover .card, .arch .node:focus-visible .card { stroke:var(--accent); stroke-width:2; }
-.arch .ico { filter:url(#sh); overflow:visible; }
-.arch .nm { font-size:15px; font-weight:650; fill:var(--ink); } .arch .sub { font-size:11.5px; fill:var(--soft); } .arch .st { font-size:10.5px; text-anchor:end; fill:var(--soft); }
-.arch .node.ok { --a:url(#gA-ok); --b:url(#gB-ok); --c:#085A62; --d:#0B6C75; } .arch .node.ok .st { fill:var(--ok); }
-.arch .node.go { --a:url(#gA-go); --b:url(#gB-go); --c:#1F4475; --d:#4A79B8; } .arch .node.go .st { fill:var(--go); } .arch .node.go .card { stroke:#B9CDEA; }
-.arch .node.no { --a:url(#gA-no); --b:url(#gB-no); --c:#6F7883; --d:#B3BAC2; } .arch .node.no .card { stroke-dasharray:4 3; } .arch .node.no .nm { fill:var(--soft); }
-.arch .node.ext { --a:url(#gA-ext); --b:url(#gB-ext); --c:#7F6846; --d:#C4AE8A; } .arch .node.ext .st { fill:#7F6846; }
-.key .ext { background:#A98E66; }
+.arch .ico { filter:url(#sh); overflow:visible; } .arch .pic { pointer-events:none; }
+.arch .nm { font-size:15px; font-weight:650; fill:var(--ink); } .arch .sub { font-size:11.5px; fill:var(--soft); } .arch .mk { fill:var(--ok); }
+.arch .node.ok { --a:url(#gA-ok); --b:url(#gB-ok); --c:#085A62; --d:#0B6C75; } 
+.arch .node.go { --a:url(#gA-go); --b:url(#gB-go); --c:#1F4475; --d:#4A79B8; } .arch .node.go .mk { fill:#fff; stroke:var(--go); stroke-width:2.5; } .arch .node.go .card { stroke:#B9CDEA; }
+.arch .node.no { --a:url(#gA-no); --b:url(#gB-no); --c:#6F7883; --d:#B3BAC2; } .arch .node.no .card { stroke-dasharray:4 3; } .arch .node.no .nm { fill:var(--soft); } .arch .node.no .mk { fill:#fff; stroke:#8A95A1; stroke-width:1.6; stroke-dasharray:2 2; }
+.arch .node.ext { --a:url(#gA-ext); --b:url(#gB-ext); --c:#7F6846; --d:#C4AE8A; } .arch .node.ext .mk { fill:#A98E66; }
+.key.dots i { width:11px; height:11px; border-radius:50%; vertical-align:-1px; } .key.dots .ok { background:var(--ok); }
+.key.dots .go { background:#fff; border:2.5px solid var(--go); } .key.dots .no { background:#fff; border:1.6px dashed #8A95A1; } .key.dots .ext { background:#A98E66; border-radius:2px; }
 .piles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:start; }
 .pile { background:var(--panel); border:1px solid var(--rule); border-top:4px solid var(--no); border-radius:12px; }
 .pile.wait { border-top-color:#E08A1E; } .pile.go { border-top-color:var(--go); }
@@ -456,7 +473,7 @@ td small { color:var(--soft); font-size:13px; }
   </div>
   <section id="arch"><h2>系統架構</h2><p class="hint">左邊是誰在用，往右是資料怎麼流：入口、服務、顯卡主機、學校與網路。顏色是狀態；滑到方塊會亮出它的連線和資料名稱，點下去跳到那個應用的進度。</p>
     <div class="archw">@@架構@@</div>
-    <p class="key"><span><i class="ok"></i>上線</span><span><i class="go"></i>進行中</span><span><i></i>未開始</span><span><i class="ext"></i>學校與網路</span></p>
+    <p class="key dots"><span><i class="ok"></i>上線（實心圓）</span><span><i class="go"></i>進行中（空心圓）</span><span><i class="no"></i>未開始（虛線）</span><span><i class="ext"></i>學校與網路（方塊）</span></p>
   </section>
   <section id="left"><h2>還沒做的系統</h2><p class="hint">共 @@還沒做數@@ 個，依進度分三堆，從應用進度自動算出來。</p>
     <div class="piles">@@還沒做@@</div><p class="hint" style="margin-top:10px">@@還沒做說明@@</p>
