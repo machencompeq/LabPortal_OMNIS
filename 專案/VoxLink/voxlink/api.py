@@ -27,6 +27,7 @@ from . import render
 from .ics import parse_ics
 from .models import (CourseEvent, CourseSnapshot, HandoffEvent, JobEvent, Recording, TranscriptVersion, User,
                      WorkerHeartbeat, make_sessionmaker, utcnow)
+from .audio_time import recorded_time
 from .naming import extension_of, formatted_name, match_course, session_numbers, term_for, to_local
 from .settings import Settings
 
@@ -379,9 +380,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             dest.unlink(missing_ok=True)
             raise HTTPException(422, "音檔是空的")
 
+        # 沒帶錄音時間（例如 iPhone 捷徑直接丟檔案上來）：先看檔案本身，不然下課才上傳會對不到課
+        guessed, guessed_from = (None, "") if recorded_at else recorded_time(dest, file.filename or "", cfg.timezone, now)
         rec = Recording(owner_id=owner_id, original_filename=(file.filename or f"recording.{ext}")[:255],
                         audio_path=rel.as_posix(), audio_sha256=digest.hexdigest(), size_bytes=size,
-                        recorded_at=as_utc(recorded_at) if recorded_at else now, status="queued",
+                        recorded_at=as_utc(recorded_at) if recorded_at else guessed or now, status="queued",
                         topic=topic.strip()[:200], send_to_distill=send_to_distill)
         rec.term = term.strip()[:10] or term_for(local(rec.recorded_at))
         s.add(rec)
@@ -392,6 +395,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else:
             apply_match(s, rec)
         log_event(s, rec, "uploaded", f"上傳 {rec.original_filename}（{size / 1048576:.1f} MB）", size_bytes=size)
+        if guessed:
+            log_event(s, rec, "recorded_at_guessed", f"錄音時間取自{guessed_from}：{iso_local(rec.recorded_at)}")
         log_event(s, rec, "queued", "排入轉錄佇列")
         s.commit()
         return out(rec)

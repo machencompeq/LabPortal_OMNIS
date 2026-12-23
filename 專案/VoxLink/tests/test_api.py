@@ -317,3 +317,40 @@ def test_archive_selected_contains_exactly_selection(client):
         stem = name.rsplit(".", 1)[0]
         want |= {f"{stem}/{name}", f"{stem}/{stem}.txt"}
     assert names == want
+
+
+# ── 沒帶錄音時間的上傳（iPhone 捷徑）：從檔案找錄音時間 ─────────────────────────
+def m4a_made_at(when_utc: datetime, version: int = 0) -> bytes:
+    """最小的 m4a：ftyp、mdat、moov(mvhd)。語音備忘錄的 moov 也在檔尾。"""
+    import struct
+    seconds = int((when_utc - datetime(1904, 1, 1)).total_seconds())
+    body = (struct.pack(">B3xQQIQ", 1, seconds, seconds, 1000, 0) if version else struct.pack(">B3xIIII", 0, seconds, seconds, 1000, 0)) + b"\0" * 80
+    box = lambda kind, data: struct.pack(">I4s", len(data) + 8, kind) + data  # noqa: E731
+    return box(b"ftyp", b"M4A \0\0\0\0") + box(b"mdat", b"\x11" * 64) + box(b"moov", box(b"mvhd", body))
+
+
+def test_upload_without_time_reads_it_from_the_file(client):
+    client.post("/api/v1/courses/import", headers=A, files={"file": ("c.ics", ICS.encode(), "text/calendar")})
+    for version in (0, 1):   # 2026-12-15 09:40 台灣時間 = 01:40 UTC，週二的機器學習
+        r = client.post("/api/v1/recordings", headers=A,
+                        files={"file": ("新錄音 5.m4a", m4a_made_at(datetime(2026, 12, 15, 1, 40), version), "audio/x-m4a")})
+        assert r.status_code == 201, r.text
+        rec = r.json()
+        assert rec["recorded_at"].startswith("2026-12-15T09:40"), rec["recorded_at"]
+        assert rec["course_name"] == "機器學習" and rec["term"] == "115-1"
+
+
+def test_upload_without_time_falls_back_to_filename_then_now(client):
+    client.post("/api/v1/courses/import", headers=A, files={"file": ("c.ics", ICS.encode(), "text/calendar")})
+    named = client.post("/api/v1/recordings", headers=A, files={"file": ("20261217_141000.m4a", b"not-really-m4a", "audio/mp4")}).json()
+    assert named["recorded_at"].startswith("2026-12-17T14:10") and named["course_name"] == "永續發展"
+    for junk in (b"\0\0\0\x08moov", b"\xff" * 40, m4a_made_at(datetime(1999, 1, 1))):   # 壞檔、太舊的時間：不能出錯，用上傳時間
+        r = client.post("/api/v1/recordings", headers=A, files={"file": ("memo.m4a", junk, "audio/mp4")})
+        assert r.status_code == 201, r.text
+        assert r.json()["recorded_at"][:4] >= "2026"
+
+
+def test_given_time_still_wins_over_the_file(client):
+    rec = client.post("/api/v1/recordings", headers=A, data={"recorded_at": "2026-12-16T10:00:00+08:00"},
+                      files={"file": ("a.m4a", m4a_made_at(datetime(2026, 12, 15, 1, 40)), "audio/mp4")}).json()
+    assert rec["recorded_at"].startswith("2026-12-16T10:00")

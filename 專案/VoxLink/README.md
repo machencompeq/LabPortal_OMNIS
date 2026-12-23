@@ -57,7 +57,7 @@
 ## 還沒做
 
 - 可續傳上傳（大檔上傳中斷要重傳）、訪客模式、多使用者、網頁上的逐字稿編輯器。
-- 手機長時間即時錄音（iPhone 鎖屏、切 App）還沒實測。
+- 手機長時間即時錄音（iPhone 鎖屏、切 App）還沒實測。課堂上建議改用語音備忘錄加捷徑上傳，見 `docx/iPhone錄音與上傳.md`；這條路也還沒用真的 iPhone 走過一次。
 - 資料庫目前是 SQLite（`data/voxlink.db`）；要換 PostgreSQL 設 `VOXLINK_DB_URL`。
 - 部署到 VM、NPM 路由、Worker 開機自動啟動：都會動到正式環境，要負責人同意後再做。部署時把 `~/eeclass/data/eeclass/_系統資料/app_data.json` 唯讀掛進容器，設 `VOXLINK_EECLASS_FILE`。
 

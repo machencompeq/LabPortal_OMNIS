@@ -1254,6 +1254,36 @@
         }
       }
 
+      // 錄音時不讓螢幕自動關：iPhone 一鎖屏，網頁錄音就斷。瀏覽器不支援就照舊，不影響錄音。
+      // 只擋得住「自動」鎖屏；手動按電源鍵或切到別的 App 還是會停，所以回到頁面時提醒檢查。
+      // 即時轉錄（voxlink-live.js）自己會保持螢幕開啟並警告收音中斷；這裡補的是「本機錄音」那條路。
+      let wakeLock = null;
+      const recordingNow = () => !liveSession && Boolean(state.mediaRecorder && state.mediaRecorder.state === "recording");
+      async function keepAwake(on) {
+        try {
+          if (!on) {
+            if (wakeLock) await wakeLock.release();
+            wakeLock = null;
+          } else if (!wakeLock && "wakeLock" in navigator && document.visibilityState === "visible") {
+            wakeLock = await navigator.wakeLock.request("screen");
+            wakeLock.addEventListener("release", () => { wakeLock = null; });
+          }
+        } catch (error) {
+          wakeLock = null;   // 省電模式或瀏覽器拒絕：當作沒有這個功能
+        }
+        return Boolean(wakeLock);
+      }
+      const awakeHint = (held) => held ? "螢幕會保持開啟（可以把亮度調低），請不要按電源鍵或切到別的 App"
+                                       : "請停在此頁、不要鎖螢幕或切到別的 App";
+      document.addEventListener("visibilitychange", async () => {
+        if (!recordingNow()) return;
+        if (document.visibilityState === "hidden") { state.leftAt = Date.now(); return; }
+        await keepAwake(true);   // 螢幕鎖定會自動放掉，回來要重新要求
+        const away = state.leftAt ? Math.round((Date.now() - state.leftAt) / 1000) : 0;
+        state.leftAt = null;
+        if (away >= 3) showToast(`剛才離開這一頁約 ${away} 秒，這段可能沒有錄到。`);
+      });
+
       async function startRecording() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
           showToast("此瀏覽器不支援錄音，請改用音檔上傳或 HTTPS 網頁。");
@@ -1279,12 +1309,13 @@
             state.stream = null;
             clearInterval(state.timerId);
             $("#timer").textContent = "";
+            keepAwake(false);
           });
           state.mediaRecorder.start();
           state.startedAt = Date.now();
           $("#recordButton").innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>停止錄音';
           $("#recordButton").classList.add("recording");
-          $("#recordHint").textContent = "錄音中；結束後按停止錄音";
+          $("#recordHint").textContent = `錄音中；${awakeHint(await keepAwake(true))}，結束後按停止錄音`;
           state.timerId = setInterval(() => {
             const seconds = Math.floor((Date.now() - state.startedAt) / 1000);
             $("#timer").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -1403,7 +1434,7 @@
         state.startedAt = Date.now();
         $("#recordButton").innerHTML = STOP_ICON;
         $("#recordButton").classList.add("recording");
-        $("#recordHint").textContent = "即時轉錄中；請停在此頁、不要鎖螢幕或切到別的 App，結束後按停止錄音";
+        $("#recordHint").textContent = `即時轉錄中；${awakeHint("wakeLock" in navigator)}，結束後按停止錄音`;
         state.timerId = setInterval(() => {
           const seconds = Math.floor((Date.now() - state.startedAt) / 1000);
           $("#timer").textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
