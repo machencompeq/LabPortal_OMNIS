@@ -367,3 +367,24 @@ def test_toolcheck(capsys):
     ok = {c.name: c.ok for c in toolcheck.CASES}
     edit = [{"name": "edit_file", "args": {"path": "app.py", "old": "LIMIT = 5", "new": "LIMIT = 8"}}]
     assert ok["讀完接著改"](edit, "") and not ok["讀完接著改"]([], "改好了") and not ok["做完會收尾"](edit, "")
+
+
+def test_bench(tmp_path, monkeypatch):
+    """回歸（2026-12-23）：服務執行前會再查一次名單，基準用的帳號沒登記，VM 上 10 題全被擋成「帳號已經停用」。"""
+    from omnis_agent import bench
+    (tmp_path / "demo").mkdir()
+    (tmp_path / "demo" / "app.py").write_text("def start_queue(limit):\n    return limit\n", encoding="utf-8")
+    (tmp_path / "projects.json").write_text(json.dumps({"demo": {"path": "demo", "level_max": "R0"}}), encoding="utf-8")
+    (tmp_path / "bench").mkdir()
+    exam = {"project": "demo", "questions": [{"q": call("read_project_file", path="app.py"), "must": [["start_queue"]]}]}
+    (tmp_path / "bench" / "t.json").write_text(json.dumps(exam, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(bench, "HERE", tmp_path)
+    srv, url = fake_llm.start()
+    s = Settings(base_url=url, api_key="k", data_dir=tmp_path / "data", projects_file=tmp_path / "projects.json", plugins_dir=tmp_path / "plugins")
+    try:
+        assert bench.main(s, "ask", "auto", "x", "t") == 0
+        assert bench.main(s, "ask", "auto", "x", "t") == 2           # 同一個 label 不覆蓋
+    finally:
+        srv.shutdown()
+    row = json.loads((tmp_path / "data" / "bench-results" / "t-x.json").read_text(encoding="utf-8"))["rows"][0]
+    assert row["ok"] and row["tools"] == ["read_project_file"], row

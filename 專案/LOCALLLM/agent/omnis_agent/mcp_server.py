@@ -17,8 +17,13 @@ from . import workspace as ws
 from .config import HERE, Project
 from .tools import Ctx, read_project_file, search_project
 
-# 有設 OMNIS_REPO 就不碰 HERE.parents[2]：容器裡程式在 /app/agent，往上只有兩層，算下去會出錯
-REPO = Path(os.environ.get("OMNIS_REPO") or HERE.parents[2])
+
+def repo_root(env=os.environ, here: Path = HERE) -> Path:
+    """有設 OMNIS_REPO 就直接用，不去算 here.parents[2]：容器裡程式在 /app/agent，往上只有兩層，算下去會出錯。"""
+    return Path(env.get("OMNIS_REPO") or here.parents[2])
+
+
+REPO = repo_root()
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 
 

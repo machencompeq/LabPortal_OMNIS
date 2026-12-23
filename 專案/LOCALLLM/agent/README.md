@@ -134,6 +134,7 @@ omnis_machen_llm_opencode-nb_…    只給筆電上的 OpenCode
 
 - 搜尋的關鍵字會送到外面。看起來像金鑰的、超過 120 個字的不會送。
 - 校內網站可以讀（負責人 2026-12-17 決定）。私人位址（10、172.16、192.168 開頭等）連不到，轉址過去也不行。想多擋某個網段就填 `OMNIS_WEB_BLOCK`，裡面的例外填 `OMNIS_WEB_ALLOW`。
+- 讀網頁的 User-Agent 是 `omnis-agent/1.0`。維基百科等網站會擋沒寫聯絡方式的爬蟲（回 403）。要附什麼由負責人決定，填在 `.env` 的 `OMNIS_WEB_CONTACT`（網址或信箱），重啟後生效。
 - 一次執行最多連網 10 次。只讀網頁與文字，PDF、要登入的、靠程式產生內容的網頁讀不到。
 - 沒有設定 `OMNIS_SEARCH_URL` 時只查維基百科（繁中）與論文索引（Crossref），新聞查 Google 新聞的標題。
 - 網站對話用 `/tools/search` 和 `/tools/fetch`，收 `OMNIS_TOOLS_KEY` 或個人金鑰，全部的人合起來一分鐘 40 次（`OMNIS_TOOLS_PER_MIN`）。

@@ -502,6 +502,9 @@
     {
       "日": "2026-12-23",
       "做了": [
+        "修 Agent 基準（bench）10 題全被擋成「帳號已經停用」：服務執行前會再查一次名單，基準用的帳號沒登記（b83d23d 加名單檢查時漏了）。加回歸測試 test_bench",
+        "Agent 讀網頁被維基百科擋（403，它要求爬蟲寫聯絡方式）：User-Agent 可以附聯絡方式，填在 VM 的 OMNIS_WEB_CONTACT，沒填就不附；webcheck 遇到 403 會提示這件事。docker-compose 原本漏傳 OMNIS_WEB_ALLOW，一起補上。加回歸測試",
+        "mcp_server.py 的 repo 位置抽成 repo_root()，加回歸測試：有設 OMNIS_REPO 就不去算上層資料夾",
         "修 Agent 在容器裡一啟動就當掉：mcp_server.py 有設 OMNIS_REPO 也會去算 HERE.parents[2]，容器裡只有兩層",
         "8bf9595 採用開源 Skill webapp-testing（用 Playwright 測網頁、拍截圖）。中風險：Agent 預設關，OpenCode 每次先問",
         "開發紀錄從另開的 md 搬進這一頁（負責人：不要再新增一堆檔案）",
@@ -509,10 +512,12 @@
         "28675d0、896a0fd 系統架構改成 Blender 算的 3D 場景圖。重算：python 工具/專案總覽.py --scene <blender 執行檔>"
       ],
       "驗證": [
+        "修完再跑 test_all：431 項通過，1 組失敗。失敗的還是 Agent：MCP 那組的 test_http_server_down_at_boot_then_recovers，原因見「環境」",
         "toolcheck（工作單 1-1）：gpt-oss 20B abliterated、gpt-oss 20B、qwen3 14B 六項都 5/5 過，可以當 Agent",
         "實驗室電腦跑 test_all：428 項通過，1 組失敗。失敗的是 test_http_server_down_at_boot_then_recovers（peer unexpectedly closed connection），沒改過的 HEAD 也一樣失敗，跟這次無關。可能是防毒切斷本機連線，還沒查清楚"
       ],
       "還沒做": [
+        "負責人決定 Agent 讀網頁要附什麼聯絡方式（OMNIS_WEB_CONTACT）。沒填之前讀不到維基百科",
         "VM 上的 VoxLink 還是舊版，沒有 45fe7b7。部署前，捷徑上傳的錄音時間會記成上傳時間",
         "Agent 服務還沒放上 VM，對話頁不會出現「實驗室專案」（LLM開發工作單第 2 張）",
         "上下文 32K（第 1-2 張）沒做，還是 16K",
@@ -520,13 +525,14 @@
         "專案/LOCALLLM 有 12-15 留下、沒進 git 的檔案（agent/bench_m1.py、readonly_agent.py、workspace_tools.py、opencode.jsonc.example 等），要決定留下還是刪掉"
       ],
       "決定": [
+        "負責人：Agent 讀網頁的 User-Agent 附實驗室信箱（只寫在 VM 的 .env，不進 git）",
         "負責人：先不做 iOS 錄音 App，改用語音備忘錄加捷徑上傳",
         "負責人：開源 Skill 由 Claude 挑。沒採用的原因：doc-coauthoring 沒寫授權；frontend-design、frontend-design-review 鼓勵自己設計，跟照圖施工衝突；wiki-onboarding 要產出四份英文長文，16K 跑不動；pptx、skill-creator 太大；web-design-guidelines、writing-guidelines 執行時連外抓規則；react-best-practices 用不到；docx、pdf、xlsx、mcp-builder 高風險，等需要再看",
         "負責人：不要再新增一堆檔案。紀錄、待辦、決定寫進這一頁的資料檔，文件先改現有的",
         "負責人：接著做 Agent 上線；照圖施工 6 張開 issue 給遠端；下一批 web app 談旅遊、試衣間、OCR"
       ],
       "環境": [
-        "實驗室電腦的防毒會攔 HTTPS 憑證：pip 加 --use-feature=truststore；跑 test_all 前設 UV_SYSTEM_CERTS=1",
+        "實驗室電腦的防毒會攔 HTTPS 憑證：pip 加 --use-feature=truststore；跑 test_all 前設 UV_SYSTEM_CERTS=1。它也會改寫 python.exe 收到的本機 HTTP 回應（標成 chunked 卻沒有分段），所以 test_http_server_down_at_boot_then_recovers 只在這台失敗；同一個 MCP 測試伺服器在 Linux 容器裡回應正常，curl 在這台也正常",
         "工具/專案總覽.py 需要 markdown 套件"
       ]
     },
@@ -537,12 +543,19 @@
         "b2e73cf 採用三個低風險開源 Skill：theme-factory、internal-comms、github-issue-creator",
         "cd03989 學期層級檢查；系統架構流向圖"
       ],
-      "驗證": ["test_all 458 項通過；OpenCode 2.5.1 加假模型實測"],
-      "還沒做": ["用真模型驗證；照圖施工單第 6 張（對話頁）"]
+      "驗證": [
+        "test_all 458 項通過；OpenCode 2.5.1 加假模型實測"
+      ],
+      "還沒做": [
+        "用真模型驗證；照圖施工單第 6 張（對話頁）"
+      ]
     },
     {
       "日": "2026-12-19",
-      "做了": ["26b41f4 兩台裝置的錄音合併工具；記錄 Paraformer 評估結果", "1ae1053 VoxLink worker 執行時離線（HF_HUB_OFFLINE=1）"]
+      "做了": [
+        "26b41f4 兩台裝置的錄音合併工具；記錄 Paraformer 評估結果",
+        "1ae1053 VoxLink worker 執行時離線（HF_HUB_OFFLINE=1）"
+      ]
     },
     {
       "日": "2026-12-18",

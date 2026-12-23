@@ -17,6 +17,8 @@ services:
       OMNIS_SEARCH_URL: ${OMNIS_SEARCH_URL-http://omnis-search:8080}
       OMNIS_TOOLS_KEY: ${OMNIS_TOOLS_KEY:-}        # 網站對話查資料用，填 /v1/ 那把共用金鑰；每人一把金鑰之後清掉
       OMNIS_WEB_BLOCK: ${OMNIS_WEB_BLOCK:-}        # 另外不准連的網段，用逗號分開；私人位址本來就不能連
+      OMNIS_WEB_ALLOW: ${OMNIS_WEB_ALLOW:-}        # 上面網段裡的例外，寫網站名稱
+      OMNIS_WEB_CONTACT: ${OMNIS_WEB_CONTACT:-}    # 讀網頁時附的聯絡方式；沒填的話維基百科會回 403。填什麼由負責人決定
     volumes:
       - ./data:/data                          # 任務、金鑰雜湊、工作階段；要跟著 VM 備份
       - ./projects.json:/config/projects.json:ro

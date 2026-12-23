@@ -19,6 +19,8 @@ def grade(answer: str, must: list[list[str]]) -> list[str]:
 async def _run(s: Settings, agent: str, model: str, exam: dict) -> list[dict]:
     svc = Service(s)
     await svc.start()
+    # 服務執行前會再查一次名單（停用的人不跑）。基準有自己的資料夾，在這裡登記不會出現在線上的成員名單
+    svc.keys.add_member("bench", "基準", "admin")
     who, rows = Who("bench", "基準", "admin", "R0", "all", "bench"), []
     try:
         for i, item in enumerate(exam["questions"], 1):

@@ -111,6 +111,14 @@ async def test_missing_env_is_explained(lab, tmp_path):
     assert (await lab.ask("嗨"))["status"] == "done"                 # 一台壞掉不影響其他功能
 
 
+def test_repo_root_in_container_layout():
+    """回歸（2026-12-23）：容器裡程式在 /app/agent，往上只有兩層。有設 OMNIS_REPO 就直接用，不能先去算 parents[2]，不然服務一啟動就當掉。"""
+    from omnis_agent.mcp_server import repo_root
+    assert repo_root({"OMNIS_REPO": "/repo"}, Path("/app/agent")) == Path("/repo")
+    assert repo_root({}, Path("/srv/x/專案/LOCALLLM/agent")) == Path("/srv/x")
+    assert "OMNIS_REPO: /repo" in (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+
+
 # ── MCP：遠端（HTTP）──────────────────────────────────
 
 async def test_http_server_down_at_boot_then_recovers(lab, tmp_path, monkeypatch):

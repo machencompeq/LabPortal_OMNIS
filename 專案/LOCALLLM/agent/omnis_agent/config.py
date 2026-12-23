@@ -72,6 +72,8 @@ class Settings:
     # 另外不准連的公開網段，例如 140.115.0.0/16。校內網站可以讀是 2026-12-17 負責人決定的；私人位址永遠不行
     web_block: list[str] = field(default_factory=lambda: _list("OMNIS_WEB_BLOCK"))
     web_allow: list[str] = field(default_factory=lambda: _list("OMNIS_WEB_ALLOW"))     # 上面網段裡的例外，寫網站名稱
+    # 讀網頁時 User-Agent 附的聯絡方式（網址或信箱）。維基百科等網站會擋沒寫聯絡方式的爬蟲；附不附、附什麼由負責人決定，沒設就不附
+    web_contact: str = field(default_factory=lambda: _env("OMNIS_WEB_CONTACT"))
     # 網站對話查資料（/tools/）用的共用金鑰，跟反向代理 /v1/ 那把一樣；不填就只收個人金鑰
     tools_key: str = field(default_factory=lambda: _env("OMNIS_TOOLS_KEY"))
     tools_per_min: int = field(default_factory=lambda: int(_env("OMNIS_TOOLS_PER_MIN", "40")))

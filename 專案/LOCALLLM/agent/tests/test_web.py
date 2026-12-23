@@ -329,3 +329,32 @@ def test_old_database_gets_the_new_column(tmp_path):
     t = s.task(tid)
     assert t["web"] is True and t["mode"] == "" and t["effort"] == -1
     s.close()
+
+
+async def test_user_agent_contact(tmp_path):
+    """回歸（2026-12-23）：維基百科會擋沒寫聯絡方式的爬蟲，回 403。聯絡方式由負責人在 OMNIS_WEB_CONTACT 設定；沒設就不附，不自己帶出專案資訊。"""
+    assert w.user_agent("") == w.AGENT == "omnis-agent/1.0"
+    assert w.user_agent(" https://example.org/lab ") == "omnis-agent/1.0 (+https://example.org/lab)"
+    assert w.user_agent("a\r\nX-Evil: 1 (x)") == "omnis-agent/1.0 (+aX-Evil: 1 x)"     # 不能塞換行多加標頭
+    x = w.Web(Settings(data_dir=tmp_path, web_contact="lab@example.org"))
+    assert x.http.headers["user-agent"] == "omnis-agent/1.0 (+lab@example.org)"
+    await x.close()
+
+
+async def test_webcheck_says_why_403(tmp_path, monkeypatch, capsys):
+    """部署檢查讀維基百科被 403 時，要指出是缺聯絡方式，不能只寫 403。"""
+    async def page(self, url):
+        if "wikipedia" not in url:
+            raise ToolError("這是內部網路的位址，不能連。")
+        if "(+" not in self.http.headers["user-agent"]:
+            raise ToolError("網站回應 403，讀不到內容。")
+        return {"title": "國立中央大學", "text": "字" * 10}
+
+    async def search(self, query, news=False):
+        return [{"title": "找到", "url": "https://example.org/", "text": "", "date": ""}]
+    monkeypatch.setattr(w.Web, "page", page)
+    monkeypatch.setattr(w.Web, "search", search)
+    assert await w.check(Settings(data_dir=tmp_path), "中央大學") == 1
+    assert "OMNIS_WEB_CONTACT" in capsys.readouterr().out
+    assert await w.check(Settings(data_dir=tmp_path, web_contact="lab@example.org"), "中央大學") == 0
+    assert "連網功能可以用" in capsys.readouterr().out

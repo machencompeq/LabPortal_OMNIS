@@ -62,6 +62,12 @@ def canon(url: str) -> str:
                        quote(u.path or "/", safe=safe), quote(u.query, safe=safe), ""))
 
 
+def user_agent(contact: str) -> str:
+    """維基百科等網站會擋沒寫聯絡方式的爬蟲（回 403，2026-12-23 實測）。負責人在 OMNIS_WEB_CONTACT 設了才附上。"""
+    contact = re.sub(r"[\x00-\x1f\x7f()]", "", contact).strip()
+    return f"{AGENT} (+{contact})" if contact else AGENT
+
+
 def urls_in(text: str) -> set[str]:
     out = set()
     for raw in URL.findall(text):
@@ -220,7 +226,7 @@ class Web:
         self.http = httpx2.AsyncClient(trust_env=False, follow_redirects=False,
                                        # 不重用連線：很多網站共用一個位址，重用會拿到別的網站的憑證
                                        limits=httpx2.Limits(max_keepalive_connections=0), timeout=httpx2.Timeout(15, connect=8),
-                                       headers={"User-Agent": AGENT, "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.7", "Accept-Encoding": "gzip"})
+                                       headers={"User-Agent": user_agent(s.web_contact), "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.7", "Accept-Encoding": "gzip"})
         self.cache: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 
     async def close(self) -> None:
@@ -402,7 +408,12 @@ async def check(s: Settings, query: str) -> int:
         return f"{len(rows)} 筆，第一筆是 {rows[0]['title'][:50]}"
 
     async def read(url):
-        p = await web.page(url)
+        try:
+            p = await web.page(url)
+        except ToolError as e:
+            if "403" in str(e) and not s.web_contact:
+                raise ToolError(f"{e} 維基百科會擋沒寫聯絡方式的爬蟲：負責人決定後在 .env 填 OMNIS_WEB_CONTACT，重啟再試。")
+            raise
         return f"{p['title'][:50]}，{len(p['text'])} 個字"
 
     try:
