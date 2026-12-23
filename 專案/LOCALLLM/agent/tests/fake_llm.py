@@ -6,6 +6,7 @@
   GPUBUSY  送出仲裁器的「顯卡忙」錯誤
   BADCALL  第一次回 500，模擬 Ollama 讀不懂 gpt-oss 寫的工具參數；BADCALLS 是每次都這樣
   FORGET   第一次直接回答，不查資料（測 Agent 會不會要求先讀檔）
+  STUBBORN 不管有沒有給工具，一直叫同一個工具（gpt-oss 在最後一步的毛病）
 
 單獨執行：python fake_llm.py 8799
 """
@@ -41,6 +42,10 @@ def decide(body: dict) -> dict:
     results = [m for m in msgs[start:] if m["role"] == "tool"]
     if "FORGET" in ask and not results:
         return {"text": "我猜是這樣。"}
+    stubborn = [re.findall(r"CALL (\S+) (\{.*\})", text_of(m["content"])) for m in msgs if m["role"] == "user" and "STUBBORN" in text_of(m["content"])]
+    if stubborn and stubborn[0]:
+        name, args = stubborn[0][0]
+        return {"call": (name, args, f"call_{len(msgs)}")}
     if body.get("tools") and len(results) < len(calls):
         name, args = calls[len(results)]
         return {"call": (name, args, f"call_{len(msgs)}_{len(results)}")}

@@ -94,13 +94,13 @@ def _to_trad(text: str) -> str:
 
 
 def list_tree(ctx: Ctx, path: str = ".") -> str:
-    base = ws.resolve(ctx.project.path, path)
+    base, note = ws.locate(ctx.project.path, path, "dir")
     if not base.is_dir():
-        raise ToolError("這不是資料夾。")
-    rows = []
+        raise ToolError(f"{path} 是檔案，不是資料夾。用 read_project_file 讀它。")
+    rows = [note] if note else []
     for item in sorted(base.iterdir(), key=lambda p: (p.is_file(), p.name)):
         rel = item.relative_to(ctx.project.path.resolve()).as_posix()
-        if item.name in ws.SKIP_DIRS or ws.is_secret(rel):
+        if item.name in ws.SKIP_DIRS or ws.is_secret(rel) or ws.is_hidden(rel):
             continue
         rows.append(rel + "/" if item.is_dir() else f"{rel}  {item.stat().st_size} bytes")
     return "\n".join(rows[:200]) or "（空的）"
@@ -115,6 +115,10 @@ def search_project(ctx: Ctx, query: str, path: str = ".") -> str:
     words = list(dict.fromkeys(w.lower() for q in raw for w in (q, _to_trad(q))))
     if not words:
         raise ToolError("請給關鍵字。")
+    note = ""
+    if str(path or ".").strip() not in ("", ".", "./"):
+        where, note = ws.locate(ctx.project.path, path, "any")       # 資料夾寫錯要說出來，不能回「找不到」讓模型以為沒有
+        path = where.relative_to(ctx.project.path.resolve()).as_posix() or "."
     found = []
     for file, rel in ws.walk(ctx.project.path, path):
         if file.stat().st_size > 400_000:
@@ -137,9 +141,9 @@ def search_project(ctx: Ctx, query: str, path: str = ".") -> str:
         if kinds:
             found.append((len(kinds), len(hits), rel, hits))
     if not found:
-        return f"找不到：{query}。換英文識別字、拆短一點，或用 list_tree 看有哪些檔案。"
+        return (note + "\n" if note else "") + f"找不到：{query}。換英文識別字、拆短一點，或用 list_tree 看有哪些檔案。"
     found.sort(key=lambda f: (-f[0], -f[1], f[2]))
-    out = []
+    out = [note] if note else []
     for kinds, _, rel, hits in found[:8]:
         out.append(f"{rel}（命中 {kinds} 種關鍵字）")
         for _, i, line, where in sorted(hits, key=lambda h: (-h[0], h[1]))[:4]:
@@ -150,9 +154,11 @@ def search_project(ctx: Ctx, query: str, path: str = ".") -> str:
 
 
 def read_project_file(ctx: Ctx, path: str, start: int = 1, lines: int = 120) -> str:
-    file = ws.resolve(ctx.project.path, path)
+    file, note = ws.locate(ctx.project.path, path, "file")
     if not file.is_file():
-        raise ToolError(f"沒有這個檔案：{path}。先用 search_project 或 list_tree 找正確路徑。")
+        raise ToolError(f"{path} 是資料夾，不是檔案。用 list_tree 看裡面有什麼。")
+    if note:
+        path = note + "\n" + file.relative_to(ctx.project.path.resolve()).as_posix()
     body = ws.read_text(file).split("\n")
     start, lines = max(1, int(start)), min(200, max(1, int(lines)))
     part = body[start - 1:start - 1 + lines]

@@ -32,6 +32,9 @@ COMMON = ("一律用繁體中文（台灣用語）回答。簡短、直接。工
 
 REFUSED = "使用者拒絕了這個動作。"
 BAD_CALL = "error parsing tool call"
+REPEAT = "這個剛剛查過一模一樣的，結果不會變。換關鍵字、換路徑，或直接用手上的資料回答。"
+FINAL = "不要再呼叫工具。直接用上面查到的資料回答；查不到就說查不到，並列出已經查過哪些檔案。"
+GAVE_UP = "查了很多輪還是沒找到確定的答案。請換個問法，或指定資料夾再問一次。"
 WEB = ("這次可以連網，今天是 {today}。專案裡的事查專案；外面的、會變的、你不確定的，先用 web_search 找，再用 web_fetch 讀一到三個網頁，讀過才寫進答案。"
        "寫出是哪個網站說的。網頁說法不一致就都寫出來。網頁沒寫的不要猜。")
 
@@ -52,6 +55,31 @@ def asks(mode: str, tool: Tool, ctx: Ctx, args: dict) -> bool:
 def tool_name(name: str | None) -> str:
     """gpt-oss 有時會把自己的格式記號混進工具名稱，例如 functions.edit_file<|channel|>commentary。"""
     return re.sub(r"<\|.*", "", name or "", flags=re.S).strip().removeprefix("functions.")
+
+
+def repeats(messages: list[AnyMessage], effects: dict[str, str]) -> set[str]:
+    """最後一則模型訊息裡，跟前兩則一模一樣的讀取呼叫（中間改過東西的不算）。
+    gpt-oss 找不到東西時會一直重複同一組查詢，直到步數用完（2026-12-23 基準實測）。"""
+    turn = []
+    for m in reversed(messages):
+        if isinstance(m, HumanMessage) and not m.additional_kwargs.get("nudge"):
+            break
+        if isinstance(m, AIMessage):
+            turn.append(m)
+    if not turn:
+        return set()
+    last, before = turn[0], turn[1:3][::-1]
+    seen, out = set(), set()
+    for m in [*before, last]:
+        for c in m.tool_calls or []:
+            if effects.get(c["name"]) not in ("read", "web"):
+                seen = set()                    # 中間改過東西，再讀一次是合理的
+                continue
+            key = c["name"] + json.dumps(c["args"], ensure_ascii=False, sort_keys=True)
+            if m is last and key in seen:
+                out.add(c["id"])
+            seen.add(key)
+    return out
 
 
 def known_urls(messages: list) -> set[str]:
@@ -173,28 +201,43 @@ def build(settings: Settings, llm, checkpointer):
         chat = llm.chat(run.choice.model, run.choice.reasoning)
         if schemas and not last_step:
             chat = chat.bind_tools(schemas)
-        for left in (2, 1, 0):
-            whole = None
-            try:
-                async for part in chat.astream(prompt):
-                    whole = part if whole is None else whole + part
-                    if isinstance(part.content, str) and part.content:
-                        run.emit("token", {"text": part.content})
-                break
-            except Exception as e:
-                # gpt-oss 偶爾把工具參數寫壞，Ollama 會直接回 500（ollama#17638）。這種錯重問就好，其他的照樣往外丟
-                if BAD_CALL not in str(e) or not left or (whole is not None and whole.content):
-                    raise
-                run.emit("retry", {"text": "模型把工具參數寫壞了，請它重寫一次"})
-        if whole is None:
-            raise RuntimeError("模型沒有回應任何內容")
-        use = whole.usage_metadata or {}
-        run.emit("usage", {"in": use.get("input_tokens", 0), "out": use.get("output_tokens", 0)})
+
+        async def ask(messages):
+            for left in (2, 1, 0):
+                whole = None
+                try:
+                    async for part in chat.astream(messages):
+                        whole = part if whole is None else whole + part
+                        if isinstance(part.content, str) and part.content:
+                            run.emit("token", {"text": part.content})
+                    break
+                except Exception as e:
+                    # gpt-oss 偶爾把工具參數寫壞，Ollama 會直接回 500（ollama#17638）。這種錯重問就好，其他的照樣往外丟
+                    if BAD_CALL not in str(e) or not left or (whole is not None and whole.content):
+                        raise
+                    run.emit("retry", {"text": "模型把工具參數寫壞了，請它重寫一次"})
+            if whole is None:
+                raise RuntimeError("模型沒有回應任何內容")
+            use = whole.usage_metadata or {}
+            run.emit("usage", {"in": use.get("input_tokens", 0), "out": use.get("output_tokens", 0)})
+            return whole
+
+        whole = await ask(prompt)
+        content = whole.content or ""
         calls = [{**c, "name": tool_name(c["name"])} for c in whole.tool_calls]
         # 參數不是合法 JSON 的呼叫也要留下來，才能把錯誤告訴模型
         calls += [{"name": tool_name(c["name"]) or "?", "args": {"__bad__": c["args"]}, "id": c["id"] or f"bad{i}", "type": "tool_call"}
                   for i, c in enumerate(whole.invalid_tool_calls)]
-        return {"messages": [AIMessage(whole.content or "", tool_calls=calls)], "steps": state["steps"] + 1}
+        if last_step and calls:
+            # 最後一步已經沒給工具，gpt-oss 還是會照前面的對話寫出工具呼叫；照做的話會一路跑到 LangGraph 的遞迴上限（2026-12-23 基準實測）
+            calls = []
+            if not str(content).strip():
+                run.emit("nudge", {"text": "已經查夠多次了，請它直接回答"})
+                content = (await ask([*prompt, HumanMessage(FINAL)])).content or ""
+            if not str(content).strip():
+                content = GAVE_UP
+                run.emit("token", {"text": content})
+        return {"messages": [AIMessage(content, tool_calls=calls)], "steps": state["steps"] + 1}
 
     def after_model(state: State, config) -> str:
         run = run_of(config)
@@ -224,12 +267,16 @@ def build(settings: Settings, llm, checkpointer):
         table = {t.name: t for t in run.tools}
         run.ctx.services["known_urls"] = known_urls(state["messages"]) if run.web else set()
         verdicts, pending = [], []
+        again = repeats(state["messages"], {t.name: t.effect for t in run.tools})
         for c in state["messages"][-1].tool_calls:
             v = {"id": c["id"], "name": c["name"], "args": c["args"], "ok": False, "why": "", "denied": False}
             verdicts.append(v)
             tool = table.get(c["name"])
             if "__bad__" in c["args"]:
                 v["why"] = "參數不是合法的 JSON，請重新呼叫。"
+                continue
+            if c["id"] in again:
+                v["why"] = REPEAT
                 continue
             if not tool:
                 v["why"] = f"沒有這個工具，或權限不夠。能用的有：{'、'.join(table)}"

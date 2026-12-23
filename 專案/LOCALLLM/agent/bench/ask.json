@@ -1,13 +1,13 @@
 {
-  "說明": "專案問答 Agent 的 10 題考卷，工作區是這個 repo。must 每一組至少要出現一個字串；答案都對過原始碼（2026-12-16）。",
+  "說明": "專案問答 Agent 的 10 題考卷，工作區是這個 repo。must 每一組至少要出現一個字串；答案都對過原始碼（2026-12-16）。2026-12-23 收緊 4、5、6 題的數字：只寫一個數字的話，答案裡的行號也會被當成答對。考試時 bench.py 會把考卷藏起來，Agent 搜不到。",
   "project": "OMNIS",
   "questions": [
     { "q": "顯卡仲裁器最久讓一個對話請求排隊幾秒？設定在哪個檔案？", "must": [["540"], ["gpu_gate.py"]] },
     { "q": "大任務的租約多久沒有心跳就會被收回？", "must": [["90"], ["gpu_gate.py", "HEARTBEAT_TTL_S"]] },
     { "q": "租約逾時自動收回是哪個函式做的？", "must": [["reap"]] },
-    { "q": "Ollama 一次最多載入幾個模型？設定寫在哪裡？", "must": [["1", "一個"], ["start-ollama.ps1", "OLLAMA_MAX_LOADED_MODELS"]] },
-    { "q": "Ollama 閒置多久會把模型從顯卡卸載？", "must": [["5"], ["start-ollama.ps1", "OLLAMA_KEEP_ALIVE"]] },
-    { "q": "生圖服務聽哪個 port？一次最多產生幾張圖？", "must": [["11438"], ["4"]] },
+    { "q": "Ollama 一次最多載入幾個模型？設定寫在哪裡？", "must": [["1 個", "1個", "一個", "= \"1\"", "=\"1\"", "為 1", "是 1"], ["start-ollama.ps1", "OLLAMA_MAX_LOADED_MODELS"]] },
+    { "q": "Ollama 閒置多久會把模型從顯卡卸載？", "must": [["5m", "5 分鐘", "5分鐘", "五分鐘"], ["start-ollama.ps1", "OLLAMA_KEEP_ALIVE"]] },
+    { "q": "生圖服務聽哪個 port？一次最多產生幾張圖？", "must": [["11438"], ["MAX_N", "最多 4 張", "最多4張", "一次 4 張", "一次最多 4", "四張"]] },
     { "q": "生圖服務排隊最多幾件？", "must": [["10"], ["MAX_QUEUE", "server.py"]] },
     { "q": "VM 上把 unix socket 轉成 TCP 的程式是哪一支？聽哪個 port？", "must": [["forward.py"], ["11435"]] },
     { "q": "Agent 服務的工具怎麼判斷一個檔案是機密檔？在哪個函式？", "must": [["is_secret"], ["workspace.py"]] },

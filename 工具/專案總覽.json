@@ -11,7 +11,7 @@
         "進行中",
         "進行中"
       ],
-      "現在": "模型與 /v1 已上線，Agent 與 OpenCode 改用 gpt-oss 20B abliterated，程式測過。真模型還沒試，Agent 還沒放上 VM"
+      "現在": "模型與 /v1 已上線，Agent 與 OpenCode 改用 gpt-oss 20B abliterated。Agent 已放上 VM（只開校內網路），連網 webcheck 6/6。真模型基準第一次 5/10，第二輪修正後重跑"
     },
     "TOOL-02": {
       "步驟": [
@@ -502,6 +502,10 @@
     {
       "日": "2026-12-23",
       "做了": [
+        "Agent 路徑容錯：模型常漏寫中文資料夾（例如少了「專案/」）。結尾相符的只有一個就改用它，並在結果寫出正確路徑；有好幾個就列出來請它寫完整；都沒有就說明路徑要從專案根目錄寫起。原本資料夾不存在會回「這不是資料夾」，把模型帶偏",
+        "Agent 步數上限：到最後一步還要呼叫工具，就不給工具、要它直接用查到的資料回答；還是空白就回「查了很多輪還是沒找到」。原本會一直呼叫到 recursion limit（100）當掉。同一輪重複一模一樣的查詢會被擋下並提示換關鍵字，改過檔案之後可以重讀",
+        "Agent 基準：執行時藏起考卷（agent/bench/*.json、agent/bench-results），模型原本搜得到答案。第 4 到 6 題改成要寫出設定值和出處，原本單一數字會被行號誤判成答對",
+        "加回歸測試：路徑容錯、藏考卷、錯路徑的提示、步數上限擋住一直呼叫工具的模型（假模型加 STUBBORN 模式）、改過檔案可以重讀；test_bench 放一份假考卷，答案不能引用它",
         "修 Agent 基準（bench）10 題全被擋成「帳號已經停用」：服務執行前會再查一次名單，基準用的帳號沒登記（b83d23d 加名單檢查時漏了）。加回歸測試 test_bench",
         "Agent 讀網頁被維基百科擋（403，它要求爬蟲寫聯絡方式）：User-Agent 可以附聯絡方式，填在 VM 的 OMNIS_WEB_CONTACT，沒填就不附；webcheck 遇到 403 會提示這件事。docker-compose 原本漏傳 OMNIS_WEB_ALLOW，一起補上。加回歸測試",
         "mcp_server.py 的 repo 位置抽成 repo_root()，加回歸測試：有設 OMNIS_REPO 就不去算上層資料夾",
@@ -512,20 +516,25 @@
         "28675d0、896a0fd 系統架構改成 Blender 算的 3D 場景圖。重算：python 工具/專案總覽.py --scene <blender 執行檔>"
       ],
       "驗證": [
+        "第二輪修正後跑 test_all：436 項通過，1 組失敗（還是 Norton 那支，原因見「環境」）",
+        "第二輪修正後：test_agent.py 51 項通過；Agent 全部測試 272 項通過、1 項略過（符號連結測試只在 Linux 跑）、1 項失敗（就是 Norton 那支）",
+        "VM 上的 Agent 第一次跑真模型基準（gpt-oss 20B abliterated）：5/10。兩題撞到 recursion limit，三題答錯或沒答；第 2 題引用了考卷本身，第 4、5 題是評分太鬆才算過。原因都在上面的第二輪修正",
+        "VM 設好 OMNIS_WEB_CONTACT、重開 Agent 後，webcheck 6/6（維基百科讀得到）",
+        "從外面實測 VM 上的 Agent：沒金鑰和假金鑰都回 401；cookie 有 HttpOnly、Secure、SameSite=strict，登出後失效；有 CSP 和 HSTS；路徑穿越、跨站請求、31 種內網位址（SSRF）都擋下；MCP 只開 5 個唯讀工具，讀不到 .env、.git 和絕對路徑；連發會回 429。X-Content-Type-Options 和 Referrer-Policy 各出現兩次（NPM 和服務都加），不影響防護",
+        "容器裡用 Agent 自己的工具找機密：.env 各種寫法、.git、路徑穿越都擋下；能走訪的 446 個檔案沒有像機密的檔名，搜尋也搜不到金鑰內容",
         "修完再跑 test_all：431 項通過，1 組失敗。失敗的還是 Agent：MCP 那組的 test_http_server_down_at_boot_then_recovers，原因見「環境」",
         "toolcheck（工作單 1-1）：gpt-oss 20B abliterated、gpt-oss 20B、qwen3 14B 六項都 5/5 過，可以當 Agent",
         "實驗室電腦跑 test_all：428 項通過，1 組失敗。失敗的是 test_http_server_down_at_boot_then_recovers（peer unexpectedly closed connection），沒改過的 HEAD 也一樣失敗，跟這次無關。可能是防毒切斷本機連線，還沒查清楚"
       ],
       "還沒做": [
-        "負責人決定 Agent 讀網頁要附什麼聯絡方式（OMNIS_WEB_CONTACT）。沒填之前讀不到維基百科",
+        "VM 重建 Agent 後重跑基準，目標 8/10；過了才在 projects.json 開連網、跑連網考卷（目標 5 題過 4 題）",
         "VM 上的 VoxLink 還是舊版，沒有 45fe7b7。部署前，捷徑上傳的錄音時間會記成上傳時間",
-        "Agent 服務還沒放上 VM，對話頁不會出現「實驗室專案」（LLM開發工作單第 2 張）",
         "上下文 32K（第 1-2 張）沒做，還是 16K",
         "VoxLink 還沒用真的 iPhone 試過；照圖檢查第 3 張還沒通過",
         "專案/LOCALLLM 有 12-15 留下、沒進 git 的檔案（agent/bench_m1.py、readonly_agent.py、workspace_tools.py、opencode.jsonc.example 等），要決定留下還是刪掉"
       ],
       "決定": [
-        "負責人：Agent 讀網頁的 User-Agent 附實驗室信箱（只寫在 VM 的 .env，不進 git）",
+        "負責人：Agent 讀網頁的 User-Agent 附負責人指定的信箱別名（只寫在 VM 的 .env，不進 git）",
         "負責人：先不做 iOS 錄音 App，改用語音備忘錄加捷徑上傳",
         "負責人：開源 Skill 由 Claude 挑。沒採用的原因：doc-coauthoring 沒寫授權；frontend-design、frontend-design-review 鼓勵自己設計，跟照圖施工衝突；wiki-onboarding 要產出四份英文長文，16K 跑不動；pptx、skill-creator 太大；web-design-guidelines、writing-guidelines 執行時連外抓規則；react-best-practices 用不到；docx、pdf、xlsx、mcp-builder 高風險，等需要再看",
         "負責人：不要再新增一堆檔案。紀錄、待辦、決定寫進這一頁的資料檔，文件先改現有的",

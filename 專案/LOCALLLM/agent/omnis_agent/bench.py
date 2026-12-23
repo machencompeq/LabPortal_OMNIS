@@ -5,9 +5,13 @@ import math
 import time
 from dataclasses import replace
 
+from . import workspace as ws
 from .config import HERE, Settings
 from .keys import Who
 from .service import Service
+
+# 考卷與成績單寫著答案。工作區就是這個 repo，不藏起來的話 Agent 一搜就搜到題目，直接抄答案（2026-12-23 實測）
+EXAM_FILES = ["*agent/bench/*.json", "*agent/bench-results/*"]
 
 
 def grade(answer: str, must: list[list[str]]) -> list[str]:
@@ -22,6 +26,7 @@ async def _run(s: Settings, agent: str, model: str, exam: dict) -> list[dict]:
     # 服務執行前會再查一次名單（停用的人不跑）。基準有自己的資料夾，在這裡登記不會出現在線上的成員名單
     svc.keys.add_member("bench", "基準", "admin")
     who, rows = Who("bench", "基準", "admin", "R0", "all", "bench"), []
+    hidden, ws.HIDDEN[:] = ws.HIDDEN[:], [*ws.HIDDEN, *EXAM_FILES]
     try:
         for i, item in enumerate(exam["questions"], 1):
             began, t = time.monotonic(), {}
@@ -37,6 +42,7 @@ async def _run(s: Settings, agent: str, model: str, exam: dict) -> list[dict]:
             note = f"  缺：{'、'.join(miss)}" if miss else ""
             print(f"{i:2} {'沒過' if miss else '過'} {rows[-1]['seconds']:>5} 秒  {item['q']}{note}", flush=True)
     finally:
+        ws.HIDDEN[:] = hidden
         await svc.stop()
     return rows
 

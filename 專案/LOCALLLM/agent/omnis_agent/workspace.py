@@ -10,6 +10,8 @@ SECRET = [".env", ".env.*", "*.pem", "*.key", "*.pfx", "id_rsa*", "id_ed25519*",
           ".npmrc", ".netrc", ".pypirc", ".git-credentials", "*.p12", "*.kdbx"]
 SECRET_OK = [".env.example"]
 TEXT_MAX = 2_000_000
+# 這個行程裡當作不存在的檔案（fnmatch，比對相對路徑）。基準考試時用來藏考卷，免得 Agent 搜到題目直接抄答案；線上服務是空的
+HIDDEN: list[str] = []
 
 
 class ToolError(Exception):
@@ -28,6 +30,10 @@ def is_secret(rel: str) -> bool:
     return False
 
 
+def is_hidden(rel: str) -> bool:
+    return any(fnmatch.fnmatch(rel, pat) for pat in HIDDEN)
+
+
 def resolve(root: Path, rel: str) -> Path:
     rel = str(rel or ".").strip().replace("\\", "/")
     if rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
@@ -43,6 +49,8 @@ def resolve(root: Path, rel: str) -> Path:
     inside = target.relative_to(root).as_posix()
     if is_secret(rel) or is_secret(inside):
         raise ToolError("這是機密檔，不能讀也不能寫。")
+    if is_hidden(inside):
+        raise ToolError(f"沒有這個檔案：{rel}。")
     return target
 
 
@@ -58,8 +66,45 @@ def walk(root: Path, sub: str = "."):
         for name in sorted(files):
             path = Path(folder) / name
             rel = path.relative_to(root).as_posix()
-            if not is_secret(rel) and not path.is_symlink():
+            if not is_secret(rel) and not path.is_symlink() and not is_hidden(rel):
                 yield path, rel
+
+
+def _folders(root: Path):
+    for folder, dirs, _ in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".venv") and not is_secret(d))
+        for d in dirs:
+            rel = (Path(folder) / d).relative_to(root).as_posix()
+            if not is_secret(rel) and not (Path(folder) / d).is_symlink():
+                yield rel
+
+
+def locate(root: Path, rel: str, kind: str = "file") -> tuple[Path, str]:
+    """找檔案或資料夾（kind：file、dir、any）。照寫的找不到時，找結尾相符而且只有一個的路徑：
+    gpt-oss 常把中文資料夾名稱漏掉，例如把 專案/LOCALLLM/host 寫成 LOCALLLM/host（2026-12-23 基準實測）。
+    回傳（位置, 給模型看的改正說明）；照原樣找到時說明是空字串。"""
+    target = resolve(root, rel)
+    if target.exists():
+        return target, ""
+    want = str(rel).strip().replace("\\", "/").strip("/")
+    while want.startswith("./"):
+        want = want[2:]
+    top = root.resolve()
+    pool = []
+    if kind in ("dir", "any"):
+        pool += list(_folders(top))
+    if kind in ("file", "any"):
+        pool += [r for _, r in walk(top)]
+    hits = [r for r in pool if r.endswith("/" + want)]
+    noun = {"file": "檔案", "dir": "資料夾"}.get(kind, "路徑")
+    if len(hits) == 1:
+        return resolve(root, hits[0]), f"（沒有 {want}，改用 {hits[0]}。之後請照這個路徑寫）"
+    if hits:
+        raise ToolError(f"沒有 {want}。結尾相符的{noun}有好幾個，請寫完整路徑：{'、'.join(hits[:6])}")
+    name = want.rsplit("/", 1)[-1]
+    same = [r for r in pool if r.rsplit("/", 1)[-1] == name][:6]
+    hint = f"同名的有：{'、'.join(same)}" if same else "先用 search_project 或 list_tree 找。"
+    raise ToolError(f"沒有這個{noun}：{want}。路徑要從專案根目錄寫起，照搜尋結果原樣抄，中文資料夾名稱也要寫。{hint}")
 
 
 def read_text(path: Path) -> str:
