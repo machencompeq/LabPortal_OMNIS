@@ -312,11 +312,6 @@
       "狀態": "說明"
     },
     {
-      "檔": "docs/開發紀錄.md",
-      "組": "入口網站",
-      "狀態": "現行"
-    },
-    {
       "檔": "docs/內容檔格式.md",
       "組": "入口網站",
       "狀態": "現行"
@@ -508,6 +503,60 @@
       "題": "VoxLink 要不要做 iOS 錄音 App？網頁錄音時 iPhone 不能關螢幕",
       "建議": "先不做。改用語音備忘錄加捷徑上傳（已做好）。只有手機鎖著還要即時逐字稿才需要 App，那時要一年 99 美元的開發者帳號",
       "檔": "專案/VoxLink/docx/iPhone錄音與上傳.md"
+    }
+  ],
+  "紀錄": [
+    {
+      "日": "2026-12-23",
+      "做了": [
+        "8bf9595 採用開源 Skill webapp-testing（用 Playwright 測網頁、拍截圖）。中風險：Agent 預設關，OpenCode 每次先問",
+        "開發紀錄從另開的 md 搬進這一頁（負責人：不要再新增一堆檔案）",
+        "45fe7b7 VoxLink：iPhone 語音備忘錄用捷徑上傳；伺服器從檔案讀錄音時間（voxlink/audio_time.py）",
+        "28675d0、896a0fd 系統架構改成 Blender 算的 3D 場景圖。重算：python 工具/專案總覽.py --scene <blender 執行檔>"
+      ],
+      "驗證": [
+        "實驗室電腦跑 test_all：428 項通過，1 組失敗。失敗的是 test_http_server_down_at_boot_then_recovers（peer unexpectedly closed connection），沒改過的 HEAD 也一樣失敗，跟這次無關。可能是防毒切斷本機連線，還沒查清楚"
+      ],
+      "還沒做": [
+        "VM 上的 VoxLink 還是舊版，沒有 45fe7b7。部署前，捷徑上傳的錄音時間會記成上傳時間",
+        "Agent 服務還沒放上 VM，對話頁不會出現「實驗室專案」（LLM開發工作單第 2 張）",
+        "toolcheck 沒有紀錄：gpt-oss 20B abliterated 會不會好好叫工具，還沒用真模型量過（第 1-1 張）。基準、連網、OpenCode 試用、每人一把金鑰都在等它",
+        "上下文 32K（第 1-2 張）沒做，還是 16K",
+        "VoxLink 還沒用真的 iPhone 試過；照圖檢查第 3 張還沒通過",
+        "專案/LOCALLLM 有 12-15 留下、沒進 git 的檔案（agent/bench_m1.py、readonly_agent.py、workspace_tools.py、opencode.jsonc.example 等），要決定留下還是刪掉"
+      ],
+      "決定": [
+        "負責人：先不做 iOS 錄音 App，改用語音備忘錄加捷徑上傳",
+        "負責人：開源 Skill 由 Claude 挑。沒採用的原因：doc-coauthoring 沒寫授權；frontend-design、frontend-design-review 鼓勵自己設計，跟照圖施工衝突；wiki-onboarding 要產出四份英文長文，16K 跑不動；pptx、skill-creator 太大；web-design-guidelines、writing-guidelines 執行時連外抓規則；react-best-practices 用不到；docx、pdf、xlsx、mcp-builder 高風險，等需要再看",
+        "負責人：不要再新增一堆檔案。紀錄、待辦、決定寫進這一頁的資料檔，文件先改現有的",
+        "負責人：接著做 Agent 上線；照圖施工 6 張開 issue 給遠端；下一批 web app 談旅遊、試衣間、OCR"
+      ],
+      "環境": [
+        "實驗室電腦的防毒會攔 HTTPS 憑證：pip 加 --use-feature=truststore；跑 test_all 前設 UV_SYSTEM_CERTS=1",
+        "工具/專案總覽.py 需要 markdown 套件"
+      ]
+    },
+    {
+      "日": "2026-12-21",
+      "做了": [
+        "315a5b4 自動選模型的預設換成 gpt-oss 20B abliterated；新增 toolcheck 指令；開源 Skill 分低中高風險",
+        "b2e73cf 採用三個低風險開源 Skill：theme-factory、internal-comms、github-issue-creator",
+        "cd03989 學期層級檢查；系統架構流向圖"
+      ],
+      "驗證": ["test_all 458 項通過；OpenCode 2.5.1 加假模型實測"],
+      "還沒做": ["用真模型驗證；照圖施工單第 6 張（對話頁）"]
+    },
+    {
+      "日": "2026-12-19",
+      "做了": ["26b41f4 兩台裝置的錄音合併工具；記錄 Paraformer 評估結果", "1ae1053 VoxLink worker 執行時離線（HF_HUB_OFFLINE=1）"]
+    },
+    {
+      "日": "2026-12-18",
+      "做了": [
+        "067de97 生圖：每批工作開子程序跑引擎，做完就結束，主機記憶體整個還給 Windows",
+        "039b029 gpt-oss 20B 與 abliterated 版加回對話選單（手動選用）",
+        "a588bbe Portal 的 apps.js、chat.js、TOOL-01.js 加版本號，瀏覽器不會沿用舊快取"
+      ]
     }
   ],
   "架構": {

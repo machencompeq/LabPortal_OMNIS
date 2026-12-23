@@ -4,7 +4,7 @@
 用法：python 工具/專案總覽.py        （需要 pip install markdown）
       python 工具/專案總覽.py --check 只檢查，不寫檔
 
-資料來源：portal/apps.js（應用）、工具/專案總覽.json（進度、待辦、決定）、各 .md（文件內容）。
+資料來源：portal/apps.js（應用）、工具/專案總覽.json（進度、待辦、決定、開發紀錄）、各 .md（文件內容）。
 有 docx/ 或 docs/ 的文件沒登記、登記了卻不存在，都會停下來說是哪一個。
 © 2026 Ming-An Chen. All rights reserved.
 """
@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "專案總覽.html"
 DESIGN = "../designs/omnis-ui/OMNIS介面前端設計.html"
 STEPS = ["規劃", "介面", "實作", "測試", "上線"]
+LOG_KINDS = ("做了", "驗證", "還沒做", "決定", "環境")
 TONE = {"完成": "ok", "等你看": "wait", "進行中": "go", "未開始": "no", "現行": "ok", "說明": "ref"}
 esc = H.escape
 
@@ -60,6 +61,9 @@ def check(data, apps):
     bad += ["待辦的應用不存在：" + t["應用"] for t in data["待辦"] if t["應用"] not in ids]
     bad += ["決定指到沒登記的文件：" + t["檔"] for t in data["決定"] if t["檔"] not in listed]
     bad += ["應用階段不存在：" + k for k in data["應用階段"] if k != "說明" and k not in ids]
+    days = [d["日"] for d in data.get("紀錄", [])]
+    bad += ["紀錄要新的在上、一天一筆：" + "、".join(days) for _ in [0] if days != sorted(set(days), reverse=True)]
+    bad += ["紀錄的分類只能是%s：%s" % ("、".join(LOG_KINDS), k) for d in data.get("紀錄", []) for k in d if k != "日" and k not in LOG_KINDS]
     return bad
 
 
@@ -390,6 +394,10 @@ def build(data, cats, apps):
         '<button type="button" aria-pressed="false" data-w="%s">%s %d</button>' % (esc(w), esc(w), sum(t["誰"] == w for t in data["待辦"])) for w in who)
     decide = "".join('<li><b>%s</b><span>建議：%s</span><a href="#doc-%d">%s</a></li>' % (
         esc(t["題"]), esc(t["建議"]), index[t["檔"]], esc(docs[index[t["檔"]]]["title"])) for t in data["決定"])
+    # 開發紀錄：新的在上；每天分做了、驗證、還沒做、決定、環境，沒有就不寫
+    log = "".join('<h3>%s</h3><ul class="log">%s</ul>' % (esc(day["日"]), "".join(
+        '<li><b>%s</b>%s</li>' % (esc(kind), esc(item)) for kind in LOG_KINDS for item in day.get(kind, [])))
+        for day in data.get("紀錄", []))
 
     # 文件進度表與左側目錄
     groups = list(dict.fromkeys(d["組"] for d in docs))
@@ -418,7 +426,7 @@ def build(data, cats, apps):
         "@@上線@@": str(live), "@@應用數@@": str(len(apps)), "@@等看@@": str(wait), "@@你的@@": str(mine),
         "@@決定數@@": str(len(data["決定"])), "@@文件數@@": str(len(docs)), "@@應用@@": "".join(rows),
         "@@還沒做@@": left, "@@還沒做說明@@": esc(left_note), "@@還沒做數@@": str(left_n),
-        "@@架構@@": render_arch(data["架構"], apps), "@@篩選@@": filt, "@@待辦@@": todo, "@@決定@@": decide, "@@文件表@@": "".join(table), "@@全文@@": arts,
+        "@@架構@@": render_arch(data["架構"], apps), "@@篩選@@": filt, "@@待辦@@": todo, "@@決定@@": decide, "@@紀錄@@": log, "@@文件表@@": "".join(table), "@@全文@@": arts,
     }.items():
         page = page.replace(key, val)
     return page
@@ -467,7 +475,8 @@ section > h3 { font-size:15px; color:var(--soft); font-weight:600; margin:20px 0
 .top a:hover { border-color:var(--accent); }
 .top b { font-size:34px; line-height:1.1; font-weight:600; } .top b small { font-size:17px; color:var(--soft); font-weight:400; }
 .top .design { background:#123B40; color:#fff; border-color:#123B40; } .top .design b { font-size:21px; line-height:1.35; } .top .design span { color:#CDE5E7; }
-.apps, .tw, .decide { background:var(--panel); border:1px solid var(--rule); border-radius:12px; }
+.apps, .tw, .decide, .log { background:var(--panel); border:1px solid var(--rule); border-radius:12px; }
+.log { margin:0; padding:0; list-style:none; } .log li { display:grid; grid-template-columns:4.5em 1fr; gap:10px; padding:9px 18px; } .log li + li { border-top:1px solid var(--rule); } .log b { color:var(--soft); font-weight:600; }
 .app { display:grid; grid-template-columns:minmax(0,1.15fr) 190px minmax(0,1.5fr) 76px; gap:18px; align-items:center; padding:11px 18px; }
 .app + .app { border-top:1px solid var(--rule); }
 .nm b { display:block; font-weight:600; line-height:1.4; } .nm small { color:var(--soft); font-size:13px; }
@@ -568,7 +577,7 @@ td small { color:var(--soft); font-size:13px; }
   <input id="q" type="search" placeholder="搜尋文件內容" aria-label="搜尋文件內容">
   <p id="none" class="upd" hidden style="padding-top:12px">找不到，換個詞試試。</p>
   <div data-home><h2>總覽</h2><ul>
-    <li><a href="#home">專案現況</a></li><li><a href="#arch">系統架構</a></li><li><a href="#left">還沒做的系統</a></li><li><a href="#apps">應用進度</a></li><li><a href="#todo">待辦</a></li><li><a href="#decide">要你決定</a></li><li><a href="#docs">文件進度</a></li>
+    <li><a href="#home">專案現況</a></li><li><a href="#arch">系統架構</a></li><li><a href="#left">還沒做的系統</a></li><li><a href="#apps">應用進度</a></li><li><a href="#todo">待辦</a></li><li><a href="#decide">要你決定</a></li><li><a href="#log">開發紀錄</a></li><li><a href="#docs">文件進度</a></li>
     <li><a href="@@設計@@" target="_blank">介面設計（另開）</a></li>
   </ul></div>
   <div id="list">@@目錄@@</div>
@@ -595,6 +604,7 @@ td small { color:var(--soft); font-size:13px; }
     <div class="tw"><table class="flat"><thead><tr><th>誰</th><th>做什麼</th><th>應用</th><th>怎樣算完成</th></tr></thead><tbody id="rows">@@待辦@@</tbody></table></div>
   </section>
   <section id="decide"><h2>要你決定</h2><p class="hint">沒有特別意見就照建議做。</p><ul class="decide">@@決定@@</ul></section>
+  <section id="log"><h2>開發紀錄</h2><p class="hint">新的在上。每次 commit 前，在 工具/專案總覽.json 的「紀錄」最上面那一天加一行。</p>@@紀錄@@</section>
   <section id="apps"><h2>應用進度</h2><p class="hint">五格依序是規劃、介面、實作、測試、上線。沒有五格的應用，右邊有寫原因。</p>
     <p class="key"><span><i class="ok"></i>完成</span><span><i class="wait"></i>等你看</span><span><i class="go"></i>進行中</span><span><i></i>未開始</span></p>
     @@應用@@
