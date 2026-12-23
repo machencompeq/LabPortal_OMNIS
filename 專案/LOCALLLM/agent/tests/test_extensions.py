@@ -340,6 +340,8 @@ async def test_adopted_skills_work(lab):
     box = {s["id"]: s for s in lab.svc.toolbox()["skills"]}
     for sid in ("theme-factory", "internal-comms", "github-issue-creator"):
         assert (box[sid]["source"], box[sid]["risk"], box[sid]["enabled"]) == ("開源", "低", True)
+    # 中風險（會叫模型跑指令）採用後預設關，管理者在工具箱打開才用得到
+    assert (box["webapp-testing"]["source"], box["webapp-testing"]["risk"], box["webapp-testing"]["enabled"]) == ("開源", "中", False)
     t = await lab.ask(call("load_skill", id="internal-comms") + "\n" + call("read_skill_file", id="internal-comms", path="examples/3p-updates.md"))
     assert t["status"] == "done" and not t["denied"] and "3P" in t["answer"]
     assert "不是文字檔" in (await lab.ask(call("read_skill_file", id="theme-factory", path="theme-showcase.pdf")))["answer"]

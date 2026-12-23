@@ -180,7 +180,7 @@ window.OMNIS_CONTENT["LEARNING-02"] = {
      "path": [
       "中風險：會跑指令或附程式"
      ],
-     "status": "候選",
+     "status": "已採用",
      "source": "anthropics/skills",
      "license": "Apache-2.0",
      "size": "約 1.1K token",
