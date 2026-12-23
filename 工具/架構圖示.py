@@ -1,6 +1,10 @@
 """用 Blender 算出總覽頁「系統架構」的立體圖示（照片質感的 PNG，背景透明）。
 
-用法（Blender 可攜版或安裝版都行，不用開畫面）：
+整張場景圖（總覽頁現在用這個）不要直接跑這支，跑：
+    python 工具/專案總覽.py --scene <blender 執行檔>
+它會把架構資料整理好交給這支，算出 docs/圖/架構/場景.jpg 與 場景.json（每個方塊在圖上的位置）。
+
+單張小圖（場景圖過期時的備用）用法，Blender 可攜版或安裝版都行，不用開畫面：
     blender -b --python 工具/架構圖示.py -- --out docs/圖/架構
     blender -b --python 工具/架構圖示.py -- --only server-ok gpu-go --samples 64   # 只算幾張、快速預覽
 
@@ -11,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
@@ -326,13 +331,198 @@ def frame(cam, floor):
         pass
 
 
+# ── 整張場景：把架構資料排成一個立體沙盤 ─────────────────────────────────
+CX, DY, SLAB, ELEV = 4.1, 6.9, 0.14, 40      # 欄距、排距、底板厚度、相機仰角
+TURN = math.radians(-30)                     # 每個物件自己轉一點，正面的相機才看得到側面
+BIGGER = {"person": 1.15, "people": 1.15, "phone": 1.2, "cloud": 0.95}
+
+
+def layout(spec):
+    """算每個節點的位置。超過四個的欄拆成前後兩排，圖才不會太高。回傳（節點字典、每排屬於哪一欄）。"""
+    cols, owner = [], []
+    for lane in range(len(spec["欄"])):
+        items = [n for n in spec["節點"] if n["欄"] == lane]
+        half = math.ceil(len(items) / 2)
+        for part in ([items[:half], items[half:]] if len(items) > 4 else [items]):
+            cols.append(part)
+            owner.append(lane)
+    framed = {lane for box_ in spec["框"] for lane in box_["欄"]}
+    for ci, part in enumerate(cols):
+        for k, n in enumerate(part):
+            n["X"], n["Y"], n["col"] = ci * CX, ((len(part) - 1) / 2 - k) * DY, ci
+    return {n["代號"]: n for n in spec["節點"]}, owner
+
+
+def place(n):
+    """蓋一個節點的物件，整組搬到它的位置。"""
+    before = set(bpy.data.objects)
+    BUILD[n["圖"]](n["tone"])
+    root = bpy.data.objects.new("node-" + n["代號"], None)
+    bpy.context.collection.objects.link(root)
+    for o in bpy.data.objects:
+        if o not in before and o is not root and o.parent is None:
+            o.parent = root
+    root.location = (n["X"], n["Y"], SLAB)
+    root.rotation_euler = (0, 0, TURN)
+    root.scale = (BIGGER.get(n["圖"], 1.0),) * 3
+
+
+def tube(name, pts, radius, mat, dashed=False):
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions, cu.bevel_depth, cu.bevel_resolution, cu.use_fill_caps = "3D", radius, 5, True
+    runs = [pts[i:i + 3] for i in range(0, len(pts) - 2, 5)] if dashed else [pts]
+    for run in runs:
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(run) - 1)
+        for i, q in enumerate(run):
+            sp.points[i].co = (q[0], q[1], q[2], 1)
+    o = bpy.data.objects.new(name, cu)
+    bpy.context.collection.objects.link(o)
+    cu.materials.append(mat)
+    return o
+
+
+def cable(a, b, nodes):
+    """兩個節點之間的線。地上走得通就貼地走，會撞到別的物件就從空中跨過去。回傳取樣點。"""
+    reach, z = 1.5, SLAB + 0.06
+    if a["col"] == b["col"]:                     # 同一排：從右邊繞
+        p0, p3 = Vector((a["X"] + reach, a["Y"], z)), Vector((b["X"] + reach, b["Y"], z))
+        p1, p2 = p0 + Vector((1.1, 0, 0)), p3 + Vector((1.1, 0, 0))
+    else:
+        s = 1 if b["X"] > a["X"] else -1
+        p0, p3 = Vector((a["X"] + s * reach, a["Y"], z)), Vector((b["X"] - s * reach, b["Y"], z))
+        pull = Vector((s * abs(p3.x - p0.x) / 2, 0, 0))
+        p1, p2 = p0 + pull, p3 - pull
+    pts = [((1 - t) ** 3) * p0 + 3 * ((1 - t) ** 2) * t * p1 + 3 * (1 - t) * t * t * p2 + (t ** 3) * p3
+           for t in (i / 48 for i in range(49))]
+    others = [n for n in nodes.values() if n is not a and n is not b]
+    if any((Vector((q.x, q.y)) - Vector((n["X"], n["Y"]))).length < 1.55 for q in pts for n in others):
+        A, B = Vector((a["X"], a["Y"], z)), Vector((b["X"], b["Y"], z))
+        along = (B - A).normalized()
+        A, B = A + along * 1.2, B - along * 1.2
+        top = 2.7 + 0.11 * (B - A).length
+        pts = [A.lerp(B, t) + Vector((0, 0, top * 4 * t * (1 - t))) for t in (i / 48 for i in range(49))]
+        return pts, True
+    return pts, False
+
+
+def scene(a):
+    spec = json.loads(Path(a.scene).read_text(encoding="utf-8"))
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    sc, floor, cam = studio(a.samples)
+    floor.scale = (6, 6, 1)
+    for o in [o for o in bpy.data.objects if o.type == "LIGHT" or o.name == "aim"]:
+        bpy.data.objects.remove(o)               # 小圖用的攝影棚燈太近，整個場景改用太陽光
+    for c in list(cam.constraints):
+        cam.constraints.remove(c)
+    sun = bpy.data.lights.new("sun", "SUN")
+    sun.energy, sun.angle, sun.color = 3.6, math.radians(14), (1.0, 0.97, 0.92)
+    lamp = bpy.data.objects.new("sun", sun)
+    bpy.context.collection.objects.link(lamp)
+    lamp.rotation_euler = Vector((0.5, 0.42, -1)).to_track_quat("-Z", "Y").to_euler()
+    bg = sc.world.node_tree.nodes["Background"]
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.86, 0.90, 0.96, 1), 0.95
+    sc.view_settings.exposure = 0.55            # 白色底板要夠亮，才跟頁面的白接得上
+
+    nodes, owner = layout(spec)
+    for n in nodes.values():
+        place(n)
+
+    # 底板：每個「框」一塊，沒有框的節點各站一個小圓台
+    slab_m = material("slab", (0.97, 0.93, 0.85), roughness=0.5)
+    trim_m = material("trim", (0.80, 0.74, 0.64), roughness=0.4)
+    pad_m = material("pad", (1.0, 1.0, 1.0), roughness=0.45)
+    frames, framed = [], set()
+    for box_ in spec["框"]:
+        inside = [n for n in nodes.values() if n["欄"] in box_["欄"]]
+        framed.update(n["代號"] for n in inside)
+        x0, x1 = min(n["X"] for n in inside) - 1.85, max(n["X"] for n in inside) + 1.85
+        y0, y1 = min(n["Y"] for n in inside) - 3.0, max(n["Y"] for n in inside) + 3.3   # 後面多留一條放框的名稱
+        box("slab", (x1 - x0, y1 - y0, SLAB), ((x0 + x1) / 2, (y0 + y1) / 2, SLAB / 2), slab_m, 0.05)
+        box("slab-trim", (x1 - x0 + 0.1, y1 - y0 + 0.1, SLAB * 0.45), ((x0 + x1) / 2, (y0 + y1) / 2, SLAB * 0.22), trim_m, 0.02)
+        frames.append({"名": box_["名"], "p": (x0 + 0.4, y1 - 0.75, SLAB), "q": (x1 - 0.4, y1 - 0.75, SLAB), "box": (x0, y0, x1, y1)})
+    for n in nodes.values():
+        if n["代號"] not in framed:
+            cyl("pad-" + n["代號"], 1.55, SLAB, (n["X"], n["Y"], SLAB / 2), pad_m, 0.04)
+
+    # 線
+    dark = material("cable", (0.13, 0.15, 0.18), roughness=0.42, coat=0.3)
+    sky = material("arc", (0.055, 0.486, 0.525), roughness=0.25, coat=0.8, emission=(0.055, 0.486, 0.525), strength=0.35)
+    faint = material("planned", (0.60, 0.63, 0.67), roughness=0.5)
+    edges = []
+    for src, dst, label, planned in spec["線"]:
+        pts, flying = cable(nodes[src], nodes[dst], nodes)
+        mat = faint if planned else sky if flying else dark
+        tube("cable-%s-%s" % (src, dst), pts[:-3], 0.05 if flying else 0.06, mat, dashed=planned)
+        tip, aim = pts[-1], (pts[-1] - pts[-4]).normalized()
+        bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.2, radius2=0, depth=0.5, location=tip - aim * 0.25)
+        head = bpy.context.object
+        head.rotation_euler = Vector((0, 0, 1)).rotation_difference(aim).to_euler()
+        head.data.materials.append(mat)
+        smooth(head, 40)
+        edges.append({"from": src, "to": dst, "label": label, "pts": pts})
+
+    # 相機：正面俯視的正交鏡頭，算好範圍剛好框住全部（下方多留一段給標籤）
+    cam.data.type = "ORTHO"
+    cam.rotation_euler = (math.radians(90 - ELEV), 0, 0)
+    bpy.context.view_layer.update()
+    rot = cam.rotation_euler.to_matrix()
+    right, up, back = rot.col[0], rot.col[1], rot.col[2]
+    seen = [Vector((n["X"] + dx, n["Y"] + dy, z)) for n in nodes.values() for dx in (-1.7, 1.7) for dy in (-1.3, 1.3) for z in (0, 2.9)]
+    seen += [q for e in edges for q in e["pts"]]
+    seen += [Vector((f["box"][i], f["box"][j], 0)) for f in frames for i in (0, 2) for j in (1, 3)]
+    xs, ys = [q.dot(right) for q in seen], [q.dot(up) for q in seen]
+    x0, x1, y0, y1 = min(xs) - 0.9, max(xs) + 0.9, min(ys) - 1.7, max(ys) + 1.0
+    w, h = x1 - x0, y1 - y0
+    cam.location = right * ((x0 + x1) / 2) + up * ((y0 + y1) / 2) + back * 90
+    cam.data.ortho_scale, cam.data.clip_end = w, 400
+    W = a.width
+    Hh = round(W * h / w)
+    sc.render.resolution_x, sc.render.resolution_y = W, Hh
+
+    def px(q):
+        q = Vector(q)
+        return [round((q.dot(right) - x0) / w * W, 1), round((y1 - q.dot(up)) / h * Hh, 1)]
+
+    shot = {"hash": spec["hash"], "width": W, "height": Hh, "unit": round(W / w, 2), "nodes": {}, "edges": [], "frames": [], "lanes": []}
+    for n in nodes.values():
+        corners = [px((n["X"] + dx, n["Y"] + dy, z)) for dx in (-1.5, 1.5) for dy in (-1.1, 1.1) for z in (SLAB, 2.6)]
+        shot["nodes"][n["代號"]] = {"foot": px((n["X"], n["Y"] - 1.2, SLAB)),
+                                    "box": [min(c[0] for c in corners), min(c[1] for c in corners), max(c[0] for c in corners), max(c[1] for c in corners)]}
+    for e in edges:
+        shot["edges"].append({"from": e["from"], "to": e["to"], "label": e["label"],
+                              "pts": [px(q) for q in e["pts"][::3]], "mid": px(e["pts"][24])})
+    for f in frames:
+        shot["frames"].append({"名": f["名"], "at": px(f["p"]), "w": round(px(f["q"])[0] - px(f["p"])[0])})
+    for lane, name in enumerate(spec["欄"]):
+        mine = [n for n in nodes.values() if n["欄"] == lane]
+        shot["lanes"].append({"名": name, "x": px(((min(n["X"] for n in mine) + max(n["X"] for n in mine)) / 2, 0, 0))[0]})
+
+    sc.render.filepath = str(out / "場景.png")
+    try:
+        bpy.ops.render.render(write_still=True)
+    except RuntimeError as exc:                  # 記憶體不夠時通常是降噪那一步倒掉：關掉降噪、多算幾倍取樣再來一次
+        if "memory" not in str(exc).lower():
+            raise
+        print("記憶體不夠，改成不降噪、取樣加倍重算", flush=True)
+        sc.cycles.use_denoising, sc.cycles.samples = False, a.samples * 4
+        bpy.ops.render.render(write_still=True)
+    (out / "場景.json").write_text(json.dumps(shot, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print("算好了", sc.render.filepath, W, Hh, flush=True)
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "docs" / "圖" / "架構"))
     ap.add_argument("--only", nargs="*", default=None, help="只算這些，例如 server-ok gpu-go")
     ap.add_argument("--samples", type=int, default=160)
+    ap.add_argument("--scene", help="整張場景圖的資料檔，由 專案總覽.py --scene 產生")
+    ap.add_argument("--width", type=int, default=1600)
     a = ap.parse_args(argv)
+    if a.scene:
+        return scene(a)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     for key in (a.only or USED):

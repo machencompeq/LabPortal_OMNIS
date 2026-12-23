@@ -8,6 +8,7 @@
 有 docx/ 或 docs/ 的文件沒登記、登記了卻不存在，都會停下來說是哪一個。
 © 2026 Ming-An Chen. All rights reserved.
 """
+import hashlib
 import html as H
 import json
 import posixpath
@@ -135,6 +136,9 @@ def render_arch(arch, apps):
     for n in nodes.values():
         n["狀態"] = n.get("狀態") or APP_TONE[status[n["應用"]]]
         lanes.setdefault(n["欄"], []).append(n)
+    shot = scene_shot(scene_spec(arch, nodes))
+    if shot:
+        return render_scene(arch, nodes, shot)
     deep = max(len(v) for v in lanes.values())
     height = ARCH_TOP + deep * PITCH + ARCH_BOTTOM
     for lane, items in lanes.items():
@@ -225,6 +229,105 @@ def render_arch(arch, apps):
             '<filter id="card" x="-5%" y="-10%" width="110%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#1A222C" flood-opacity=".10"/></filter></defs>')
     return '<svg class="arch" viewBox="0 0 %d %d" role="img" aria-label="系統架構流向圖" style="min-width:%dpx">%s%s</svg>' % (
         width, height, int(width * 0.68), defs, "".join(out))
+
+# ── 3D 場景圖：Blender 算一張大圖，名稱、狀態、連結疊在上面（文字才清楚、點得到）────────
+SCENE_DIR = "圖/架構"
+
+
+def scene_spec(arch, nodes):
+    """交給 Blender 的資料。只放會影響畫面的東西；改名稱或說明不用重算圖。"""
+    spec = {"欄": arch["欄"], "框": arch["框"],
+            "節點": [{"代號": n["代號"], "欄": n["欄"], "圖": n["圖"], "tone": ARCH_TONE[n["狀態"]]} for n in nodes.values()],
+            "線": [[a, b, label, "未開始" in (nodes[a]["狀態"], nodes[b]["狀態"])] for a, b, label in arch["線"]]}
+    look = json.dumps([[len(spec["欄"])], [b["欄"] for b in spec["框"]], spec["節點"], [e[:2] + e[3:] for e in spec["線"]]], ensure_ascii=False, sort_keys=True)
+    spec["hash"] = hashlib.sha1(look.encode("utf-8")).hexdigest()[:12]
+    return spec
+
+
+def scene_shot(spec):
+    """場景圖還在而且跟現在的架構資料對得上，才用它；不然退回平面圖。"""
+    info, pic = OUT.parent / SCENE_DIR / "場景.json", OUT.parent / SCENE_DIR / "場景.jpg"
+    if not (info.is_file() and pic.is_file()):
+        return None
+    shot = json.loads(info.read_text(encoding="utf-8"))
+    if shot.get("hash") != spec["hash"]:
+        print("提醒：架構資料改過，3D 場景圖是舊的，這次先用平面圖。重算：python 工具/專案總覽.py --scene <blender 執行檔>")
+        return None
+    return shot
+
+
+def text_w(s, size):
+    return sum(size if ord(c) > 0x2E7F else size * 0.56 for c in s)
+
+
+def render_scene(arch, nodes, shot):
+    W, Hh, k = shot["width"], shot["height"], shot["width"] / 1000   # k：圖上幾個單位等於畫面 1px（寬 1000 時）
+    out = ['<image href="%s" width="%d" height="%d"/>' % (urllib.parse.quote(SCENE_DIR + "/場景.jpg"), W, Hh)]
+    for lane in shot["lanes"]:
+        out.append('<text class="lane" x="%.0f" y="%.0f" style="font-size:%.0fpx">%s</text>' % (lane["x"], 24 * k, 14 * k, esc(lane["名"])))
+    for f in shot["frames"]:   # 框的名稱寫在底板後緣；太長就在冒號後面換行
+        size, name = 12.5 * k, f["名"]
+        lines = [name] if text_w(name, size) <= f["w"] or "：" not in name else [name.split("：", 1)[0], name.split("：", 1)[1]]
+        out.append('<text class="boxname" x="%.0f" y="%.0f" style="font-size:%.0fpx;stroke-width:%.0fpx">%s</text>' % (
+            f["at"][0], f["at"][1] - (len(lines) - 1) * size * 1.35, size, 5 * k,
+            "".join('<tspan x="%.0f" dy="%.1f">%s</tspan>' % (f["at"][0], size * 1.35 if i else 0, esc(s_)) for i, s_ in enumerate(lines))))
+    for e in shot["edges"]:
+        d = "M" + " L".join("%.0f %.0f" % (x, y) for x, y in e["pts"])
+        out.append('<g class="edge s" data-from="%s" data-to="%s"><path d="%s" style="stroke-width:%.0fpx"/><text x="%.0f" y="%.0f" style="font-size:%.0fpx;stroke-width:%.0fpx">%s</text></g>' % (
+            e["from"], e["to"], d, 4.5 * k, e["mid"][0], e["mid"][1] - 8 * k, 12.5 * k, 5 * k, esc(e["label"])))
+    for n in nodes.values():
+        pos, tone = shot["nodes"][n["代號"]], ARCH_TONE[n["狀態"]]
+        fx, fy = pos["foot"]
+        name, note = n["名"], n.get("說明", "")
+        wide = max(text_w(name, 15 * k) + 20 * k, text_w(note, 11.5 * k)) + 22 * k
+        top, tall = fy + 6 * k, (46 if note else 28) * k
+        x0, y0, x1, y1 = pos["box"]
+        link = ('href="#apps" data-at="app-%s"' % n["應用"]) if n.get("應用") else 'href="#apps"'
+        mx, my = fx - text_w(name, 15 * k) / 2 - 4 * k, top + 14 * k
+        mark = ('<rect class="mk" x="%.0f" y="%.0f" width="%.0f" height="%.0f" rx="%.0f"/>' % (mx - 4.5 * k, my - 4.5 * k, 9 * k, 9 * k, 1.5 * k) if tone == "ext"
+                else '<circle class="mk" cx="%.0f" cy="%.0f" r="%.1f" style="stroke-width:%.1fpx"/>' % (mx, my, 4.5 * k, (2.5 if tone == "go" else 1.6) * k))
+        out.append(
+            '<a class="node s %s" data-id="%s" %s><title>%s：%s。%s</title>'
+            '<rect class="hit" x="%.0f" y="%.0f" width="%.0f" height="%.0f" rx="%.0f"/>'
+            '<rect class="chip3" x="%.0f" y="%.0f" width="%.0f" height="%.0f" rx="%.0f" style="stroke-width:%.1fpx"/>%s'
+            '<text class="nm" x="%.0f" y="%.0f" style="font-size:%.0fpx">%s</text>'
+            '<text class="sub" x="%.0f" y="%.0f" style="font-size:%.1fpx">%s</text></a>' % (
+                tone, n["代號"], link, esc(name), esc(n["狀態"]), esc(note),
+                min(x0, fx - wide / 2), y0, max(x1, fx + wide / 2) - min(x0, fx - wide / 2), top + tall - y0, 10 * k,
+                fx - wide / 2, top, wide, tall, 9 * k, 1.2 * k, mark,
+                fx + 7 * k, top + 19.5 * k, 15 * k, esc(name), fx, top + 37 * k, 11.5 * k, esc(note)))
+    return '<svg class="arch scene" viewBox="0 0 %d %d" role="img" aria-label="系統架構 3D 場景圖" style="min-width:920px">%s</svg>' % (W, Hh, "".join(out))
+
+
+def run_scene(blender, arch, apps):
+    """python 工具/專案總覽.py --scene <blender>：整理資料、叫 Blender 算圖、轉成白底 JPG。"""
+    from PIL import Image   # 只有算圖這一步要用
+    status = {a["id"]: a["status"] for a in apps}
+    nodes = {n["代號"]: dict(n) for n in arch["節點"]}
+    for n in nodes.values():
+        n["狀態"] = n.get("狀態") or APP_TONE[status[n["應用"]]]
+    folder = OUT.parent / SCENE_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    spec_file = folder / "場景資料.tmp.json"
+    spec_file.write_text(json.dumps(scene_spec(arch, nodes), ensure_ascii=False), encoding="utf-8")
+    try:
+        extra = [x for x in sys.argv if x.startswith("--samples=") or x.startswith("--width=")]
+        cmd = [blender, "-b", "--python", str(ROOT / "工具" / "架構圖示.py"), "--", "--out", str(folder), "--scene", str(spec_file)]
+        for x in extra:
+            cmd += x.split("=", 1)
+        done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if done.returncode or not (folder / "場景.png").is_file():
+            print(done.stdout.decode("utf-8", "replace")[-1500:])
+            raise SystemExit("Blender 沒有算出圖，上面是它最後說的話")
+    finally:
+        spec_file.unlink(missing_ok=True)
+    png = folder / "場景.png"
+    shot = Image.open(png).convert("RGBA")
+    page = Image.new("RGB", shot.size, "#FFFFFF")   # 貼到白底：跟頁面的白色面板接得起來，也順便丟掉算圖時間等中繼資料
+    page.paste(shot, mask=shot.getchannel("A"))
+    page.save(folder / "場景.jpg", quality=88, optimize=True, progressive=True)
+    png.unlink()
+    print("場景圖算好了：docs/%s/場景.jpg %d×%d" % (SCENE_DIR, *shot.size))
 
 def build(data, cats, apps):
     docs = data["文件"]
@@ -420,6 +523,15 @@ td small { color:var(--soft); font-size:13px; }
 .arch .node.ext { --a:url(#gA-ext); --b:url(#gB-ext); --c:#7F6846; --d:#C4AE8A; } .arch .node.ext .mk { fill:#A98E66; }
 .key.dots i { width:11px; height:11px; border-radius:50%; vertical-align:-1px; } .key.dots .ok { background:var(--ok); }
 .key.dots .go { background:#fff; border:2.5px solid var(--go); } .key.dots .no { background:#fff; border:1.6px dashed #8A95A1; } .key.dots .ext { background:#A98E66; border-radius:2px; }
+.arch.scene .lane { font-weight:600; fill:var(--soft); text-anchor:middle; }
+.arch.scene .boxname { font-weight:600; fill:#5E5448; paint-order:stroke; stroke:#EDE7DC; stroke-linejoin:round; }
+.arch .edge.s path { stroke:transparent; marker-end:none; stroke-linecap:round; stroke-linejoin:round; }
+.arch .edge.s.lit path { stroke:#19B6C4; opacity:.9; } .arch .edge.s.dim { opacity:1; }
+.arch .edge.s text { stroke:#fff; }
+.arch .node.s .hit { fill:transparent; }
+.arch .chip3 { fill:rgba(255,255,255,.93); stroke:rgba(26,34,44,.14); transition:stroke .15s; }
+.arch .node.s:hover .chip3, .arch .node.s:focus-visible .chip3 { stroke:var(--accent); }
+.arch .node.s .nm, .arch .node.s .sub { text-anchor:middle; } .arch .node.s.no .chip3 { stroke-dasharray:8 6; }
 .piles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; align-items:start; }
 .pile { background:var(--panel); border:1px solid var(--rule); border-top:4px solid var(--no); border-radius:12px; }
 .pile.wait { border-top-color:#E08A1E; } .pile.go { border-top-color:var(--go); }
@@ -471,7 +583,7 @@ td small { color:var(--soft); font-size:13px; }
     <a href="#decide"><b>@@決定數@@</b><span>題要你決定</span></a>
     <a href="#apps"><b>@@上線@@<small>／@@應用數@@</small></b><span>個應用已上線</span></a>
   </div>
-  <section id="arch"><h2>系統架構</h2><p class="hint">左邊是誰在用，往右是資料怎麼流：入口、服務、顯卡主機、學校與網路。顏色是狀態；滑到方塊會亮出它的連線和資料名稱，點下去跳到那個應用的進度。</p>
+  <section id="arch"><h2>系統架構</h2><p class="hint">左邊是誰在用，往右是資料怎麼流：入口、服務、顯卡主機、學校與網路。物件的顏色是狀態；滑到物件會亮出它的連線和資料名稱，點下去跳到那個應用的進度。</p>
     <div class="archw">@@架構@@</div>
     <p class="key dots"><span><i class="ok"></i>上線（實心圓）</span><span><i class="go"></i>進行中（空心圓）</span><span><i class="no"></i>未開始（虛線）</span><span><i class="ext"></i>學校與網路（方塊）</span></p>
   </section>
@@ -548,6 +660,8 @@ td small { color:var(--soft); font-size:13px; }
 def main():
     data = json.loads(read("工具/專案總覽.json"))
     cats, apps = load_apps()
+    if "--scene" in sys.argv:
+        run_scene(sys.argv[sys.argv.index("--scene") + 1], data["架構"], apps)
     bad = check(data, apps)
     if bad:
         print("\n".join(bad))
