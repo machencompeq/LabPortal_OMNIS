@@ -28,6 +28,7 @@
 | LEARNING-04 | EEClass 課程包與行事曆 | [EEClass](EEClass/) | 捷徑 |
 | LEARNING-05 | 計劃案 | [Proposals](Proposals/) | 捷徑 |
 | LEARNING-06 | 學習資料庫（歷年課程） | [VoxLink](VoxLink/) | Portal 內開發 |
+| LEARNING-07 | 證照（多益、iPAS） | [Certification](Certification/) | Portal 內開發 |
 | WEBAPP-01 | SDGS | [SDGS](SDGS/) | 捷徑 |
 | WEBAPP-02 | STATAI | [STATAI](STATAI/) | 捷徑 |
 | WEBAPP-03 | 股市／期貨／比特幣 研究報告 | [MarketReport](MarketReport/) | 捷徑 |
