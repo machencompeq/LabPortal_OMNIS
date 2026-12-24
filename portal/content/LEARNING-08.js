@@ -14,6 +14,8 @@ window.OMNIS_CONTENT["LEARNING-08"] = {
         summary: "glb、obj、fbx、stl。glb 可以直接在網頁上轉動來看。" },
       { title: "貼圖、算好的圖、腳本", date: "2026-12-24", path: ["規劃"], status: "規劃中",
         summary: "跟著模型放在一起，不用另外找。每個模型自動有一張縮圖。" },
+      { title: "寫實人像", date: "2026-12-24", path: ["規劃"], status: "規劃中",
+        summary: "繞著人拍一圈影片，重建成特寫也像照片的 3D 人像，在 Blender 裡算圖。要先在顯卡主機實測跑不跑得動。" },
     ] },
     { kind: "records", label: "進度", hint: "", items: [
       { title: "規劃寫好，等負責人決定", date: "2026-12-24", path: ["進行中"], status: "等決定",

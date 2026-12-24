@@ -115,7 +115,7 @@ window.OMNIS_APPS = [
     brief: "3D 模型的原始檔、匯出檔、貼圖、算好的圖和產生腳本放在同一處，保留每一版",
     status: "規劃中", owner: "", url: "",
     tags: ["3D", "建模", "Blender", "模型", "算圖", "版本"], deps: ["LEARNING-06"],
-    confidential: false, updated: "2026-12-24", note: "模型大檔和下載的素材不進 git；只限校內", content: "content/LEARNING-08.js?v=20261224a" },
+    confidential: false, updated: "2026-12-24", note: "模型大檔和下載的素材不進 git；只限校內", content: "content/LEARNING-08.js?v=20261224b" },
 
   /* ── WEBAPP ────────────────────────────────────────────────────── */
   { id: "WEBAPP-01", cat: "WEBAPP", name: "SDGS",
