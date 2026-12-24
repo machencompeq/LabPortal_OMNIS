@@ -35,7 +35,7 @@ host/toy_generator.py 是一支假的（不管給什麼都交出一顆猴子頭�
     out/           訓練成品、裁好的人（subject.ply）、各段的細節模型（parts/）、比分（compare/）、算圖（render/）、疊圖（overlay/）、成果.html
 
 顯卡：去背、訓練、算圖各自借，一次只做一件、做完馬上還（顯卡仲裁器一小時會收回）。仲裁器沒開時照舊規則自己看（gpu_guard.py）。
-訓練從這批畫面能用的最高解析度開始；顯存快滿或中途當掉就自動降一級從頭跑，最後用了哪一級記在 report.json。
+訓練從這批畫面能用的最高解析度開始；顯存快滿、中途當掉或別的程式佔著顯存，就自動降一級從頭跑。最後用了哪一級、為什麼降，記在 report.json。
 Blender 預設開著視窗跑（看得到模型被擺出來、轉盤一張一張算）；沒人在前面的排程用 --blender-mode background。
 
 卡住或疊圖沒過時（director.py）：一定會寫一張交接單（<工作資料夾>/交接單.md）。
@@ -468,13 +468,16 @@ def rungs(frames: Path, top: int = 0) -> list[tuple[int, int]]:
     return fit or [LADDER[-1]]
 
 
+LOWER = {6: "顯存快滿了", 7: "跑到一半當掉", 8: "別的程式佔著顯存"}          # 訓練外殼的這幾種結束碼：降一級再試
+
+
 def _train_once(a, w: Path, res: int, splats: int, start: int, steps: int) -> tuple[int, float, int | None]:
     """用一組設定訓練到完，租約到了就接著跑。回傳（結束碼, 花了幾秒, 顯存最高）。"""
     seconds, peak = 0.0, None
     for _ in range(12):
         code = train.main([str(w), "--brush", a.brush, "--steps", str(steps), "--start", str(start), "--max-resolution", str(res),
                            "--max-splats", str(splats), "--wait", str(a.wait)] + _gate(a), lease_fn=a.lease_fn)
-        if code in (2, 3, 4):
+        if code in (2, 3, 4, 8):
             return code, seconds, peak
         s = json.loads((w / "out" / "stats.json").read_text(encoding="utf-8"))
         seconds += s["seconds"]
@@ -496,7 +499,7 @@ def _clear(out: Path) -> None:
 
 
 def _train(a, w: Path, steps: int) -> dict:
-    """從這批畫面能用的最高畫質開始訓練。顯存快滿或中途當掉就降一級從頭來，直到這台機器裝得下。回傳要記下來的數字。"""
+    """從這批畫面能用的最高畫質開始訓練。顯存快滿、中途當掉、或別的程式佔著顯存借不到，就降一級從頭來，直到這台機器裝得下。回傳要記下來的數字。"""
     out = w / "out"
     out.mkdir(exist_ok=True)
     plan = rungs(w / "train" / "images", a.max_resolution)
@@ -517,12 +520,16 @@ def _train(a, w: Path, steps: int) -> dict:
         code, seconds, peak = _train_once(a, w, res, splats, start, steps)
         if code == 0:
             return {"步數": steps, "解析度": res, "點數上限": splats, "分鐘": round(seconds / 60, 1), "顯存最高_MiB": peak, "降級": tried}
-        if code in (6, 7) and at + 1 < len(plan):
-            tried.append({"解析度": res, "點數上限": splats, "原因": "顯存快滿了" if code == 6 else "跑到一半當掉", "顯存最高_MiB": peak})
-            print("這台裝不下這一級，降一級從頭跑", flush=True)
+        if code == 8 and (start or seconds):                  # 這一級已經練了一段：停下來等，不要把練好的丟掉
+            raise Stop("訓練到一半，別的程式佔著顯存，接不下去。關掉它（例如開著的 Blender 視窗）再跑同一行，會從存到的地方接著練")
+        if code in LOWER and at + 1 < len(plan):
+            tried.append({"解析度": res, "點數上限": splats, "原因": LOWER[code], "顯存最高_MiB": peak})
+            print("別的程式佔著顯存，先降一級。要最高畫質：關掉佔著顯存的程式（例如開著的 Blender 視窗），再用 --redo 訓練 重跑" if code == 8
+                  else "這台裝不下這一級，降一級從頭跑", flush=True)
             at, start = at + 1, 0
             continue
-        raise Stop({5: "接著跑了 12 次還沒訓練完，步數可能設太多", 6: "降到最低一級顯存還是不夠", 7: "降到最低一級還是當掉，紀錄在 out/train.log"}.get(code, "訓練沒有跑完" + ("" if code in (2, 3, 4) else "，紀錄在 out/train.log")))
+        raise Stop({5: "接著跑了 12 次還沒訓練完，步數可能設太多", 6: "降到最低一級顯存還是不夠", 7: "降到最低一級還是當掉，紀錄在 out/train.log",
+                    8: "別的程式佔著顯存，連最低一級都借不到。關掉它（例如開著的 Blender 視窗）再跑同一行"}.get(code, "訓練沒有跑完" + ("" if code in (2, 3, 4) else "，紀錄在 out/train.log")))
     raise Stop("沒有可以試的訓練設定")
 
 

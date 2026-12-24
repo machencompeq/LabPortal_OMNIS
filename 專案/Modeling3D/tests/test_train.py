@@ -100,7 +100,27 @@ class Train(unittest.TestCase):
             w = self._work(d)
             self.assertEqual(self._main(w, None), 4)                          # 仲裁器沒開，照舊規則顯卡被佔用
             self.assertEqual(self._main(w, {"ok": False, "reason": "別人保留中"}), 4)
-            self.assertEqual(self.asked, ("3D 人像訓練", 14000, "Modeling3D"))
+            self.assertEqual(self.asked, ("3D 人像訓練", T.need_mib(1920), "Modeling3D"))      # 沒有指定解析度：預設 1920
+
+    def test_asks_only_for_what_the_setting_needs(self):
+        with tempfile.TemporaryDirectory() as d:
+            w, asked = self._work(d), []
+            for res in (1080, 1440, 1920, 2160, 2880, 3840):
+                self._main(w, {"ok": False, "reason": "別人保留中"}, ["--max-resolution", str(res)])
+                asked.append(self.asked[1])
+            self.assertEqual(asked, sorted(asked))                            # 解析度越高要越多
+            self.assertLess(asked[0], asked[-1])
+            self.assertEqual(T.need_mib(2560), T.need_mib(2880))              # 表上沒有的大小：照大一級的算，寧可多借
+            self.assertEqual(T.need_mib(9000), T.need_mib(3840))
+            self._main(w, {"ok": False, "reason": "別人保留中"}, ["--need-mib", "5000"])
+            self.assertEqual(self.asked[1], 5000)                             # 指定多少就借多少
+
+    def test_too_little_free_memory_has_its_own_exit_code(self):
+        # 輪到了但空的顯存不夠：再等也沒有用，外層要知道可以降一級；其他借不到的原因照舊是 4
+        with tempfile.TemporaryDirectory() as d:
+            w = self._work(d)
+            self.assertEqual(self._main(w, {"ok": False, "reason": "顯存不夠：剩 5000 MiB < 需要 9000 MiB"}), 8)
+            self.assertEqual(self._main(w, {"ok": False, "reason": "等不到顯卡（生圖）"}), 4)
 
     def test_without_the_arbiter_it_follows_the_old_rule(self):
         with tempfile.TemporaryDirectory() as d:

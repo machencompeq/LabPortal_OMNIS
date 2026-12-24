@@ -392,7 +392,7 @@ class Run(unittest.TestCase):
     def train(self, argv, lease_fn=None):
         self.trained.append(argv)
         w, code = Path(argv[0]), self.train_codes[min(len(self.trained), len(self.train_codes)) - 1]
-        if code in (2, 3, 4):                                       # 還沒開始訓練就被擋下來，不會留下任何紀錄
+        if code in (2, 3, 4, 8):                                    # 還沒開始訓練就被擋下來，不會留下任何紀錄
             return code
         step = 1000 if code == 5 else 3000
         toy.splat(w / "out" / f"export_{step}.ply")
@@ -680,6 +680,34 @@ class Run(unittest.TestCase):
         code, said = self.go()
         self.assertEqual(code, 1)
         self.assertIn("降到最低一級顯存還是不夠", said)
+
+    LEVELS = [(3840, 6_000_000), (2160, 4_000_000), (1920, 3_000_000)]
+
+    def test_steps_down_when_another_program_sits_on_the_memory(self):
+        self.train_codes = [8, 8, 0]                                 # 前兩級都是輪到了但空的顯存不夠
+        with mock.patch.object(U, "rungs", lambda frames, top=0: list(self.LEVELS)):
+            code, said = self.go()
+        self.assertEqual(code, 0, said)
+        self.assertEqual([self.arg(i, "--max-resolution") for i in range(3)], ["3840", "2160", "1920"])
+        got = json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))["訓練"]
+        self.assertEqual([(x["解析度"], x["原因"]) for x in got["降級"]], [(3840, "別的程式佔著顯存"), (2160, "別的程式佔著顯存")])
+        self.assertIn("要最高畫質", said)                             # 說清楚怎樣才拿得到最高畫質，不是默默降級
+
+    def test_says_what_to_do_when_even_the_lowest_setting_cannot_borrow(self):
+        self.train_codes = [8]
+        code, said = self.go()
+        self.assertEqual(code, 1)
+        self.assertIn("別的程式佔著顯存", said)
+
+    def test_half_a_training_is_kept_when_the_memory_is_taken_in_between(self):
+        self.train_codes = [5, 8]                                    # 跑了一段，要接著跑時顯存被別的程式佔走
+        with mock.patch.object(U, "rungs", lambda frames, top=0: list(self.LEVELS)):
+            code, said = self.go()
+            self.assertEqual((code, len(self.trained)), (1, 2))      # 停下來等，不降級：跑好的那一段還在
+            self.train_codes = [5, 8, 0]
+            code, said = self.go()
+        self.assertEqual(code, 0, said)
+        self.assertEqual((self.arg(2, "--start"), self.arg(2, "--max-resolution")), ("1000", "3840"))
 
     def test_picks_up_the_same_setting_after_the_lease_ran_out(self):
         self.train_codes = [5, 4]                                    # 跑了一段，接著跑的時候借不到顯卡

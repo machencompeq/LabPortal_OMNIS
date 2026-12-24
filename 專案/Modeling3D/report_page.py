@@ -182,7 +182,8 @@ def _facts(rep: dict) -> list[tuple[str, str]]:
         rows.append(("訓練", f"{tr['步數']} 步，解析度 {tr['解析度']}，點數上限 {tr['點數上限'] // 10000} 萬"))
         rows.append(("訓練時間", f"{_num(tr['分鐘'], 1)} 分鐘" + (f"，顯存最高 {tr['顯存最高_MiB']} MiB" if tr.get("顯存最高_MiB") else "")))
         if tr.get("降級"):
-            rows.append(("降級", f"降了 {len(tr['降級'])} 次才裝得下"))
+            why = "、".join(dict.fromkeys(x["原因"] for x in tr["降級"] if x.get("原因")))
+            rows.append(("降級", f"降了 {len(tr['降級'])} 次才裝得下" + (f"（{why}）" if why else "")))
     if isinstance(cut, dict):
         rows.append(("模型大小", f"留下 {cut['留下'] / 10000:.1f} 萬個點（原本 {cut['全部'] / 10000:.1f} 萬）"))
     if isinstance(rep.get("分段"), dict):

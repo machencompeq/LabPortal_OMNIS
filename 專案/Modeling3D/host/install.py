@@ -49,6 +49,7 @@ OTHER_OPENCV = ("opencv-python", "opencv-python-headless", "opencv-contrib-pytho
 NEED_FREE_GB = 20                                   # 工具約 3 GB，一次人像的工作資料夾約 5 到 15 GB
 SMOKE_MIN_DB = 20.0                                 # 玩具資料訓練 2000 步至少要有這個相似度，低於它就是哪裡接錯了
 KIT_MIB, KIT_WAIT_S = 2000, 600                     # 固定工具自我檢查要借的顯存、最多等顯卡幾秒
+GATE_WAIT_S = 20                                    # 問仲裁器有沒有開最多等幾秒：它回答前要先問 nvidia-smi 和 Ollama，處理器滿載時會慢
 
 
 class Fail(Exception):
@@ -233,7 +234,7 @@ def ollama_loaded() -> list[str] | None:
 def gate_open() -> bool:
     try:
         from gpu_lease import gate_status
-        return gate_status(2) is not None
+        return gate_status(GATE_WAIT_S) is not None
     except ImportError:
         return False
 

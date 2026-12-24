@@ -6,8 +6,11 @@ import io
 import json
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -351,6 +354,25 @@ class KitCheck(unittest.TestCase):
             self.assertEqual(got, {"過關": False, "原因": "等了 600 秒顯卡還是沒空"})
             self.assertEqual(ran, [])                                               # 沒借到就不開 Blender
             self.assertEqual(asked, [("3D 人像：固定工具自我檢查", I.KIT_MIB, I.KIT_WAIT_S)])
+
+    def test_a_slow_answer_still_counts_as_open(self):
+        """仲裁器回答前要先問 nvidia-smi 和 Ollama，處理器滿載時要好幾秒。2026-12-25 在顯卡主機上只等 2 秒，開著的仲裁器被寫成「沒開」。"""
+        import gpu_lease
+
+        class Slow(BaseHTTPRequestHandler):
+            def do_GET(self):
+                time.sleep(2.3)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"lease": null}')
+
+            def log_message(self, *a):
+                pass
+        with ThreadingHTTPServer(("127.0.0.1", 0), Slow) as srv:
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            with mock.patch.object(gpu_lease, "CONTROL", f"http://127.0.0.1:{srv.server_address[1]}"):
+                self.assertTrue(I.gate_open())
+            srv.shutdown()
 
     def test_live_mode_closes_only_the_window_it_opened(self):
         class Fake:

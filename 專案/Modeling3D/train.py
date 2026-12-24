@@ -15,7 +15,8 @@ Brush 0.3.0 還有一個限制：圖檔小於 16,387 位元組就讀不了，而
 顯卡規則見 專案/ComputeQueue/docx/GPU使用規則.md：租約最長一小時，所以這裡 55 分鐘就停，下次用 --start 接著跑。
 
 結束碼：0 跑完；2 資料夾不對；3 仲裁器沒開；4 借不到顯卡；5 租約到了先停（用 --start 接著跑）；
-6 顯存快滿了（解析度或點數上限要調低）；7 跑到一半當掉（多半也是顯存不夠）；1 一開始就失敗。
+6 顯存快滿了（解析度或點數上限要調低）；7 跑到一半當掉（多半也是顯存不夠）；
+8 輪到了但空的顯存不夠這個解析度用（別的程式佔著；調低 --max-resolution 或關掉那個程式）；1 一開始就失敗。
 """
 from __future__ import annotations
 
@@ -38,6 +39,12 @@ HEADROOM_MIB = 300          # 顯存只剩這麼多就算快滿：再多會溢�
 FULL = "顯存快滿了"
 TOO_SMALL = 16387           # Brush 0.3.0 讀不了比這個小的圖檔（2026-12-24 實測，一個位元組一個位元組試出來的；跟圖有幾個像素無關）
 PAD_TO = 32 * 1024          # 太小的補到這麼大，留一點餘裕
+NEED = [(3840, 12000), (2880, 10000), (2160, 8000), (1920, 6000), (1440, 4500), (1080, 3000)]      # （訓練解析度, 要借多少顯存 MiB）
+
+
+def need_mib(resolution: int) -> int:
+    """這個訓練解析度要借多少顯存。表上沒有的大小照大一級的算，寧可多借。"""
+    return next((mib for r, mib in reversed(NEED) if r >= resolution), NEED[0][1])
 
 
 def vram_mib() -> int | None:
@@ -126,7 +133,7 @@ def main(argv=None, lease_fn=None) -> int:
     ap.add_argument("--max-resolution", type=int, default=1920)
     ap.add_argument("--max-splats", type=int, default=0, help="點數上限；0 是用訓練工具的預設")
     ap.add_argument("--vram-limit-mib", type=int, default=-1, help="顯存用到這個數字就停；-1 是自動（總顯存減 300），0 是不管")
-    ap.add_argument("--need-mib", type=int, default=14000, help="要借多少顯存")
+    ap.add_argument("--need-mib", type=int, default=0, help="要借多少顯存；0 是照解析度自動")
     ap.add_argument("--wait", type=float, default=900, help="最多等顯卡幾秒")
     ap.add_argument("--no-gate", action="store_true", help="仲裁器沒開時不看舊規則直接跑（要自己確認沒有別人在用顯卡）")
     a = ap.parse_args(argv)
@@ -152,7 +159,7 @@ def main(argv=None, lease_fn=None) -> int:
     else:
         (data / "init.ply").unlink(missing_ok=True)
     try:
-        with gpu_guard.borrow("3D 人像訓練", a.need_mib, a.wait, lease_fn, a.no_gate) as lease:
+        with gpu_guard.borrow("3D 人像訓練", a.need_mib or need_mib(a.max_resolution), a.wait, lease_fn, a.no_gate) as lease:
             limit = a.vram_limit_mib
             if limit < 0:
                 total = vram_total_mib()
@@ -160,7 +167,7 @@ def main(argv=None, lease_fn=None) -> int:
             stats = run(command(brush, data, out, a.steps, a.start, a.max_resolution, a.max_splats), out, lease, vram_limit=limit or None)
     except gpu_guard.Busy as e:
         print(e)
-        return 4
+        return 8 if isinstance(e, gpu_guard.Short) else 4
     print(f"花了 {stats['seconds'] / 60:.1f} 分鐘，顯存最高 {stats['vram_peak_mib']} MiB，存到第 {stats['last_export']} 步")
     if stats["stopped"] == FULL:
         print("顯存快滿了，先停下來。把 --max-resolution 或 --max-splats 調低再從頭跑")

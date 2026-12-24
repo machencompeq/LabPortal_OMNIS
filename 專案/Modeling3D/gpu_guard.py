@@ -28,6 +28,17 @@ class Busy(Exception):
     """借不到顯卡。訊息是要給人看的。"""
 
 
+class Short(Busy):
+    """輪到了，可是空的顯存不夠：別的程式佔著（例如開著的 Blender 視窗）。再等也不會變多，要嘛關掉它，要嘛換省一點的設定。"""
+
+
+TOO_LITTLE = ("顯存不夠", "顯存只空著")          # 仲裁器（gpu_gate.py）和下面舊規則講「空的顯存不夠」時的開頭
+
+
+def _busy(said: str, why: str) -> Busy:
+    return (Short if why.startswith(TOO_LITTLE) else Busy)(said)
+
+
 def vram_free_mib() -> int | None:
     """顯卡現在空著多少顯存（MiB）。沒有 nvidia-smi（沒有 NVIDIA 顯卡）就回 None。"""
     try:
@@ -63,7 +74,8 @@ def old_rule(need_mib: int, free=None, loaded=None) -> str:
 
 @contextmanager
 def borrow(job: str, need_mib: int, wait_s: float, lease_fn=None, no_gate: bool = False, rule=None, sleep=time.sleep, clock=time.monotonic):
-    """借到了才進得去。裡面拿到的是租約（仲裁器開著時）或 None（仲裁器沒開）。借不到就丟 Busy。
+    """借到了才進得去。裡面拿到的是租約（仲裁器開著時）或 None（仲裁器沒開）。借不到就丟 Busy；
+    其中「輪到了但空的顯存不夠」是 Short，外層可以改用省一點的設定再借。
 
     no_gate：仲裁器沒開時連舊規則都不看，直接做（要自己確認沒有別人在用顯卡）。
     長時間的工作每做完一段要看 租約["lost"]：True 代表被收回了，要馬上停手。
@@ -73,7 +85,8 @@ def borrow(job: str, need_mib: int, wait_s: float, lease_fn=None, no_gate: bool 
     rule = rule or old_rule
     with lease_fn(job, need_mib, wait_s, project="Modeling3D") as lease:
         if lease is not None and not lease.get("ok"):
-            raise Busy("借不到顯卡：" + str(lease.get("reason", "")))
+            why = str(lease.get("reason", ""))
+            raise _busy("借不到顯卡：" + why, why)
         if lease is None and not no_gate:
             end, why = clock() + wait_s, rule(need_mib)
             if why:
@@ -82,5 +95,5 @@ def borrow(job: str, need_mib: int, wait_s: float, lease_fn=None, no_gate: bool 
                 sleep(min(POLL_S, max(0.0, end - clock())))
                 why = rule(need_mib)
             if why:
-                raise Busy(f"等了 {wait_s:.0f} 秒顯卡還是沒空：{why}。確定沒有別人在用的話，加 --no-gate 再跑一次")
+                raise _busy(f"等了 {wait_s:.0f} 秒顯卡還是沒空：{why}。確定沒有別人在用的話，加 --no-gate 再跑一次", why)
         yield lease

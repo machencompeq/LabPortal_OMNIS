@@ -314,6 +314,26 @@ class Guard(unittest.TestCase):
             with G.borrow("訓練", 9000, 0, self.lease(None), no_gate=True, rule=lambda need: "忙") as got:
                 self.assertIsNone(got)                                                           # 明講不看舊規則
 
+    def refused(self, *args, **kw):
+        with self.assertRaises(G.Busy) as e, contextlib.redirect_stdout(io.StringIO()):
+            with G.borrow(*args, **kw):
+                self.fail("借不到就不該進來")
+        return e.exception
+
+    def test_too_little_free_memory_is_not_the_same_as_waiting_for_a_turn(self):
+        # 拒絕的那句話由真的仲裁器來說，不在這裡抄一份：哪天那邊改了字，這裡就會紅
+        with mock.patch.object(sys, "path", [str(Path(G.__file__).resolve().parent.parent / "LOCALLLM" / "host"), *sys.path]):
+            import gpu_gate
+        with mock.patch.object(gpu_gate.Gate, "ollama_loaded", lambda self: []), mock.patch.object(gpu_gate, "VRAM_WAIT_S", 0):
+            said, _ = quiet(gpu_gate.Gate(vram=lambda: 5000).acquire, "訓練", 9000, 0)
+        why = self.refused("訓練", 9000, 5, self.lease(said))
+        self.assertIsInstance(why, G.Short)
+        self.assertIn("剩 5000 MiB", str(why))
+        why = self.refused("訓練", 9000, 0, self.lease(None), rule=lambda need: G.old_rule(need, free=lambda: 5000, loaded=lambda: []))
+        self.assertIsInstance(why, G.Short)                                                      # 仲裁器沒開、照舊規則看的時候也一樣
+        for lease, rule in (({"ok": False, "reason": "等不到顯卡（生圖）"}, None), ({"ok": False, "reason": "保留時段：SDGS"}, None), (None, lambda need: "語言模型還載在顯卡上（gpt-oss）")):
+            self.assertNotIsInstance(self.refused("訓練", 9000, 0, self.lease(lease), rule=rule), G.Short)    # 還沒輪到：不是顯存的問題
+
 
 class Live(unittest.TestCase):
     def test_only_listed_scripts_and_plain_text_get_in(self):
@@ -536,7 +556,8 @@ class Page(unittest.TestCase):
                     {"名稱": "<b>", "位移量_px": 3.0, "輪廓": None, "顏色": None, "細節": None, "沒過": ["位置差了 3 像素 <script>"], "圖": {"photo": "x_photo.jpg", "render": "x_render.jpg"}}]
             (out / "overlay" / "whole" / "overlay.json").write_text(json.dumps({"張數": 2, "過關": 1, "每張": rows}, ensure_ascii=False), encoding="utf-8")
             (out / "overlay" / "index.json").write_text(json.dumps([{"代號": "whole", "名稱": "整個人"}], ensure_ascii=False), encoding="utf-8")
-            rep = {"設定": {"來源": "照片", "張數": 1, "身體": "全身", "高度_公尺": 1.65, "高度來源": "填的"}, "訓練": {"步數": 30000, "解析度": 2160, "點數上限": 4000000, "分鐘": 41.5, "顯存最高_MiB": 14100, "降級": [{}]},
+            rep = {"設定": {"來源": "照片", "張數": 1, "身體": "全身", "高度_公尺": 1.65, "高度來源": "填的"}, "訓練": {"步數": 30000, "解析度": 2160, "點數上限": 4000000, "分鐘": 41.5, "顯存最高_MiB": 14100,
+                                                                                                                                       "降級": [{"解析度": 3840, "原因": "別的程式佔著顯存"}, {"解析度": 2880, "原因": "別的程式佔著顯存"}]},
                    "疊圖": {"張數": 2, "過關": 1, "總結": {"位移_px": 0.2, "輪廓中位數_px": 0.4, "顏色中位數_階": 4.5, "細節保留率": 0.91},
                             "門檻": {"位移_px": 0.5, "輪廓中位數_px": 1.0, "顏色中位數_階": 3.0, "細節保留率_最低": 0.7}}}
             page = P.build(w, rep, title="</title><script>alert(1)</script>").read_text(encoding="utf-8")
@@ -546,6 +567,7 @@ class Page(unittest.TestCase):
             self.assertNotIn("3 像素 <script>", page)
             self.assertIn("疊圖有 1 張沒過", page)
             self.assertIn("30000 步，解析度 2160，點數上限 400 萬", page)
+            self.assertIn("降了 2 次才裝得下（別的程式佔著顯存）", page)                              # 看得出來是這台裝不下，還是有別的程式佔著
             self.assertIn('<div class="v bad">4.5 <small>階</small></div>', page)                # 超過門檻的數字標出來
             self.assertIn('<div class="v">91 <small>%</small></div>', page)
             self.assertIn('<div class="k">臉上的點</div><div class="v">沒有量到', page)          # 沒裝特徵點模型：寫沒有量到，不寫 0
