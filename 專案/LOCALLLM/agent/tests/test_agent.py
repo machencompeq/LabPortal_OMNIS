@@ -90,6 +90,42 @@ async def test_secret_never_reaches_model(lab):
     assert "abc" not in json.dumps(fake_llm.SEEN)
 
 
+def test_search_ranks_the_source_first(tmp_path):
+    """回歸（2026-12-24）：中文整句以前當成一個關鍵字，差一個字就「找不到」；
+    以前用命中行數排序，又長又雜的網頁永遠排在真正的程式前面。
+    （這裡的例子故意跟考卷無關：這個檔案 Agent 搜得到，寫考題等於漏題。）"""
+    from omnis_agent.config import Project
+    from omnis_agent.tools import Ctx, search_project
+    (tmp_path / "gate.py").write_text("# 圖書館\nDAYS = 14\n\ndef remind():\n    # 沒有歸還的書自動寄信\n    pass\n", encoding="utf-8")
+    (tmp_path / "page.html").write_text("<p>歸還</p>\n<p>多久</p>\n<p>沒有</p>\n" * 200, encoding="utf-8")
+    (tmp_path / "style.css").write_text(".shelf { margin: 0 }\n" * 50, encoding="utf-8")
+    (tmp_path / "server.py").write_text("MAX_SHELF = 6  # 書架層數上限\n", encoding="utf-8")
+    ctx = Ctx(Project("t", tmp_path, "R0"), "u")
+
+    def first(q):
+        return search_project(ctx, q).split("（命中")[0]
+    assert first("書多久沒有歸還就會自動寄信") == "gate.py"
+    assert first("shelf 書架最多幾層") == "server.py"
+    assert "在 remind" in search_project(ctx, "自動寄信通知")
+    assert "找不到" in search_project(ctx, "完全無關") and "找不到" in search_project(ctx, "zzz")
+
+
+def test_short_reads_are_widened(tmp_path):
+    """回歸（2026-12-24）：模型一次只讀 10 行，答案就在上面十幾行，差一點看到。"""
+    from omnis_agent.config import Project
+    from omnis_agent.tools import READ_MIN, Ctx, read_project_file
+    (tmp_path / "a.py").write_text("\n".join(f"line{i}" for i in range(1, 301)), encoding="utf-8")
+    ctx = Ctx(Project("t", tmp_path, "R0"), "u")
+
+    def span(**kw):
+        got = read_project_file(ctx, "a.py", **kw).split("\n")[1:]
+        return int(got[0].split(":")[0]), int(got[-1].split(":")[0])
+    low, high = span(start=100, lines=10)
+    assert low < 100 and high > 110 and high - low + 1 == READ_MIN
+    assert span(start=1, lines=5) == (1, READ_MIN) and span(start=300, lines=5) == (301 - READ_MIN, 300)
+    assert span(start=50, lines=120) == (50, 169)                              # 要得夠多就照它要的
+
+
 async def test_nudge_when_not_reading(lab):
     t = await lab.ask("FORGET\n" + call("read_project_file", path="app.py"), agent="ask")
     assert any(e["event"] == "nudge" for e in t["events"]) and "start_queue" in t["answer"]
@@ -434,6 +470,18 @@ async def test_bad_tool_call_is_retried(lab):
     assert t["status"] == "failed" and len(fake_llm.SEEN) == 3
 
 
+async def test_model_load_crash_is_retried_once(lab, monkeypatch):
+    """回歸（2026-12-24）：Ollama 載入模型時偶爾當掉（CUDA 初始化失敗），下一次載入就好。只重試一次。"""
+    from omnis_agent import graph
+    monkeypatch.setattr(graph, "LOAD_WAIT_S", 0)
+    fake_llm.SEEN.clear()
+    t = await lab.ask("LOADFAIL\n" + call("read_project_file", path="app.py"))
+    assert t["status"] == "done" and "排隊上限" in t["answer"]
+    fake_llm.SEEN.clear()
+    t = await lab.ask("LOADFAILS")
+    assert t["status"] == "failed" and len(fake_llm.SEEN) == 2
+
+
 async def test_messy_tool_name(lab):
     from omnis_agent.graph import tool_name
     assert [tool_name(x) for x in ("functions.edit_file<|channel|>commentary", "edit_file", None)] == ["edit_file", "edit_file", ""]
@@ -455,6 +503,13 @@ def test_toolcheck(capsys):
     ok = {c.name: c.ok for c in toolcheck.CASES}
     edit = [{"name": "edit_file", "args": {"path": "app.py", "old": "LIMIT = 5", "new": "LIMIT = 8"}}]
     assert ok["讀完接著改"](edit, "") and not ok["讀完接著改"]([], "改好了") and not ok["做完會收尾"](edit, "")
+
+
+def test_grade_ignores_markdown():
+    """回歸（2026-12-24）：答案是對的，粗體記號夾在中間就被判成錯。"""
+    from omnis_agent.bench import grade
+    assert grade("書架最多 **6 層**，在 `MAX_SHELF`", [["最多 6 層"], ["max_shelf"]]) == []
+    assert grade("第 6 行", [["最多 6 層"]]) == ["最多 6 層"]
 
 
 def test_bench(tmp_path, monkeypatch):

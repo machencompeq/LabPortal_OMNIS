@@ -4,6 +4,7 @@
     └─沒查資料就想回答─▶ nudge（退回去查，最多兩次）─▶ model
     └─可以回答了─▶ 結束
 """
+import asyncio
 import hashlib
 import json
 import re
@@ -32,6 +33,8 @@ COMMON = ("一律用繁體中文（台灣用語）回答。簡短、直接。工
 
 REFUSED = "使用者拒絕了這個動作。"
 BAD_CALL = "error parsing tool call"
+LOAD_FAIL = "llama-server process has terminated"     # Ollama 載入模型時當掉，下一次載入多半就好
+LOAD_WAIT_S = 3
 REPEAT = "這個剛剛查過一模一樣的，結果不會變。換關鍵字、換路徑，或直接用手上的資料回答。"
 FINAL = "不要再呼叫工具。直接用上面查到的資料回答；查不到就說查不到，並列出已經查過哪些檔案。"
 GAVE_UP = "查了很多輪還是沒找到確定的答案。請換個問法，或指定資料夾再問一次。"
@@ -203,6 +206,7 @@ def build(settings: Settings, llm, checkpointer):
             chat = chat.bind_tools(schemas)
 
         async def ask(messages):
+            reloaded = False
             for left in (2, 1, 0):
                 whole = None
                 try:
@@ -213,7 +217,14 @@ def build(settings: Settings, llm, checkpointer):
                     break
                 except Exception as e:
                     # gpt-oss 偶爾把工具參數寫壞，Ollama 會直接回 500（ollama#17638）。這種錯重問就好，其他的照樣往外丟
-                    if BAD_CALL not in str(e) or not left or (whole is not None and whole.content):
+                    if not left or (whole is not None and whole.content):
+                        raise
+                    if LOAD_FAIL in str(e) and not reloaded:
+                        reloaded = True
+                        run.emit("retry", {"text": "模型載入失敗，再載一次"})
+                        await asyncio.sleep(LOAD_WAIT_S)
+                        continue
+                    if BAD_CALL not in str(e):
                         raise
                     run.emit("retry", {"text": "模型把工具參數寫壞了，請它重寫一次"})
             if whole is None:

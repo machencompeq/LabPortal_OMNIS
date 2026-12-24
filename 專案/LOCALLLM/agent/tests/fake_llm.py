@@ -5,6 +5,7 @@
   GPUWAIT  先送兩行仲裁器的排隊心跳再開始回答
   GPUBUSY  送出仲裁器的「顯卡忙」錯誤
   BADCALL  第一次回 500，模擬 Ollama 讀不懂 gpt-oss 寫的工具參數；BADCALLS 是每次都這樣
+  LOADFAIL 第一次回模型載入失敗（Ollama 的 llama-server 當掉）；LOADFAILS 是每次都這樣
   FORGET   第一次直接回答，不查資料（測 Agent 會不會要求先讀檔）
   STUBBORN 不管有沒有給工具，一直叫同一個工具（gpt-oss 在最後一步的毛病）
 
@@ -80,6 +81,8 @@ class Handler(BaseHTTPRequestHandler):
         ask = " ".join(text_of(m["content"]) for m in body.get("messages", []) if m["role"] == "user")
         if "BADCALLS" in ask or "BADCALL" in ask and not (len(SEEN) > 1 and SEEN[-2]["messages"] == body["messages"]):
             return self._json(500, {"error": {"message": "error parsing tool call: raw='{\"path\":\"a\"}]', err=invalid character", "type": "api_error"}})
+        if "LOADFAILS" in ask or "LOADFAIL" in ask and not (len(SEEN) > 1 and SEEN[-2]["messages"] == body["messages"]):
+            return self._json(500, {"error": {"message": "llama-server process has terminated: exit status 0xc0000409", "type": "api_error"}})
         out = decide(body)
         usage = {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}
         msg = {"role": "assistant", "content": out.get("text")}

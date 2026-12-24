@@ -2,6 +2,7 @@
 import asyncio
 import json
 import math
+import re
 import time
 from dataclasses import replace
 
@@ -16,7 +17,7 @@ EXAM_FILES = ["*agent/bench/*.json", "*agent/bench-results/*"]
 
 def grade(answer: str, must: list[list[str]]) -> list[str]:
     """回傳缺了哪幾組；空的代表通過。"""
-    low = answer.lower()
+    low = re.sub(r"[*`]", "", answer).lower()       # 粗體與程式碼記號夾在中間，字串會對不上
     return ["／".join(group) for group in must if not any(x.lower() in low for x in group)]
 
 

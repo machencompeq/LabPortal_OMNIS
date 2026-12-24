@@ -3,6 +3,7 @@ import asyncio
 import difflib
 import fnmatch
 import inspect
+import math
 import os
 import re
 import subprocess
@@ -109,48 +110,88 @@ def list_tree(ctx: Ctx, path: str = ".") -> str:
 DEF = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?(?:def|class|function|const|let)\s+([\w$]+)|^(#{1,4} .+)")
 
 
+CJK = re.compile(r"[\u3400-\u9fff]+")
+PAGES = (".html", ".css", ".svg")        # 網頁與樣式：字多又雜，常只是轉述，排在程式與文件後面
+SIDE = re.compile(r"(^|/)((tests?|designs)/|test_[^/]*$)")
+NEAR = 12                                 # 幾行以內算同一段
+
+
+def _terms(query: str) -> dict[str, float]:
+    """關鍵字與份量。中文沒有空格，整句比對幾乎不會中，所以再拆成兩字一組；整句命中的份量比較重。"""
+    out: dict[str, float] = {}
+    for word in re.split(r"[\s,，、。；;：:？?！!（）()「」]+", query):
+        for w in dict.fromkeys((word.lower(), _to_trad(word).lower())):
+            if not w:
+                continue
+            out[w] = max(out.get(w, 0), 1.5)
+            for run in CJK.findall(w):
+                out[run] = max(out.get(run, 0), 1.0 + len(run) / 4)
+                for i in range(len(run) - 1):
+                    out.setdefault(run[i:i + 2], 1.0)
+    return out
+
+
 def search_project(ctx: Ctx, query: str, path: str = ".") -> str:
-    """關鍵字拆開比對，命中越多種關鍵字的檔案排越前面；每個命中行附上所在的函式或標題。"""
-    raw = [w for w in re.split(r"[\s,，、。；;（）()「」]+", query) if w]
-    words = list(dict.fromkeys(w.lower() for q in raw for w in (q, _to_trad(q))))
-    if not words:
+    """關鍵字拆開比對：越少檔案有的字份量越重，集中在同一段的排越前面；長檔案東湊西湊不加分。每個命中行附上所在的函式或標題。"""
+    terms = _terms(query)
+    if not terms:
         raise ToolError("請給關鍵字。")
     note = ""
     if str(path or ".").strip() not in ("", ".", "./"):
         where, note = ws.locate(ctx.project.path, path, "any")       # 資料夾寫錯要說出來，不能回「找不到」讓模型以為沒有
         path = where.relative_to(ctx.project.path.resolve()).as_posix() or "."
-    found = []
+    total, found = 0, []
     for file, rel in ws.walk(ctx.project.path, path):
         if file.stat().st_size > 400_000:
             continue
-        name_hits = {w for w in words if w in rel.lower()}
         try:
-            lines = ws.read_text(file).split("\n")
+            text = ws.read_text(file)
         except ToolError:
             continue
-        hits, kinds, where = [], set(name_hits), ""
-        for i, line in enumerate(lines, 1):
+        total += 1
+        low, name = text.lower(), rel.lower()
+        kinds = {w for w in terms if w in low or w in name}
+        if kinds:
+            found.append((rel, name, text, kinds))
+    if not found:
+        return (note + "\n" if note else "") + f"找不到：{query}。換英文識別字、拆短一點，或用 list_tree 看有哪些檔案。"
+    seen = {w: sum(w in kinds for _, _, _, kinds in found) for w in terms}
+    weight = {w: v * math.log(1 + total / seen[w]) for w, v in terms.items() if seen[w]}
+    ranked = []
+    for rel, name, text, kinds in found:
+        hits, where = [], ""
+        for i, line in enumerate(text.split("\n"), 1):
             m = DEF.match(line)
             if m:
                 where = (m.group(1) or m.group(2) or "").strip()
             low = line.lower()
-            got = {w for w in words if w in low}
+            got = {w for w in kinds if w in low}
             if got:
-                kinds |= got
-                hits.append((len(got), i, line.strip()[:160], where))
-        if kinds:
-            found.append((len(kinds), len(hits), rel, hits))
-    if not found:
-        return (note + "\n" if note else "") + f"找不到：{query}。換英文識別字、拆短一點，或用 list_tree 看有哪些檔案。"
-    found.sort(key=lambda f: (-f[0], -f[1], f[2]))
+                hits.append((sum(weight[w] for w in got), i, line.strip()[:160], where, got))
+        best = max((h[0] for h in hits), default=0)
+        near = 0.0
+        for n, h in enumerate(hits):
+            words = set(h[4])
+            for later in hits[n + 1:]:
+                if later[1] - h[1] >= NEAR:
+                    break
+                words |= later[4]
+            near = max(near, sum(weight[w] for w in words))
+        score = near + best + sum(weight[w] for w in kinds if w in name)
+        score *= (0.5 if name.endswith(PAGES) else 1) * (0.7 if SIDE.search(name) else 1)
+        ranked.append((score, rel, len(kinds), hits))
+    ranked.sort(key=lambda f: (-f[0], f[1]))
     out = [note] if note else []
-    for kinds, _, rel, hits in found[:8]:
+    for _, rel, kinds, hits in ranked[:8]:
         out.append(f"{rel}（命中 {kinds} 種關鍵字）")
-        for _, i, line, where in sorted(hits, key=lambda h: (-h[0], h[1]))[:4]:
+        for _, i, line, where, _ in sorted(hits, key=lambda h: (-h[0], h[1]))[:4]:
             out.append(f"  {i}: {line}" + (f"  〔在 {where}〕" if where and where not in line else ""))
-    if len(found) > 8:
-        out.append(f"（還有 {len(found) - 8} 個檔案命中，縮小關鍵字再查）")
+    if len(ranked) > 8:
+        out.append(f"（還有 {len(ranked) - 8} 個檔案命中，縮小關鍵字再查）")
     return "\n".join(out)
+
+
+READ_MIN = 80       # 模型常只要 5 到 20 行，答案差幾行就看不到（2026-12-23 基準實測），所以往前後補到這麼多
 
 
 def read_project_file(ctx: Ctx, path: str, start: int = 1, lines: int = 120) -> str:
@@ -161,6 +202,9 @@ def read_project_file(ctx: Ctx, path: str, start: int = 1, lines: int = 120) -> 
         path = note + "\n" + file.relative_to(ctx.project.path.resolve()).as_posix()
     body = ws.read_text(file).split("\n")
     start, lines = max(1, int(start)), min(200, max(1, int(lines)))
+    if lines < READ_MIN:
+        start = max(1, min(start - (READ_MIN - lines) // 2, len(body) - READ_MIN + 1))
+        lines = READ_MIN
     part = body[start - 1:start - 1 + lines]
     return f"{path} 第 {start} 到 {start + len(part) - 1} 行，全檔 {len(body)} 行\n" + "\n".join(
         f"{start + i}: {line}" for i, line in enumerate(part))
