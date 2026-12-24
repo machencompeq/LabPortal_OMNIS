@@ -25,6 +25,8 @@
  ]],
  ["3D 建模", [
   {"key": "m3d", "label": "總覽", "app": "next", "hash": "#/m3d/home", "review": 1},
+  {"key": "m3d-new", "label": "新增人像", "app": "next", "hash": "#/m3d/new", "review": 1, "states": [["幾張照片", "#/m3d/new"], ["一張照片", "#/m3d/new/one"], ["繞拍照片", "#/m3d/new/orbit"], ["影片", "#/m3d/new/video"], ["進階設定", "#/m3d/new/more"]]},
+  {"key": "m3d-job", "label": "處理進度", "app": "next", "hash": "#/m3d/job", "review": 1, "states": [["進行中", "#/m3d/job"], ["疊圖沒過", "#/m3d/job/stopped"]]},
   {"key": "m3d-one", "label": "單一模型", "app": "next", "hash": "#/m3d/one", "review": 1},
   {"key": "m3d-check", "label": "驗收並排", "app": "next", "hash": "#/m3d/check", "review": 1}
  ]],

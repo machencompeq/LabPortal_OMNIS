@@ -1037,55 +1037,144 @@
   // ── 路由 ───────────────────────────────────────────────
 
   // ── 3D 建模（LEARNING-08）─────────────────────────────────
-  // 圖是 2026-12-24 在 Blender 5.3 試跑算出來的；數字除了驗收頁的相似度，都是示範。
+  // 圖是 2026-12-24 在 Blender 5.3 試跑算出來的。驗收頁的數字是那次試跑量到的；其他頁的數字是示範。
   IC.cube = '<path d="M12 3 4 7.5v9L12 21l8-4.500v-9z"/><path d="M4 7.5 12 12l8-4.500M12 12v9"/>';
-  var M3TABS = [["home", "總覽"], ["one", "單一模型"], ["check", "驗收並排"]], M3 = { kind: "all", view: "turn", at: 0, frames: 24 }, M3IMG = (/\/source\//.test(location.pathname) ? "../../../" : "../../") + "docs/圖/";   // 設計檔在 designs/omnis-ui/，原始碼多一層
+  var M3TABS = [["home", "總覽"], ["new", "新增人像"], ["job", "處理進度"], ["one", "單一模型"], ["check", "驗收並排"]], M3 = { kind: "all", view: "turn", at: 0, frames: 24, src: "few", use: "自動", body: "全身", live: "live", more: false }, M3IMG = (/\/source\//.test(location.pathname) ? "../../../" : "../../") + "docs/圖/";   // 設計檔在 designs/omnis-ui/，原始碼多一層
+  var M3STEPS = ["補角度", "挑畫面", "相機位置", "去背", "錨點", "訓練", "裁切", "分段", "比分", "算圖", "疊圖", "成果頁"];   // 跟 專案/Modeling3D/run.py 的十二步同名、同順序
+  function m3Frame(i) { return M3IMG + "3d/turn/turn_" + ("00" + i).slice(-3) + ".jpg"; }
   var M3LIST = [
     ["人像：示範（替身）", "寫實人像", "高斯潑濺", "3d/standin.jpg", 2, "還沒有真的人像，先用替身占位", "#/m3d/one", "dev", "等驗收"],
     ["人像周圍的場景", "寫實人像", "場景", "3d/scene.jpg", 1, "一句話產生：展示台、木桌、花瓶、書", "#/m3d/one", "ok", "已完成"],
-    ["試跑模型", "寫實人像", "高斯潑濺", "3d/pair-2.jpg", 1, "28 張照片訓練 3,000 步，確認流程跑得通", "#/m3d/check", "dev", "等驗收"],
+    ["試跑模型", "寫實人像", "高斯潑濺", "3d/pair-2.jpg", 1, "一張玩具照片補成 28 個角度，訓練 2,000 步，確認整條流程接得起來", "#/m3d/check", "dev", "等驗收"],
     ["色板測試", "寫實人像", "高斯潑濺", "3d/patches.jpg", 1, "顏色已知的測試檔，拿來量 Blender 算得準不準", "#/m3d/check", "ok", "已完成"],
     ["OMNIS 系統架構場景", "OMNIS", "腳本產生", "架構/場景.jpg", 2, "伺服器、顯示卡、路由器的沙盤，改腳本就能重算", "#/m3d/one", "ok", "已完成"]
   ];
   function m3Home() {
     var kinds = ["all", "高斯潑濺", "場景", "腳本產生"], list = M3LIST.filter(function (m) { return M3.kind === "all" || m[2] === M3.kind; });
     var seg = '<div class="seg" role="group" aria-label="種類">' + kinds.map(function (k) { return '<button data-m3kind="' + k + '" aria-pressed="' + (k === M3.kind) + '">' + (k === "all" ? "全部" : k) + "</button>"; }).join("") + "</div>";
-    var steps = [["拍攝檢查", "done"], ["相機位置", "done"], ["訓練", "now"], ["整理", ""], ["算圖", ""], ["驗收", ""]];
-    return '<div class="a-head" style="flex-wrap:wrap"><h1>3D 建模</h1><span class="sp"></span>' + seg + '<a class="btn" href="#/m3d/home">' + icon("upload") + '上傳模型</a><a class="btn primary" href="#/m3d/home">' + icon("plus") + "新增人像</a></div>" +
-      '<div class="stats"><div class="stat"><div class="k">專案</div><div class="v">2 <small>個</small></div></div><div class="stat"><div class="k">模型</div><div class="v">' + M3LIST.length + ' <small>個</small></div></div><div class="stat"><div class="k">版本</div><div class="v">7 <small>版</small></div></div><div class="stat"><div class="k">用掉空間</div><div class="v">1.8 <small>GB</small></div><div class="d">原始影片佔 1.5 GB</div></div></div>' +
-      '<div class="card"><h2>正在處理</h2><ul class="miss"><li><div class="g"><b>人像：示範 第 3 版</b><span class="muted">訓練到第 12,400 步，共 30,000 步。借用顯卡中，大約還要 11 分鐘</span><div class="steps" style="margin-top:8px">' + steps.map(function (s) { return '<span class="' + s[1] + '">' + s[0] + "</span>"; }).join("") + '</div><div class="bar" style="margin:10px 0 0"><i style="width:41%"></i></div></div><button class="btn sm" data-note="示範畫面，不會真的停止。">停止</button></li></ul></div>' +
+    return '<div class="a-head" style="flex-wrap:wrap"><h1>3D 建模</h1><span class="sp"></span>' + seg + '<a class="btn" href="#/m3d/home">' + icon("upload") + '上傳模型</a><a class="btn primary" href="#/m3d/new">' + icon("plus") + "新增人像</a></div>" +
+      '<div class="stats"><div class="stat"><div class="k">專案</div><div class="v">2 <small>個</small></div></div><div class="stat"><div class="k">模型</div><div class="v">' + M3LIST.length + ' <small>個</small></div></div><div class="stat"><div class="k">版本</div><div class="v">7 <small>版</small></div></div><div class="stat"><div class="k">用掉空間</div><div class="v">1.8 <small>GB</small></div><div class="d">照片和影片佔 1.5 GB</div></div></div>' +
+      '<div class="card"><h2>正在處理</h2><ul class="miss"><li><div class="g"><b>人像：示範 第 3 版</b><span class="muted">訓練到第 12,400 步，共 30,000 步。正在借用顯卡</span><div class="steps" style="margin-top:8px">' + M3STEPS.map(function (s, i) { return '<span class="' + (i < 5 ? "done" : i === 5 ? "now" : "") + '">' + s + "</span>"; }).join("") + '</div><div class="bar" style="margin:10px 0 0"><i style="width:41%"></i></div></div><a class="btn sm" href="#/m3d/job">看進度</a></li></ul></div>' +
       '<div class="m3-grid" style="margin-top:14px">' + list.map(function (m) {
         return '<a class="m3-card" href="' + m[6] + '"><img src="' + M3IMG + m[3] + '" alt="' + esc(m[0]) + ' 的預覽圖" loading="lazy"><div class="b"><b>' + esc(m[0]) + '</b><span class="muted">' + esc(m[5]) + '</span><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><span class="pill plain">' + m[1] + '</span><span class="pill plain">' + m[2] + '</span><span class="pill plain">' + m[4] + ' 版</span><span class="pill ' + m[7] + '">' + m[8] + "</span></div></div></a>";
-      }).join("") + (M3.kind === "all" ? '<a class="m3-card new" href="#/m3d/home">' + icon("plus") + "<b>新增人像</b><span class=\"muted\" style=\"text-align:center;padding:0 18px\">上傳繞著頭拍一圈的影片。會先檢查拍得夠不夠清楚，再排隊訓練</span></a>" : "") + "</div>";
+      }).join("") + (M3.kind === "all" ? '<a class="m3-card new" href="#/m3d/new">' + icon("plus") + "<b>新增人像</b><span class=\"muted\" style=\"text-align:center;padding:0 18px\">一張照片、幾張照片、繞著人拍的照片或影片都可以。會先檢查，再排隊借顯卡</span></a>" : "") + "</div>";
+  }
+  // 新增人像。來源是哪一種由放進來的檔案決定，也可以自己指定；這裡用網址換四批示範檔案（#/m3d/new、/one、/orbit、/video）
+  var M3SRC = {
+    few: { head: "這次放進來的 3 張照片", kind: "照片", n: 3, size: "4032 × 3024", files: [["正面.jpg", 0], ["側面.jpg", 6], ["背面.jpg", 12]], says: "3 張照片，不到 20 張，所以當成「照片」：先補出一圈畫面，再重建。" },
+    one: { head: "這次放進來的 1 張照片", kind: "照片", n: 1, size: "4032 × 3024", files: [["正面.jpg", 0]], says: "1 張照片，所以當成「照片」：先補出一圈畫面，再重建。" },
+    orbit: { head: "這次放進來的 64 張照片", kind: "繞拍", n: 64, rest: 57, size: "4032 × 3024", files: [0, 3, 6, 9, 12, 15, 18].map(function (f, k) { return ["IMG_" + (2101 + k * 9) + ".jpg", f]; }), says: "64 張照片，有 20 張以上，所以當成「繞拍」：直接從畫面重建，不用補角度。" },
+    video: { head: "這次放進來的 1 支影片", kind: "影片", n: 1, size: "3840 × 2160，1 分 12 秒", files: [["繞一圈.mp4", 0]], says: "一支影片，當成「繞拍」：先挑出最清楚的畫面，再重建。" }
+  };
+  function m3Flow(kind, body, n) {   // 每一步會做什麼；第二格空的就是這次不用，第三格寫原因
+    var photo = kind === "照片", full = body === "全身";
+    return [
+      ["補角度", photo ? "請生成工具從 " + n + " 張照片補出 48 張環繞畫面。借顯卡約 14 GB" : "", "來源本身就繞了一圈"],
+      ["挑畫面", kind === "影片" ? "從影片挑出最清楚的 " + (full ? 240 : 120) + " 張" : photo ? "補出來的畫面全部照用" : "拿掉晃到和失焦的"],
+      ["相機位置", photo ? "用生成工具給的相機，檢查繞一圈有沒有缺口" : "算出每一張是從哪裡拍的，檢查繞一圈有沒有缺口"],
+      ["去背", "只留下人。借顯卡約 6 GB"],
+      ["錨點", photo ? "每張真照片對到同一個取景的那一格，當成份量最重的畫面" : "", "沒有另外給真照片"],
+      ["訓練", "從最高解析度開始，顯存不夠就自己降一級。借顯卡約 14 GB，55 分鐘一輪"],
+      ["裁切", "把背景和地板的點拿掉"],
+      ["分段", full ? "頭、胸肩、腰腹、大腿、小腿和腳：近拍夠的那幾段各訓練一個細節模型" : "", "只做半身"],
+      ["比分", "留著沒拿去訓練的畫面，跟模型算的比相似度"],
+      ["算圖", "特寫一張；" + (full ? "全身、上半身、臉" : "半身、臉") + "各轉一圈"],
+      ["疊圖", photo ? "模型從拍照的那台相機再算一次，疊回 " + n + " 張真照片量誤差" : "繞一圈平均挑 8 張，模型從同一台相機再算一次，疊回去量誤差"],
+      ["成果頁", "一頁看完：拖著轉 360 度、特寫、疊圖"]
+    ];
+  }
+  function m3New() {
+    var s = M3SRC[M3.src], video = s.kind === "影片", full = M3.body === "全身";
+    var kind = M3.use === "自動" || video ? s.kind : M3.use, photo = kind === "照片";
+    var bad = video && M3.use === "照片" ? "影片不能直接當成照片用。要用其中幾格，先存成圖片再放進來。" : "";
+    var warn = bad ? "" : !photo && s.kind === "照片" ? (s.n < 2 ? "一張照片算不出相機位置，這樣跑會停在第 3 步。" : "直接重建時，相鄰兩張要拍到同一塊地方，才算得出相機位置。只有 " + s.n + " 張多半算不出來。")
+      : photo && s.kind === "繞拍" ? s.n + " 張都交給生成工具當參考，每一張都當成份量最重的畫面。適合不同角度的生活照；繞著同一個姿勢拍的，用「繞拍」比較準。" : "";
+    var says = M3.use === "自動" ? s.says : bad ? "" : photo ? "照你指定的當成「照片」：先補出一圈畫面，再重建。" : video ? s.says : "照你指定的當成「繞拍」：直接從畫面重建，不補角度。";
+    var seg = function (attr, vals, cur, label) { return '<div class="seg" role="group" aria-label="' + label + '">' + vals.map(function (v) { return '<button data-' + attr + '="' + v[0] + '" aria-pressed="' + (v[0] === cur) + '">' + v[1] + "</button>"; }).join("") + "</div>"; };
+    var fld = function (label, ctl, hint, tag) { tag = tag || "label"; return "<" + tag + ' class="fld"><span>' + label + "</span>" + ctl + (hint ? '<small class="muted">' + hint + "</small>" : "") + "</" + tag + ">"; };
+    var inp = function (v, ph) { return '<input class="inp" value="' + v + '"' + (ph ? ' placeholder="' + ph + '"' : "") + ">"; };
+    var sel = function (opts) { return '<select class="sel">' + opts.map(function (o) { return "<option>" + o + "</option>"; }).join("") + "</select>"; };
+    var ck = function (label, on, hint) { return '<label class="ck"><input type="checkbox"' + (on ? " checked" : "") + "><span>" + label + (hint ? '<small class="muted" style="display:block">' + hint + "</small>" : "") + "</span></label>"; };
+    var files = s.files.map(function (f) { return '<figure class="m3-file"><img src="' + m3Frame(f[1]) + '" alt="' + esc(f[0]) + ' 的縮圖" loading="lazy"><figcaption><b>' + esc(f[0]) + '</b><span class="muted">' + s.size + "</span></figcaption></figure>"; }).join("") + (s.rest ? '<div class="m3-file rest">還有 ' + s.rest + " 張</div>" : "");
+    var flow = m3Flow(kind, M3.body, s.n).map(function (r) { return r[1] ? "<li><b>" + r[0] + '</b><span class="muted">' + r[1] + "</span></li>" : '<li class="skip"><b>' + r[0] + '</b><span class="muted">這次不用：' + r[2] + "</span></li>"; }).join("");
+    var tips = [["同一天、同一套衣服、同一種光", "不同場合的照片，臉還能用，身體和衣服會對不起來"], ["站遠一點，用 2 倍或 3 倍鏡頭", "貼近拍，離鏡頭近的地方會被放大"], ["給原檔，不要美顏和濾鏡", "眉毛和毛孔看不看得到，由特寫的解析度決定"], ["手要露出來", "照片裡看得到的指甲，模型才會有"]];
+    var adv = '<details class="card m3-more" id="m3more"' + (M3.more ? " open" : "") + '><summary><b>進階設定</b> <span class="muted">訓練、' + (photo ? "補角度、" : "") + "算圖、卡住時找誰。不動就用預設值</span></summary>" +
+      '<h3>訓練</h3><div class="grid g3">' + fld("解析度上限", sel(["自動：裝不下自己降", "3840", "2880", "2160", "1920", "1440", "1080"])) + fld("訓練幾步", inp("30000")) + fld("點數上限", sel(["自動：照解析度", "600 萬", "500 萬", "400 萬", "300 萬", "200 萬", "100 萬"])) +
+      (photo ? fld("真照片學幾份", inp("7"), "另外多放 1 份留著比分") : "") + (kind === "影片" ? fld("影片挑幾張畫面", inp("", "自動：全身 240、半身 120")) : "") + (full ? fld("各段細節模型訓練幾步", inp("", "自動：主模型的一半")) : "") + "</div>" +
+      '<div class="grid g2">' + (full ? ck("全身另外訓練各段的細節模型", true, "關掉就只做一個模型，近看比較糊") : "") + ck("照片是用不同鏡頭或倍率拍的", false, "例如有些用 1 倍、有些用 3 倍") + "</div>" +
+      (photo ? '<h3>補角度</h3><div class="grid g3">' + fld("生成工具", sel(["用裝好的那一個", "指定檔案"])) + fld("補幾張環繞畫面", inp("48")) + fld("最多做幾分鐘", inp("55"), "借顯卡一輪最多 55 分鐘") + fld("借多少顯存（MiB）", inp("14000"), "估的，要看實際用哪個生成模型") + "</div>" : "") +
+      '<h3>算圖與驗收</h3><div class="grid g3">' + fld("Blender", seg("m3live", [["live", "開著視窗"], ["bg", "不開視窗"]], M3.live, "Blender 開不開視窗"), "開著視窗看得到模型被擺出來；排程用不開視窗", "div") + fld("算法", sel(["EEVEE", "Cycles"])) + fld("每張取樣幾次", inp("128"), "越多越乾淨、越慢") +
+      fld("360 度轉盤每圈幾張", sel(["72", "24", "48", "120"]), "越多轉起來越順") + fld("轉盤圖寬（像素）", inp("1200")) + fld("特寫寬（像素）", inp("1600")) + (photo ? "" : fld("拿幾張來疊圖驗收", inp("8"), "繞一圈平均挑")) + fld("疊圖時算圖的長邊上限（像素）", inp("1600")) + "</div>" +
+      '<div class="grid g2">' + ck("做完後模型留在 Blender 視窗裡", false, "可以自己轉著看。會一直佔著顯存，別人要用顯卡前要關掉") + ck("疊圖沒有全部過關就算失敗", false, "排程要靠結束碼判斷成不成功時打開") + "</div>" +
+      '<h3>卡住的時候</h3><div class="grid g3">' + fld("找誰處理", sel(["只寫交接單", "地端模型從固定選單挑一個動作", "Claude Code 照交接單改程式、重跑"])) + fld("給 Claude Code 看什麼", sel(["交接單，加上沒過那幾張的差異圖", "只有交接單（裡面只有數字）", "整個成果資料夾"])) + fld("最多找幾次", inp("2")) +
+      fld("Claude Code 用哪個模型", inp("", "不填就用它的預設")) + fld("Claude Code 最多做幾分鐘", inp("60")) + fld("顯卡被佔用時最多等幾秒", inp("900")) + "</div>" + '<div class="grid g2">' + ck("拍攝檢查沒過也跑下去", false, "") + "</div></details>";
+    return '<div class="a-head" style="flex-wrap:wrap"><h1>新增人像</h1><span class="sp"></span><a class="btn" href="#/m3d/home">取消</a>' + (bad ? '<button class="btn primary" disabled>開始</button>' : '<a class="btn primary" href="#/m3d/job">開始</a>') + "</div>" +
+      '<div class="two"><div class="col m3-form"><div class="drop">' + icon("upload") + '<p style="margin:8px 0 10px"><b>把照片或影片拖進來</b>，可以一次很多張</p><div class="row2" style="justify-content:center"><button class="btn primary" data-note="示範畫面。上方可以換成一張照片、幾張照片、繞拍照片、影片四種情況。">' + icon("upload") + '選擇檔案</button><button class="btn" data-note="示範畫面。手機上會直接開相機。">' + icon("img") + '拍照</button></div><p class="muted" style="margin:10px 0 0">一張照片、幾張照片、繞著人拍的照片，或一支影片。檔案和資料夾可以混著放。</p></div>' +
+      '<div class="card"><h2>' + s.head + '</h2><div class="m3-files">' + files + '</div><div class="row2" style="margin-top:14px"><b>怎麼用這些</b>' + seg("m3use", [["自動", "自動"], ["照片", "當成照片"], ["繞拍", "當成繞拍"]], M3.use, "怎麼用這些") + "</div>" + (says ? '<p class="muted" style="margin:8px 0 0">' + says + "</p>" : "") + (bad ? '<p class="note warn" style="margin:10px 0 0">' + bad + "</p>" : "") + (warn ? '<p class="note warn" style="margin:10px 0 0">' + warn + "</p>" : "") + (photo && s.n === 1 && !warn ? '<p class="note" style="margin:10px 0 0">一張照片只量得到這一面。多給一張側面和一張背面，那兩面也對得到照片。</p>' : "") + "</div>" +
+      '<div class="card"><h2>要做成什麼</h2><div class="grid g2">' + fld("名稱", inp("人像：示範")) + fld("範圍", seg("m3body", [["全身", "全身"], ["半身", "半身"]], M3.body, "範圍"), full ? "頭到腳。另外算上半身和臉的近看" : "頭到肩膀", "div") + fld(full ? "身高（公尺）" : "拍到的範圍多高（公尺）", inp(full ? "1.67" : "0.6"), full ? "要填才準。沒填先用 1.65" : "沒填用 0.6") + "</div></div>" + adv +
+      (photo ? '<div class="card"><h2>照片怎麼拍最有用</h2><div class="grid g2 m3-tips">' + tips.map(function (t) { return "<div><b>" + t[0] + '</b><span class="muted">' + t[1] + "</span></div>"; }).join("") + "</div></div>" : "") +
+      '<div class="row2"><span class="sp"></span><a class="btn" href="#/m3d/home">取消</a>' + (bad ? '<button class="btn primary" disabled>開始</button>' : '<a class="btn primary" href="#/m3d/job">開始</a>') + "</div></div>" +
+      '<div class="col"><div class="card"><h2>會這樣跑</h2><ol class="m3-flow">' + flow + '</ol><p class="muted" style="margin:10px 0 0">每一步要多久，顯卡主機還沒量過。</p></div>' +
+      '<div class="card"><h2>誰看得到</h2><p class="muted" style="margin:0">只有你。照片、影片和模型只放在實驗室主機，不會進公開的程式庫。</p></div></div></div>';
+  }
+  // 處理進度：十二步做到哪、顯卡借到沒、沒過時接下來怎麼辦。時間和顯存都是示範
+  function m3Job(over) {
+    var rows = [["done", "3 張照片補出 48 張環繞畫面", "6:12"], ["done", "48 張全部照用", "0:02"], ["done", "48 張都有相機位置，繞一圈最大的缺口 8°", "0:03"], ["done", "48 張畫面和 3 張真照片都去好了", "1:10"], ["done", "3 張真照片都對到同一個取景的那一格", "0:06"]].concat(over
+      ? [["done", "30,000 步，解析度 2880", "46:05"], ["done", "留下 212 萬個點", "0:09"], ["done", "頭、胸肩、腰腹做了細節模型。大腿、小腿和腳近拍不夠，沒做", "31:20"], ["done", "平均 31.2 dB，最差的一張 27.9 dB", "0:20"], ["done", "特寫 1 張；全身、上半身、臉各 72 張", "9:40"], ["fail", "3 張真照片過了 2 張。側面那張的顏色一般差 4.1 階，門檻是 3.0", "1:05"], ["done", "寫好了", "0:01"]]
+      : [["now", "第 12,400 步，共 30,000 步。解析度 2880：3840 裝不下，自己降了一級", "18:40"], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]]);
+    var stat = function (k, v, d, cls) { return '<div class="stat"><div class="k">' + k + '</div><div class="v' + (cls ? " " + cls : "") + '">' + v + "</div>" + (d ? '<div class="d">' + d + "</div>" : "") + "</div>"; };
+    var stats = over ? stat("做到", "12 <small>/ 12 步</small>", "每一步都跑完了") + stat("疊圖過關", "2 <small>/ 3 張</small>", "側面那張沒過", "warn") + stat("平均相似度", "31.2 <small>dB</small>", "最差的一張 27.9 dB") + stat("顯存最高", "13.1 <small>GB</small>", "這張卡有 16 GB")
+      : stat("做到", "6 <small>/ 12 步</small>", "訓練") + stat("訓練", "41 <small>%</small>", "第 12,400 步，共 30,000 步") + stat("顯存最高", "13.1 <small>GB</small>", "這張卡有 16 GB") + stat("這一輪還能借", "31 <small>分</small>", "55 分鐘一輪，到了先停，再接著跑");
+    var flow = M3STEPS.map(function (n, i) { var r = rows[i]; return '<li class="' + r[0] + '"><b>' + n + "</b>" + (r[1] ? '<span class="muted">' + r[1] + "</span>" : "") + (r[2] ? '<span class="t">' + r[2] + "</span>" : "") + (r[0] === "now" ? '<div class="bar"><i style="width:41%"></i></div>' : "") + "</li>"; }).join("");
+    var acts = ["重跑這一步", "降低解析度", "多訓練一些", "重新去背"];
+    var side = over
+      ? '<div class="card"><h2>沒過的地方</h2><ul class="miss"><li><span class="pill bad">顏色</span><div class="g"><b>側面.jpg</b><span class="muted">一般差 4.1 階，門檻 3.0。臉 2.1、頭髮 3.4、衣服 6.3</span></div></li></ul><p class="muted" style="margin:10px 0 0">位置、輪廓、細節和臉上的點都過了。</p><div class="row2" style="margin-top:12px"><a class="btn" href="#/m3d/check">看差異圖</a></div></div>' +
+        '<div class="card"><h2>接下來</h2><p class="muted" style="margin:0 0 12px">交接單寫好了，裡面只有數字，沒有照片。</p><div style="display:grid;gap:8px"><button class="btn" data-note="示範畫面。上線後地端模型會從固定的五個動作挑一個，流程照做。">交給地端模型挑一個動作</button><button class="btn" data-note="示範畫面。上線後會直接叫這台電腦上的 Claude Code 照交接單改程式、重跑。">交給 Claude Code 改程式重跑</button></div><h3 style="margin:16px 0 8px">或是自己選</h3><div class="row2">' + acts.map(function (a) { return '<button class="btn sm" data-note="示範畫面，不會真的重跑。">' + a + "</button>"; }).join("") + '</div><div class="fld" style="margin:14px 0 0"><span>從這一步開始重做</span><div class="row2"><select class="sel" style="flex:1" aria-label="從這一步開始重做">' + M3STEPS.map(function (n) { return "<option" + (n === "訓練" ? " selected" : "") + ">" + n + "</option>"; }).join("") + '</select><button class="btn" data-note="示範畫面，不會真的重做。">重做</button></div></div></div>'
+      : '<div class="card"><h2>顯卡</h2><ul class="miss"><li><span class="pill ok">正在用</span><div class="g"><b>3D 人像：訓練</b><span class="muted">借了 14 GB</span></div></li><li><span class="pill plain">在等</span><div class="g"><b>VoxLink 轉錄 1 件</b><span class="muted">這一輪結束後先給它</span></div></li></ul><p class="muted" style="margin:10px 0 0">顯卡一次只借給一件工作。一輪最多 55 分鐘，到了先停，輪到再從停下來的地方接著跑。</p></div>' +
+        '<div class="card"><h2>卡住的時候</h2><label class="fld" style="margin:0"><span>找誰處理</span><select class="sel"><option>只寫交接單</option><option>地端模型從固定選單挑一個動作</option><option>Claude Code 照交接單改程式、重跑</option></select><small class="muted">不管選哪個，都會寫一張交接單。裡面只有數字，沒有照片。</small></label></div>';
+    return '<div class="a-head" style="flex-wrap:wrap"><h1>人像：示範 第 3 版</h1><span class="pill ' + (over ? 'dev">疊圖有 1 張沒過' : 'ok">訓練中') + '</span><span class="sp"></span>' + (over ? '<a class="btn" href="#/m3d/check">看驗收並排</a><a class="btn primary" href="#/m3d/one">看模型</a>' : '<button class="btn" data-note="示範畫面，不會真的停止。停下來之後再按開始，會從沒做完的那一步接著做。">' + icon("stop") + "停止</button>") + "</div>" +
+      '<p class="note">示範畫面：這一頁的時間和顯存都是假的，顯卡主機還沒量過。</p><div class="stats">' + stats + "</div>" +
+      '<div class="two"><div class="card"><h2>十二步</h2><ol class="m3-flow">' + flow + '</ol></div><div class="col">' + side + "</div></div>";
   }
   function m3One() {
     var views = [["turn", "轉一圈", "3d/turn/turn_" + ("00" + M3.at).slice(-3) + ".jpg"], ["close", "半身", "3d/standin.jpg"], ["full", "全景", "3d/scene.jpg"]], cur = views.filter(function (v) { return v[0] === M3.view; })[0] || views[0];
     var turn = cur[0] === "turn";
-    if (turn) setTimeout(function () { for (var i = 0; i < M3.frames; i++) new Image().src = M3IMG + "3d/turn/turn_" + ("00" + i).slice(-3) + ".jpg"; }, 0);   // 先把每一張抓好，拖的時候才不會閃
-    var kv = [["專案", "寫實人像"], ["種類", "高斯潑濺"], ["真實尺寸", "寬 45、深 30、高 60 公分"], ["高斯數量", "約 82 萬個"], ["來源", "自己拍的"], ["授權", "本人同意，只限自己用"], ["拍攝日期", "2026-12-24"]];
-    var vers = [["第 2 版", "12/24", "重拍後重新訓練，頭髮邊緣比較清楚", "196 MB", 1], ["第 1 版", "12/23", "第一次訓練，後腦勺下方沒拍到", "188 MB", 0]];
-    var files = [["模型（.ply）", "196 MB"], ["壓縮版（.spz）", "21 MB"], ["原始影片", "742 MB"], ["特寫算圖", "3 張"]];
+    if (turn) setTimeout(function () { for (var i = 0; i < M3.frames; i++) new Image().src = m3Frame(i); }, 0);   // 先把每一張抓好，拖的時候才不會閃
+    var kv = [["專案", "寫實人像"], ["種類", "高斯潑濺"], ["輸入", "3 張照片"], ["真實尺寸", "寬 45、深 30、高 60 公分"], ["高斯數量", "約 82 萬個"], ["訓練解析度", "2160"], ["疊圖驗收", '3 張都過關　<a href="#/m3d/check">看並排</a>'], ["建立日期", "2026-12-24"]];
+    var vers = [["第 2 版", "12/24", "多給一張側面照，耳朵和髮際線比較準", "196 MB", 1], ["第 1 版", "12/23", "只用一張正面照", "188 MB", 0]];
+    var files = [["模型（.ply）", "196 MB"], ["轉盤圖", "2 圈，各 72 張"], ["特寫算圖", "1 張"], ["原始照片", "3 張"]];
     return '<div class="a-head" style="flex-wrap:wrap"><h1>人像：示範（替身）</h1><span class="pill dev">等驗收</span><span class="sp"></span><a class="btn" href="#/m3d/check">看驗收並排</a><button class="btn primary" data-note="示範畫面，不會真的下載。">' + icon("dl") + "下載</button></div>" +
       '<div class="m3-one"><div><div class="m3-view' + (turn ? " turn" : "") + '"><img id="m3img" src="' + M3IMG + cur[2] + '" alt="模型預覽，' + cur[1] + '" draggable="false">' + (turn ? '<span class="hint">左右拖曳可以轉一圈</span>' : "") + "</div>" +
       (turn ? '<div class="m3-turnbar"><label for="m3range">轉到</label><input id="m3range" type="range" min="0" max="' + (M3.frames - 1) + '" value="' + M3.at + '"><span id="m3deg" class="num">' + Math.round(360 * M3.at / M3.frames) + "°</span></div>" : "") +
       '<div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><div class="seg" role="group" aria-label="視角">' + views.map(function (v) { return '<button data-m3view="' + v[0] + '" aria-pressed="' + (v[0] === cur[0]) + '">' + v[1] + "</button>"; }).join("") + '</div><span class="muted">' + (turn ? "這 24 張是 12/24 用玩具模型跑完整條流程算出來的，真的人像訓練完會換上來" : "這張是替身。真的人像訓練完會換上來") + "</span></div>" +
       '<div class="card" style="margin-top:14px"><h2>加場景</h2><p class="muted" style="margin:0 0 10px">用一句話說想要的背景和道具。模型只負責寫清單，東西由程式擺，所以不會浮空或卡在一起。</p><div style="display:flex;gap:8px"><input class="inp" style="flex:1" value="放在水泥展示台上，旁邊一張木桌，桌上有花瓶和書，暖色光" aria-label="場景描述"><button class="btn primary" data-note="示範畫面。上線後會排隊借顯卡，約一分鐘。">產生</button></div><p class="ok-line" style="margin:12px 0 0">' + icon("check") + '模型寫了 1 輪。4 樣東西都貼在表面上，沒有卡住，鏡頭沒被擋到。</p><ul class="miss" style="margin-top:8px"><li><div class="g"><b>展示台</b><span class="muted">水泥，50 × 50 × 100 公分，放在地上</span></div></li><li><div class="g"><b>木桌</b><span class="muted">110 × 60 × 75 公分，在展示台右邊 25 公分</span></div></li><li><div class="g"><b>花瓶、書</b><span class="muted">放在木桌上</span></div></li></ul></div></div>' +
-      '<div><div class="card"><h2>資料</h2><dl class="kv">' + kv.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("") + '</dl></div><div class="card"><h2>版本</h2>' + vers.map(function (v) { return '<div class="dl-row"><div class="grow"><b>' + v[0] + '</b> <span class="muted">' + v[1] + "　" + v[3] + '</span><div class="muted">' + v[2] + "</div></div>" + (v[4] ? '<span class="pill ok">正式版</span>' : '<button class="btn sm" data-note="示範畫面，不會真的還原。">還原</button>') + "</div>"; }).join("") + '</div><div class="card"><h2>檔案</h2>' + files.map(function (f) { return '<div class="dl-row"><div class="grow">' + f[0] + '</div><span class="muted">' + f[1] + "</span></div>"; }).join("") + '<p class="muted" style="margin:10px 0 0">影片和模型只放在實驗室主機，不會進公開的程式庫。</p></div></div></div>';
+      '<div><div class="card"><h2>資料</h2><dl class="kv">' + kv.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("") + '</dl></div><div class="card"><h2>版本</h2>' + vers.map(function (v) { return '<div class="dl-row"><div class="grow"><b>' + v[0] + '</b> <span class="muted">' + v[1] + "　" + v[3] + '</span><div class="muted">' + v[2] + "</div></div>" + (v[4] ? '<span class="pill ok">正式版</span>' : '<button class="btn sm" data-note="示範畫面，不會真的還原。">還原</button>') + "</div>"; }).join("") + '</div><div class="card"><h2>檔案</h2>' + files.map(function (f) { return '<div class="dl-row"><div class="grow">' + f[0] + '</div><span class="muted">' + f[1] + "</span></div>"; }).join("") + '<p class="muted" style="margin:10px 0 0">照片、影片和模型只放在實驗室主機，不會進公開的程式庫。</p></div></div></div>';
   }
+  // 驗收並排：這一頁的數字和圖都是 2026-12-24 用玩具資料實際試跑量到的，不是示範
   function m3Check() {
-    var pairs = [[1, 22.3], [2, 21.8], [3, 19.9], [4, 21.5]];
-    var rules = [["訓練時顯存最高用多少", "低於 15 GB", "", "還沒量", "要在顯卡主機跑"], ["訓練多久", "一小時以內", "", "還沒量", "試跑是玩具規模，77 秒不算數"], ["特寫跟原畫面並排", "負責人看了說像照片", "dev", "等你看", "還沒有真的人像"], ["算出來的顏色", "跟原畫面沒有明顯色差", "ok", "通過", "六塊色板都差在 3% 以內"]];
-    return '<div class="a-head" style="flex-wrap:wrap"><h1>驗收：試跑模型 第 1 版</h1><span class="sp"></span><button class="btn" data-note="示範畫面。上線後會把這一版標成要重拍，並列出哪個角度不夠。">要重拍</button><button class="btn primary" data-note="示範畫面。上線後這一版會變成正式版。">' + icon("check") + "通過，設為正式版</button></div>" +
-      '<p class="note warn">這一頁是 2026-12-24 的試跑：一個玩具模型，28 張 256 像素的照片，用內建顯示晶片訓練 3,000 步。目的是確認流程跑得通，不是成品品質。</p>' +
-      '<div class="stats"><div class="stat"><div class="k">平均相似度</div><div class="v">21.4 <small>dB</small></div><div class="d">越高越像；人像目標 30 以上</div></div><div class="stat"><div class="k">最差的一張</div><div class="v warn">19.9 <small>dB</small></div><div class="d">第 3 張</div></div><div class="stat"><div class="k">拿來比的畫面</div><div class="v">4 <small>張</small></div><div class="d">都沒有拿去訓練</div></div><div class="stat"><div class="k">訓練時間</div><div class="v">1:17</div><div class="d">3,000 步</div></div></div>' +
-      '<div class="card"><h2>過關標準</h2><table class="table"><thead><tr><th>要量的</th><th>過關</th><th>結果</th><th></th></tr></thead><tbody>' + rules.map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + r[1] + '</td><td><span class="pill ' + r[2] + '">' + r[3] + '</span></td><td class="muted">' + r[4] + "</td></tr>"; }).join("") + "</tbody></table></div>" +
-      '<div class="card"><h2>並排比對</h2><p class="muted" style="margin:0 0 12px">每一組左邊是原本拍的，右邊是模型從同一個位置算出來的。</p><div class="m3-pairs">' + pairs.map(function (p) { return '<figure class="m3-pair" style="margin:0"><div class="lr"><span>原畫面</span><span>模型算的</span></div><img src="' + M3IMG + "3d/pair-" + p[0] + '.jpg" alt="第 ' + p[0] + ' 組：左邊原畫面，右邊模型算的" loading="lazy"><figcaption class="cap"><b>第 ' + p[0] + ' 張</b><span class="sp" style="flex:1"></span><span class="pill ' + (p[1] < 20 ? "dev" : "plain") + '">' + p[1].toFixed(1) + " dB</span></figcaption></figure>"; }).join("") + "</div></div>" +
-      '<div class="card"><h2>拍攝檢查</h2><ul class="miss"><li><span class="pill ok">184 / 240</span><div class="g"><b>夠清楚的畫面</b><span class="muted">挑出最清楚的 184 張拿去訓練，其餘是晃到或失焦</span></div></li><li><span class="pill dev">沒拍到</span><div class="g"><b>後腦勺下方</b><span class="muted">低角度那一圈只繞了半圈。重拍時從下往上再補一圈</span></div></li></ul></div>';
+    var pairs = [[1, "26.40", "真照片那一面"], [2, "27.01", ""], [3, "22.22", ""], [4, "19.99", ""], [5, "20.25", ""]];
+    var sheet = [["照片", "0"], ["模型算的", "33.333%"], ["疊在一起", "66.667%"], ["差在哪：顏色越深差越多", "100%"]];
+    var gates = [["整張偏了多少", "0.5 像素以內", "0.07 像素", "ok", "通過", ""], ["邊緣差多少", "一般 1.0 像素、最差的 5% 在 3.0 像素以內", "", "", "還沒量", "玩具沒有去背，沒有輪廓可以比"], ["顏色差多少", "一般 3 階以內（一階是 0 到 255 的 1）", "28.67 階", "bad", "沒過", "地板和背景也算進去了。真的人像會先去背"],
+      ["細節留住多少", "照片的 70% 以上", "58%", "bad", "沒過", "只訓練 2,000 步，還是糊的"], ["臉上的點差多少", "一般 0.7 公釐、最差的 5% 在 1.75 公釐以內", "", "", "還沒量", "玩具沒有臉"]];
+    var later = [["訓練時顯存最高用多少", "低於 15 GB", "工作單 G1"], ["訓練多久", "一輪借用的 55 分鐘以內", "試跑是玩具規模，1.2 分鐘不算數"], ["真人照片的疊圖", "上面五項都過", "工作單 G3，要負責人自己的照片"]];
+    var pass = gates.every(function (r) { return r[3] === "ok"; }), redo = '<button class="btn" data-note="示範畫面。上線後會把這一版標成要重拍，並列出哪個角度不夠。">要重拍</button>';
+    // 沒有全部過關時，主按鈕帶去看怎麼修；要當正式版得負責人自己按
+    var acts = pass ? redo + '<button class="btn primary" data-note="示範畫面。上線後這一版會變成正式版。">' + icon("check") + "通過，設為正式版</button>" :
+      '<button class="btn" data-note="示範畫面。疊圖沒有全部過關，要你自己按才會變成正式版。">還是設為正式版</button>' + redo + '<a class="btn primary" href="#/m3d/job/stopped">看怎麼修</a>';
+    return '<div class="a-head" style="flex-wrap:wrap"><h1>驗收：試跑模型 第 1 版</h1><span class="sp"></span>' + acts + "</div>" +
+      '<p class="note warn">這一頁是 2026-12-24 的試跑：一張 512 像素的玩具照片，用假的生成工具補成 28 個角度，內建顯示晶片訓練 2,000 步（1.2 分鐘）。目的是確認整條流程接得起來，不是成品品質。</p>' +
+      '<div class="stats"><div class="stat"><div class="k">疊圖過關</div><div class="v warn">0 <small>/ 1 張</small></div><div class="d">位置對了，顏色和細節沒過</div></div><div class="stat"><div class="k">平均相似度</div><div class="v">23.17 <small>dB</small></div><div class="d">越高越像；人像目標 30 以上</div></div><div class="stat"><div class="k">最差的一張</div><div class="v warn">19.99 <small>dB</small></div><div class="d">第 4 張</div></div><div class="stat"><div class="k">真照片那一面</div><div class="v">26.40 <small>dB</small></div><div class="d">有真照片當錨點的角度</div></div></div>' +
+      '<div class="card"><h2>疊圖驗收</h2><p class="muted" style="margin:0 0 12px">模型從拍照的那台相機再算一次，疊回照片上量。</p><div class="m3-4up">' + sheet.map(function (c) { return '<figure><i role="img" aria-label="' + c[0] + '" style="background-image:url(\'' + M3IMG + "3d/overlay.jpg');background-position:" + c[1] + ' 0"></i><figcaption>' + c[0] + "</figcaption></figure>"; }).join("") + "</div>" +
+      '<table class="table"><thead><tr><th>要量的</th><th class="num">這次量到</th><th>結果</th><th>過關門檻</th><th></th></tr></thead><tbody>' + gates.map(function (r) { return "<tr><td>" + r[0] + '</td><td class="num">' + r[2] + '</td><td><span class="pill ' + r[3] + '">' + r[4] + "</span></td><td>" + r[1] + '</td><td class="muted">' + r[5] + "</td></tr>"; }).join("") + '</tbody></table><p class="muted" style="margin:10px 0 0">臉上的點用虹膜當尺換算成公釐。量不到虹膜時改用像素：一般 1.0、最差的 5% 在 2.5 像素以內。</p></div>' +
+      '<div class="card"><h2>並排比對</h2><p class="muted" style="margin:0 0 12px">每一組左邊是原本的畫面，右邊是模型從同一個位置算出來的。這 5 張都沒有拿去訓練。</p><div class="m3-pairs">' + pairs.map(function (p) { return '<figure class="m3-pair" style="margin:0"><div class="lr"><span>原畫面</span><span>模型算的</span></div><img src="' + M3IMG + "3d/pair-" + p[0] + '.jpg" alt="第 ' + p[0] + ' 組：左邊原畫面，右邊模型算的" loading="lazy"><figcaption class="cap"><b>第 ' + p[0] + " 張</b>" + (p[2] ? '<span class="muted">' + p[2] + "</span>" : "") + '<span class="sp" style="flex:1"></span><span class="pill ' + (+p[1] < 20 ? "dev" : "plain") + '">' + p[1] + " dB</span></figcaption></figure>"; }).join("") + "</div></div>" +
+      '<div class="card"><h2>拍攝檢查</h2><ul class="miss"><li><span class="pill ok">28 / 28</span><div class="g"><b>畫面全部照用</b><span class="muted">補出來的畫面不再挑</span></div></li><li><span class="pill ok">14°</span><div class="g"><b>繞一圈最大的缺口</b><span class="muted">相機高低在 10° 到 35° 之間</span></div></li></ul></div>' +
+      '<div class="card"><h2>要在顯卡主機量的</h2><table class="table"><thead><tr><th>要量的</th><th>結果</th><th>過關門檻</th><th></th></tr></thead><tbody>' + later.map(function (r) { return "<tr><td>" + r[0] + '</td><td><span class="pill">還沒量</span></td><td>' + r[1] + '</td><td class="muted">' + r[2] + "</td></tr>"; }).join("") + "</tbody></table></div>";
   }
-  function m3dPage(sub) {
+  function m3dPage(sub, x) {
     crumbs([["首頁", "#/"], ["學習", "#/LEARNING"], ["3D 建模", ""]]);
-    var t = sub === "one" || sub === "check" ? sub : "home";
-    return sysHead("3D 建模", "cube", "#/m3d", M3TABS, t, ["回學習分類", "#/LEARNING"]) + (t === "one" ? m3One() : t === "check" ? m3Check() : m3Home());
+    var t = ["one", "check", "new", "job"].indexOf(sub) >= 0 ? sub : "home", src = M3SRC[x] ? x : "few";
+    if (t === "new") { if (src !== M3.src) { M3.src = src; M3.use = "自動"; } if (x === "more") M3.more = true; }
+    return sysHead("3D 建模", "cube", "#/m3d", M3TABS, t, ["回學習分類", "#/LEARNING"]) + (t === "one" ? m3One() : t === "check" ? m3Check() : t === "new" ? m3New() : t === "job" ? m3Job(x === "stopped") : m3Home());
   }
   function m3Turn(i) {
     var img = $("m3img"), n = M3.frames, r = $("m3range"), d = $("m3deg");
@@ -1108,11 +1197,13 @@
   });
   document.addEventListener("input", function (e) { if (e.target.id === "m3range") m3Turn(+e.target.value); });
   document.addEventListener("click", function (e) {
-    var x = e.target.closest("[data-m3kind],[data-m3view]");
+    var x = e.target.closest("[data-m3kind],[data-m3view],[data-m3use],[data-m3body],[data-m3live]");
     if (!x) return;
-    if (x.dataset.m3kind) M3.kind = x.dataset.m3kind; else M3.view = x.dataset.m3view;
+    var d = x.dataset;
+    if (d.m3kind) M3.kind = d.m3kind; else if (d.m3view) M3.view = d.m3view; else if (d.m3use) M3.use = d.m3use; else if (d.m3body) M3.body = d.m3body; else M3.live = d.m3live;
     render();
   });
+  document.addEventListener("toggle", function (e) { if (e.target.id === "m3more") M3.more = e.target.open; }, true);   // 重畫時記得進階設定是開是關
 
   function render() {
     var h = (location.hash || "#/").replace(/^#/, ""), p = h.split("/").filter(Boolean), v = $("view"), html;
@@ -1143,13 +1234,20 @@
     else if (p[0] === "me") html = mePage();
     else if (p[0] === "course") html = coursePage(p[1]);
     else if (p[0] === "note") html = notePage(p[1]);
-    else if (p[0] === "m3d") html = m3dPage(p[1]);
+    else if (p[0] === "m3d") html = m3dPage(p[1], p[2]);
     else html = home();
     if (SCENE) { SCENE.stop(); SCENE = null; } play(false);
     v.innerHTML = html; $("tip").style.display = "none";
     if ($("cstage")) courseScene(); if ($("kstage")) mapScene();
-    renderNav();
+    renderNav(); tabShow();
     window.scrollTo(0, 0);
+  }
+  // 手機上分頁排不下時，目前這一個可能在畫面外；把它捲進來。排得下就什麼都不動。
+  function tabShow() {
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs a[aria-current="page"]'), function (a) {
+      var t = a.parentNode, ar = a.getBoundingClientRect(), tr = t.getBoundingClientRect();
+      if (ar.right > tr.right) t.scrollLeft += ar.right - tr.right + 16; else if (ar.left < tr.left) t.scrollLeft -= tr.left - ar.left + 16;
+    });
   }
 
   // ── 互動（全部是示範，不送資料）────────────────────────
