@@ -1,0 +1,12 @@
+# 寫實人像建模（顯卡主機）。用 python host/install.py deps 安裝。
+# 建議裝在乾淨的虛擬環境：python -m venv <資料夾>，再用那個環境的 python 跑 deps 和 run.py。
+numpy>=1.26
+pillow>=11
+scipy>=1.13
+# 讀影片。用 contrib 這一種是因為 mediapipe 指定要它；同一個環境只能裝一種 opencv，裝兩種會互相蓋掉
+opencv-contrib-python>=4.10
+# 去背用顯卡跑。DirectML 版不挑顯卡世代；已經裝了只用處理器的 onnxruntime 要先移除，兩個不能同時裝
+onnxruntime-directml>=1.20 ; sys_platform == "win32"
+onnxruntime>=1.20 ; sys_platform != "win32"
+# 特徵點（疊圖時量臉上的點和分區、網格路對位照片）。只用處理器。1.5 起 Python 3.9 到 3.14 都有安裝檔
+mediapipe>=1.5

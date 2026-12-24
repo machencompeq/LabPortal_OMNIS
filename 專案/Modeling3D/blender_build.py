@@ -1,18 +1,29 @@
 """在 Blender 裡照 layout.json 擺出場景，量回每樣東西真正的位置（measured.json），存檔，需要的話算圖。
 
-    blender -b --factory-startup -P blender_build.py -- --layout layout.json --out 資料夾 [--subject 人像.ply] [--render]
+    blender -b --factory-startup -P blender_build.py -- --layout layout.json --out 資料夾 [--subject 人像.ply] [--render] [--turntable 36]
+
+平常不是這樣直接叫，而是由 planner.build() 交給開著視窗的 Blender 跑（blender_live.py），邊擺邊看得到；上面那一行是不開視窗的跑法。
+兩種跑法用同一份設定，算出來的圖一樣。main() 每做完一段交回一次（yield），開著視窗時畫面才來得及更新。
 
 layout.json 由 planner.py 產生，裡面只有外框、相機、背景、光。這支程式不讀模型寫的任何原文，也不執行外來的程式。
 高斯潑濺（.ply）要 Blender 5.3 以上；沒給人像檔就放一個替身。
+人像檔旁邊有同名的 .json（crop.py 寫的）時，照裡面的旋轉把人擺正。
+--turntable N：人像原地轉一圈算 N 張（turn_000.jpg 起），給網頁上拖著轉來看。
 """
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
 import bpy
 import mathutils
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import blender_live as L  # noqa: E402
 
 LOOKS = {  # 顏色、粗糙度、金屬
     "wood": ((0.52, 0.36, 0.22), 0.55, 0), "dark_wood": ((0.16, 0.10, 0.07), 0.5, 0), "concrete": ((0.48, 0.48, 0.46), 0.85, 0),
@@ -21,6 +32,9 @@ LOOKS = {  # 顏色、粗糙度、金屬
 }
 MOODS = {"soft": ((1.0, 1.0, 1.0), 1.0), "warm": ((1.0, 0.92, 0.82), 0.95), "cool": ((0.84, 0.91, 1.0), 0.95)}
 TABLE_TOP, LEG = 0.04, 0.05
+ENV_POWER = float(os.environ.get("OMNIS_M3D_ENV_POWER", "0.12"))     # 環境圖的亮度（在玩具場景上調的：背景不能過曝成一片白）
+KEY_POWER = float(os.environ.get("OMNIS_M3D_KEY_POWER", "16"))      # 主光的亮度。兩個都可以用環境變數改，方便到顯卡主機再對一次
+FILM_H = 24.0              # 取景照「底片高 24mm」算（scene_spec.camera），直的橫的畫面都一樣
 
 
 def material(name, color, rough, metal):
@@ -131,14 +145,60 @@ def subject(b, path):
         raise SystemExit("人像檔案裡沒有可以用的模型：" + path)
     o = join(new, "subject") if len(new) > 1 else new[0]
     o.name = "subject"
+    note = Path(path).with_suffix(".json")
+    stand = mathutils.Matrix(json.loads(note.read_text(encoding="utf-8"))["rotation"]).to_4x4() if note.exists() else o.matrix_world.copy()
+    o.matrix_world = mathutils.Matrix.Rotation(math.radians(b["turn"]), 4, "Z") @ stand      # 先擺正、轉好方向，再量大小和對位置
+    bpy.context.view_layer.update()
     lo, hi = world_box(o)
     s = b["size"][2] / max(hi[2] - lo[2], 1e-6)
     o.scale = [v * s for v in o.scale]
     bpy.context.view_layer.update()
     lo, hi = world_box(o)
     o.location += mathutils.Vector((b["center"][0] - (lo[0] + hi[0]) / 2, b["center"][1] - (lo[1] + hi[1]) / 2, b["min"][2] - lo[2]))
-    o.rotation_euler[2] += math.radians(b["turn"])
     return o
+
+
+def turntable(sc, o, box, n, out, width, height):
+    """人像繞著自己的中心轉一圈，算 n 張。相機、燈、背景都不動。每算完一張交回一次。"""
+    pivot = bpy.data.objects.new("轉盤", None)
+    pivot.location = (box["center"][0], box["center"][1], 0)
+    sc.collection.objects.link(pivot)
+    bpy.context.view_layer.update()
+    o.parent, o.matrix_parent_inverse = pivot, pivot.matrix_world.inverted()
+    sc.render.resolution_x, sc.render.resolution_y = width, height
+    sc.render.image_settings.file_format = "JPEG"
+    sc.render.image_settings.color_mode, sc.render.image_settings.quality = "RGB", 92
+    for i in range(n):
+        pivot.rotation_euler[2] = 2 * math.pi * i / n
+        sc.render.filepath = str(out / f"turn_{i:03d}.jpg")
+        bpy.ops.render.render(write_still=True)
+        yield f"轉盤 {i + 1}/{n}"
+    pivot.rotation_euler[2] = 0
+
+
+def world(sc, tint, power) -> str:
+    """環境光。用 Blender 內附的攝影棚環境圖（CC0）照亮道具和背景，反光和陰影才有層次；鏡頭直接看到的地方還是單色。
+    找不到那張圖就整個用單色。高斯潑濺的人像自己帶著拍攝時的光，不受這裡影響。回傳用了哪一種。"""
+    w = bpy.data.worlds.new("環境")
+    sc.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    flat = nt.nodes["Background"]
+    flat.inputs[0].default_value, flat.inputs[1].default_value = (*tint, 1), 0.3 * power
+    folder = bpy.utils.system_resource("DATAFILES", path="studiolights/world")
+    pic = Path(folder) / "studio.exr" if folder else None
+    if not (pic and pic.is_file()):
+        return "單色"
+    env, lit = nt.nodes.new("ShaderNodeTexEnvironment"), nt.nodes.new("ShaderNodeBackground")
+    env.image = bpy.data.images.load(str(pic), check_existing=True)
+    lit.inputs[1].default_value = ENV_POWER * power
+    nt.links.new(env.outputs["Color"], lit.inputs["Color"])
+    seen, mix = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(seen.outputs["Is Camera Ray"], mix.inputs[0])
+    nt.links.new(lit.outputs[0], mix.inputs[1])              # 照亮東西：用環境圖
+    nt.links.new(flat.outputs[0], mix.inputs[2])             # 鏡頭直接看到：單色
+    nt.links.new(mix.outputs[0], nt.nodes["World Output"].inputs["Surface"])
+    return "攝影棚環境圖"
 
 
 def backdrop(kind, color, boxes):
@@ -167,34 +227,34 @@ def backdrop(kind, color, boxes):
     return o
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--layout", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--subject")
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--engine", default="BLENDER_EEVEE")       # 試跑時 EEVEE 算高斯潑濺比 Cycles 接近訓練工具的樣子
-    ap.add_argument("--samples", type=int, default=64)
+    ap.add_argument("--samples", type=int, default=128)
     ap.add_argument("--width", type=int, default=960)
-    a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    ap.add_argument("--aspect", type=float, default=1.5, help="畫面的寬除以高。橫的 3:2 是 1.5，直的 3:4 是 0.75")
+    ap.add_argument("--turntable", type=int, default=0)
+    ap.add_argument("--turn-width", type=int, default=640)
+    ap.add_argument("--no-blend", action="store_true", help="不另存 scene.blend（模型很大時，每一圈轉盤都存一份很佔空間）")
+    a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if argv is None else argv)
     lay, out = json.loads(Path(a.layout).read_text(encoding="utf-8")), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    sc = bpy.context.scene
+    sc = L.fresh_scene()
     made = {}
     for b in lay["boxes"]:
         made[b["name"]] = subject(b, a.subject) if b["name"] == "subject" else prop(b)
+    yield "東西放進來了"
     backdrop(lay["backdrop"]["kind"], lay["backdrop"]["color"], lay["boxes"])
     tint, power = MOODS[lay["light"]["mood"]]
-    w = bpy.data.worlds.new("環境")
-    sc.world = w
-    w.use_nodes = True
-    bg = w.node_tree.nodes["Background"]
-    bg.inputs[0].default_value, bg.inputs[1].default_value = (*tint, 1), 0.3 * power
+    print("環境光：" + world(sc, tint, power))
     c = lay["camera"]
     key = bpy.data.objects.new("主光", bpy.data.lights.new("主光", "AREA"))
     reach = max(1.0, c["focus_m"] * 0.8)                      # 燈跟著鏡頭遠近走，亮度照距離平方補回來
-    key.data.size, key.data.energy, key.data.color = reach * 0.7, 16 * power * reach * reach, tint
+    key.data.size, key.data.energy, key.data.color = reach * 0.7, KEY_POWER * power * reach * reach, tint
     key.location = (c["look_at"][0] - 0.6 * reach, c["look_at"][1] - 0.7 * reach, c["look_at"][2] + 0.55 * reach)
     key.rotation_euler = (mathutils.Vector(c["look_at"]) - key.location).to_track_quat("-Z", "Y").to_euler()
     sc.collection.objects.link(key)
@@ -203,7 +263,7 @@ def main():
     sc.camera = cam
     cam.location = c["location"]
     cam.rotation_euler = (mathutils.Vector(c["look_at"]) - cam.location).to_track_quat("-Z", "Y").to_euler()
-    cam.data.lens, cam.data.sensor_width = c["lens_mm"], 36
+    cam.data.lens, cam.data.sensor_fit, cam.data.sensor_height = c["lens_mm"], "VERTICAL", FILM_H
     cam.data.dof.use_dof, cam.data.dof.focus_distance, cam.data.dof.aperture_fstop = True, c["focus_m"], c["fstop"]
     bpy.context.view_layer.update()
     measured = []
@@ -212,18 +272,23 @@ def main():
         measured.append({"name": b["name"], "kind": b["kind"], "on": b["on"], "min": lo, "max": hi,
                          "center": [(lo[k] + hi[k]) / 2 for k in range(3)], "size": [hi[k] - lo[k] for k in range(3)]})
     (out / "measured.json").write_text(json.dumps(measured, ensure_ascii=False, indent=1), encoding="utf-8")
-    sc.render.engine = a.engine
-    if a.engine == "CYCLES":
-        sc.cycles.samples = a.samples
-    sc.view_settings.view_transform = "Standard"                # AgX 會把膚色和亮部壓暗，高斯潑濺要用 Standard 顏色才準
-    sc.render.resolution_x, sc.render.resolution_y = a.width, int(a.width * 2 / 3)
-    bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene.blend"))
+    said = L.look(sc, a.engine, a.samples)
+    if said:
+        print(said)
+    sc.render.resolution_x, sc.render.resolution_y = a.width, max(2, round(a.width / a.aspect))
+    L.show(sc)
+    if not a.no_blend:
+        bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene.blend"), copy=True)
+    yield "場景擺好了"
     if a.render:
-        sc.render.image_settings.file_format = "PNG"
+        sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "PNG", "RGB"
         sc.render.filepath = str(out / "render.png")
         bpy.ops.render.render(write_still=True)
+        yield "特寫算好了"
+    if a.turntable:
+        yield from turntable(sc, made["subject"], next(b for b in lay["boxes"] if b["name"] == "subject"), a.turntable, out, a.turn_width, max(2, round(a.turn_width / a.aspect)))
     print("擺好了：", len(measured), "樣東西")
 
 
 if __name__ == "__main__":
-    main()
+    L.finish(main())

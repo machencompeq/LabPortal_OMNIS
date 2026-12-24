@@ -1,9 +1,11 @@
 """訓練外殼和並排比分。用假的訓練程式、假的租約、假的顯存數字，不碰顯卡。"""
 import contextlib
+import io
 import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -27,6 +29,9 @@ class Train(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--eval-split-every") + 1], "8")
         self.assertNotIn("--start-iter", cmd)
         self.assertEqual(T.command("b", Path("d"), Path("o"), 30000, 20000, 1920)[-2:], ["--start-iter", "20000"])
+        self.assertNotIn("--max-splats", cmd)
+        more = T.command("b", Path("d"), Path("o"), 30000, 0, 3840, 6_000_000)
+        self.assertEqual((more[more.index("--max-resolution") + 1], more[more.index("--max-splats") + 1]), ("3840", "6000000"))
 
     def test_records_time_peak_and_last_export(self):
         with tempfile.TemporaryDirectory() as d:
@@ -57,21 +62,119 @@ class Train(unittest.TestCase):
             self.assertEqual(s["stopped"], "快到租約上限")
             self.assertIsNone(s["vram_peak_mib"])
 
-    def _main(self, d, lease, extra=()):
+    def test_stops_when_memory_is_nearly_full(self):
+        with tempfile.TemporaryDirectory() as d:
+            seen = iter([9000, 15800, 9000, 15800, 15900, 16000])       # 一次超過不算，連續三次才停
+            s = T.run(fake_cmd(Path(d), 30), Path(d) / "out", {"ok": True, "lost": False}, probe=lambda: next(seen, 16000), tick=0.05, vram_limit=15700)
+            self.assertEqual(s["stopped"], T.FULL)
+            self.assertLess(s["seconds"], 20)
+            self.assertEqual(s["vram_peak_mib"], 16000)
+
+    def test_exit_codes_tell_the_caller_what_to_do(self):
+        with tempfile.TemporaryDirectory() as d:
+            w = self._work(d)
+            for stats, code in (({"stopped": T.FULL, "exit": -15, "seconds": 300.0}, 6), ({"stopped": "快到租約上限", "exit": -15, "seconds": 3300.0}, 5),
+                                ({"stopped": "", "exit": 1, "seconds": 900.0}, 7), ({"stopped": "", "exit": 1, "seconds": 3.0}, 1), ({"stopped": "", "exit": 0, "seconds": 900.0}, 0)):
+                full = {"vram_peak_mib": 15000, "last_export": 2000, **stats}
+                with unittest.mock.patch.object(T, "run", lambda *a, **k: full), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(self._main(w, {"ok": True}), code, stats)
+
+    def _main(self, d, lease, extra=(), free=False):
         @contextlib.contextmanager
         def lease_fn(job, need, wait, project=""):
             self.asked = (job, need, project)
             yield lease
-        return T.main([str(d), "--brush", "不存在的程式", *extra], lease_fn=lease_fn)
+        rule = (lambda need: "") if free else (lambda need: "有人在用顯卡")          # 仲裁器沒開時改看舊規則：這裡假裝顯卡空著或被佔用
+        with unittest.mock.patch.object(T.gpu_guard, "old_rule", rule), contextlib.redirect_stdout(io.StringIO()):
+            return T.main([str(d), "--brush", "不存在的程式", "--wait", "0", *extra], lease_fn=lease_fn)
+
+    def _work(self, d):
+        (Path(d) / "train" / "images").mkdir(parents=True)
+        (Path(d) / "train" / "sparse").mkdir()
+        (Path(d) / "out").mkdir()
+        return Path(d)
 
     def test_main_refuses_without_gpu(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(self._main(Path(d), None), 2)                    # 資料夾不對
-            (Path(d) / "images").mkdir()
-            (Path(d) / "sparse").mkdir()
-            self.assertEqual(self._main(Path(d), None), 3)                    # 仲裁器沒開
-            self.assertEqual(self._main(Path(d), {"ok": False, "reason": "別人保留中"}), 4)
+            w = self._work(d)
+            self.assertEqual(self._main(w, None), 4)                          # 仲裁器沒開，照舊規則顯卡被佔用
+            self.assertEqual(self._main(w, {"ok": False, "reason": "別人保留中"}), 4)
             self.assertEqual(self.asked, ("3D 人像訓練", 14000, "Modeling3D"))
+
+    def test_without_the_arbiter_it_follows_the_old_rule(self):
+        with tempfile.TemporaryDirectory() as d:
+            w = self._work(d)
+            done = {"vram_peak_mib": 9000, "last_export": 2000, "stopped": "", "exit": 0, "seconds": 900.0}
+            with unittest.mock.patch.object(T, "run", lambda *a, **k: done):
+                self.assertEqual(self._main(w, None, free=True), 0)                 # 仲裁器沒開，顯卡空著：照做
+                self.assertEqual(self._main(w, None), 4)                            # 顯卡被佔用：不做
+                self.assertEqual(self._main(w, None, ["--no-gate"]), 0)             # 明講不看舊規則：照做
+
+    def test_old_models_must_not_sit_next_to_the_training_data(self):
+        # 訓練工具會把資料夾裡的 .ply 當起點（2026-12-24 實測），所以有別的模型檔就不跑
+        with tempfile.TemporaryDirectory() as d:
+            w = self._work(d)
+            (w / "train" / "old.ply").write_text("x")
+            self.assertEqual(self._main(w, None), 2)
+            (w / "out" / "export_9.ply").write_text("x")                        # 成品放在 out/ 沒關係
+            (w / "train" / "old.ply").unlink()
+            self.assertEqual(self._main(w, None), 4)
+
+    def test_resume_names_the_starting_model(self):
+        with tempfile.TemporaryDirectory() as d:
+            w = self._work(d)
+            self.assertEqual(self._main(w, None, ["--start", "2000"]), 2)       # 沒有那一步的成品
+            (w / "out" / "export_2000.ply").write_text("第 2000 步")
+            self.assertEqual(self._main(w, None, ["--start", "2000"]), 4)
+            self.assertEqual((w / "train" / "init.ply").read_text(), "第 2000 步")
+            self.assertEqual(self._main(w, None), 4)                            # 從頭跑：把上次留下的起點拿掉
+            self.assertFalse((w / "train" / "init.ply").exists())
+
+    def test_tiny_image_files_are_padded_and_the_picture_stays_the_same(self):
+        # 訓練工具讀不了小於 16,387 位元組的圖檔（2026-12-24 實測），而且一張讀不了就整批不收
+        if Image is None:
+            self.skipTest("沒有 Pillow 或 numpy")
+        import numpy as np
+        with tempfile.TemporaryDirectory() as d:
+            w = self._work(d)
+            imgs = w / "train" / "images"
+            flat = Image.new("RGBA", (640, 480), (0, 0, 0, 0))                 # 去背後整片透明：畫面不小，檔案卻只有幾百個位元組
+            flat.paste((200, 120, 90, 255), (300, 200, 340, 280))
+            flat.save(imgs / "flat.png")
+            Image.fromarray(np.random.default_rng(0).integers(0, 255, (200, 200, 3), dtype=np.uint8)).save(imgs / "busy.png")     # 內容複雜：檔案本來就夠大
+            Image.new("RGB", (64, 64), (9, 9, 9)).save(imgs / "small.jpg")     # 不是 PNG：不動
+            edge = imgs / "edge.png"
+            flat.save(edge)
+            b = edge.read_bytes()
+            edge.write_bytes(b[:-12] + self._chunk(T.TOO_SMALL - 1 - len(b) - 12) + b[-12:])     # 剛好差一個位元組
+            self.assertEqual(edge.stat().st_size, T.TOO_SMALL - 1)
+            before = {f.name: (f.read_bytes(), np.asarray(Image.open(f).convert("RGBA")).copy()) for f in imgs.iterdir()}
+            self.assertLess(len(before["flat.png"][0]), 2000)
+            self.assertEqual(self._main(w, None), 4)                             # 借顯卡之前就補好了
+            for name, (old, pixels) in before.items():
+                f = imgs / name
+                if name in ("flat.png", "edge.png"):
+                    self.assertGreaterEqual(f.stat().st_size, T.TOO_SMALL, name)
+                else:
+                    self.assertEqual(f.read_bytes(), old, name)                  # 夠大的、不是 PNG 的：原封不動
+                with Image.open(f) as im:
+                    np.testing.assert_array_equal(np.asarray(im.convert("RGBA")), pixels, name)       # 畫面一個像素都沒變
+            self.assertEqual((imgs / "flat.png").stat().st_size, T.PAD_TO)
+            self.assertEqual(T.pad_small_images(imgs), 0)                        # 再跑一次：沒有要補的了
+
+    def _chunk(self, n):
+        import struct
+        import zlib
+        body = b"x" * n
+        return struct.pack(">I", n) + b"tEXt" + body + struct.pack(">I", zlib.crc32(b"tEXt" + body) & 0xFFFFFFFF)
+
+    def test_a_file_that_is_not_really_a_png_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            w = self._work(d)
+            (w / "train" / "images" / "bad.png").write_bytes(b"not a png")
+            self.assertEqual(T.pad_small_images(w / "train" / "images"), 0)
+            self.assertEqual((w / "train" / "images" / "bad.png").read_bytes(), b"not a png")
 
 
 try:

@@ -1039,7 +1039,7 @@
   // ── 3D 建模（LEARNING-08）─────────────────────────────────
   // 圖是 2026-12-24 在 Blender 5.3 試跑算出來的；數字除了驗收頁的相似度，都是示範。
   IC.cube = '<path d="M12 3 4 7.5v9L12 21l8-4.500v-9z"/><path d="M4 7.5 12 12l8-4.500M12 12v9"/>';
-  var M3TABS = [["home", "總覽"], ["one", "單一模型"], ["check", "驗收並排"]], M3 = { kind: "all", view: "close" }, M3IMG = (/\/source\//.test(location.pathname) ? "../../../" : "../../") + "docs/圖/";   // 設計檔在 designs/omnis-ui/，原始碼多一層
+  var M3TABS = [["home", "總覽"], ["one", "單一模型"], ["check", "驗收並排"]], M3 = { kind: "all", view: "turn", at: 0, frames: 24 }, M3IMG = (/\/source\//.test(location.pathname) ? "../../../" : "../../") + "docs/圖/";   // 設計檔在 designs/omnis-ui/，原始碼多一層
   var M3LIST = [
     ["人像：示範（替身）", "寫實人像", "高斯潑濺", "3d/standin.jpg", 2, "還沒有真的人像，先用替身占位", "#/m3d/one", "dev", "等驗收"],
     ["人像周圍的場景", "寫實人像", "場景", "3d/scene.jpg", 1, "一句話產生：展示台、木桌、花瓶、書", "#/m3d/one", "ok", "已完成"],
@@ -1059,12 +1059,16 @@
       }).join("") + (M3.kind === "all" ? '<a class="m3-card new" href="#/m3d/home">' + icon("plus") + "<b>新增人像</b><span class=\"muted\" style=\"text-align:center;padding:0 18px\">上傳繞著頭拍一圈的影片。會先檢查拍得夠不夠清楚，再排隊訓練</span></a>" : "") + "</div>";
   }
   function m3One() {
-    var views = [["close", "半身", "3d/standin.jpg"], ["full", "全景", "3d/scene.jpg"]], cur = views.filter(function (v) { return v[0] === M3.view; })[0] || views[0];
+    var views = [["turn", "轉一圈", "3d/turn/turn_" + ("00" + M3.at).slice(-3) + ".jpg"], ["close", "半身", "3d/standin.jpg"], ["full", "全景", "3d/scene.jpg"]], cur = views.filter(function (v) { return v[0] === M3.view; })[0] || views[0];
+    var turn = cur[0] === "turn";
+    if (turn) setTimeout(function () { for (var i = 0; i < M3.frames; i++) new Image().src = M3IMG + "3d/turn/turn_" + ("00" + i).slice(-3) + ".jpg"; }, 0);   // 先把每一張抓好，拖的時候才不會閃
     var kv = [["專案", "寫實人像"], ["種類", "高斯潑濺"], ["真實尺寸", "寬 45、深 30、高 60 公分"], ["高斯數量", "約 82 萬個"], ["來源", "自己拍的"], ["授權", "本人同意，只限自己用"], ["拍攝日期", "2026-12-24"]];
     var vers = [["第 2 版", "12/24", "重拍後重新訓練，頭髮邊緣比較清楚", "196 MB", 1], ["第 1 版", "12/23", "第一次訓練，後腦勺下方沒拍到", "188 MB", 0]];
     var files = [["模型（.ply）", "196 MB"], ["壓縮版（.spz）", "21 MB"], ["原始影片", "742 MB"], ["特寫算圖", "3 張"]];
     return '<div class="a-head" style="flex-wrap:wrap"><h1>人像：示範（替身）</h1><span class="pill dev">等驗收</span><span class="sp"></span><a class="btn" href="#/m3d/check">看驗收並排</a><button class="btn primary" data-note="示範畫面，不會真的下載。">' + icon("dl") + "下載</button></div>" +
-      '<div class="m3-one"><div><div class="m3-view"><img id="m3img" src="' + M3IMG + cur[2] + '" alt="模型預覽，' + cur[1] + '"><span class="hint">拖曳可以轉動，滾輪縮放</span></div><div style="display:flex;gap:10px;align-items:center;margin-top:10px"><div class="seg" role="group" aria-label="視角">' + views.map(function (v) { return '<button data-m3view="' + v[0] + '" aria-pressed="' + (v[0] === cur[0]) + '">' + v[1] + "</button>"; }).join("") + '</div><span class="muted">這張是替身。真的人像訓練完會換上來</span></div>' +
+      '<div class="m3-one"><div><div class="m3-view' + (turn ? " turn" : "") + '"><img id="m3img" src="' + M3IMG + cur[2] + '" alt="模型預覽，' + cur[1] + '" draggable="false">' + (turn ? '<span class="hint">左右拖曳可以轉一圈</span>' : "") + "</div>" +
+      (turn ? '<div class="m3-turnbar"><label for="m3range">轉到</label><input id="m3range" type="range" min="0" max="' + (M3.frames - 1) + '" value="' + M3.at + '"><span id="m3deg" class="num">' + Math.round(360 * M3.at / M3.frames) + "°</span></div>" : "") +
+      '<div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap"><div class="seg" role="group" aria-label="視角">' + views.map(function (v) { return '<button data-m3view="' + v[0] + '" aria-pressed="' + (v[0] === cur[0]) + '">' + v[1] + "</button>"; }).join("") + '</div><span class="muted">' + (turn ? "這 24 張是 12/24 用玩具模型跑完整條流程算出來的，真的人像訓練完會換上來" : "這張是替身。真的人像訓練完會換上來") + "</span></div>" +
       '<div class="card" style="margin-top:14px"><h2>加場景</h2><p class="muted" style="margin:0 0 10px">用一句話說想要的背景和道具。模型只負責寫清單，東西由程式擺，所以不會浮空或卡在一起。</p><div style="display:flex;gap:8px"><input class="inp" style="flex:1" value="放在水泥展示台上，旁邊一張木桌，桌上有花瓶和書，暖色光" aria-label="場景描述"><button class="btn primary" data-note="示範畫面。上線後會排隊借顯卡，約一分鐘。">產生</button></div><p class="ok-line" style="margin:12px 0 0">' + icon("check") + '模型寫了 1 輪。4 樣東西都貼在表面上，沒有卡住，鏡頭沒被擋到。</p><ul class="miss" style="margin-top:8px"><li><div class="g"><b>展示台</b><span class="muted">水泥，50 × 50 × 100 公分，放在地上</span></div></li><li><div class="g"><b>木桌</b><span class="muted">110 × 60 × 75 公分，在展示台右邊 25 公分</span></div></li><li><div class="g"><b>花瓶、書</b><span class="muted">放在木桌上</span></div></li></ul></div></div>' +
       '<div><div class="card"><h2>資料</h2><dl class="kv">' + kv.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("") + '</dl></div><div class="card"><h2>版本</h2>' + vers.map(function (v) { return '<div class="dl-row"><div class="grow"><b>' + v[0] + '</b> <span class="muted">' + v[1] + "　" + v[3] + '</span><div class="muted">' + v[2] + "</div></div>" + (v[4] ? '<span class="pill ok">正式版</span>' : '<button class="btn sm" data-note="示範畫面，不會真的還原。">還原</button>') + "</div>"; }).join("") + '</div><div class="card"><h2>檔案</h2>' + files.map(function (f) { return '<div class="dl-row"><div class="grow">' + f[0] + '</div><span class="muted">' + f[1] + "</span></div>"; }).join("") + '<p class="muted" style="margin:10px 0 0">影片和模型只放在實驗室主機，不會進公開的程式庫。</p></div></div></div>';
   }
@@ -1083,6 +1087,26 @@
     var t = sub === "one" || sub === "check" ? sub : "home";
     return sysHead("3D 建模", "cube", "#/m3d", M3TABS, t, ["回學習分類", "#/LEARNING"]) + (t === "one" ? m3One() : t === "check" ? m3Check() : m3Home());
   }
+  function m3Turn(i) {
+    var img = $("m3img"), n = M3.frames, r = $("m3range"), d = $("m3deg");
+    if (!img) return;
+    M3.at = ((i % n) + n) % n;
+    img.src = M3IMG + "3d/turn/turn_" + ("00" + M3.at).slice(-3) + ".jpg";
+    if (r) r.value = M3.at;
+    if (d) d.textContent = Math.round(360 * M3.at / n) + "°";
+  }
+  document.addEventListener("pointerdown", function (e) {
+    var v = e.target.closest(".m3-view.turn");
+    if (!v) return;
+    e.preventDefault();
+    var x0 = e.clientX, a0 = M3.at, w = v.clientWidth || 1;
+    function move(ev) { m3Turn(a0 + Math.round((ev.clientX - x0) / w * M3.frames)); }      // 拖過整個畫面的寬度，剛好轉一圈
+    function up() { v.classList.remove("on"); v.removeEventListener("pointermove", move); v.removeEventListener("pointerup", up); v.removeEventListener("pointercancel", up); }
+    try { v.setPointerCapture(e.pointerId); } catch (err) { /* 舊瀏覽器沒有也能拖，只是拖出框外會停 */ }
+    v.classList.add("on");
+    v.addEventListener("pointermove", move); v.addEventListener("pointerup", up); v.addEventListener("pointercancel", up);
+  });
+  document.addEventListener("input", function (e) { if (e.target.id === "m3range") m3Turn(+e.target.value); });
   document.addEventListener("click", function (e) {
     var x = e.target.closest("[data-m3kind],[data-m3view]");
     if (!x) return;

@@ -251,11 +251,14 @@ def explain(report: dict) -> list[str]:
     return lines
 
 
-def camera(boxes: list[dict], cam: dict) -> dict:
-    """算出相機位置。close 拍臉、medium 拍整個人像、full 把所有東西都拍進去。"""
+def camera(boxes: list[dict], cam: dict, view=None) -> dict:
+    """算出相機位置。close 拍臉、medium 拍整個人像、full 把所有東西都拍進去。
+    view =（看向人像高度的幾成, 畫面上下涵蓋人像高度的幾成）：給了就照它取景，不看 framing。全身的人像要拍臉、拍上半身時用。"""
     s = next(b for b in boxes if b["name"] == SUBJECT)
     h = s["size"][2]
-    if cam["framing"] == "close":
+    if view is not None:
+        look, frame = [s["center"][0], s["center"][1], s["min"][2] + view[0] * h], view[1] * h
+    elif cam["framing"] == "close":
         look, frame = [s["center"][0], s["center"][1], s["min"][2] + 0.68 * h], 0.55 * h
     elif cam["framing"] == "medium":
         look, frame = list(s["center"]), 1.25 * h
@@ -270,7 +273,7 @@ def camera(boxes: list[dict], cam: dict) -> dict:
     o, t = math.radians(cam["orbit_deg"]), math.radians(cam["tilt_deg"])
     loc = [look[0] + dist * math.cos(t) * math.sin(o), look[1] - dist * math.cos(t) * math.cos(o), look[2] + dist * math.sin(t)]
     return {"location": [round(v, 4) for v in loc], "look_at": [round(v, 4) for v in look], "lens_mm": cam["lens_mm"],
-            "focus_m": round(dist, 4), "fstop": 2.8 if cam["framing"] == "close" else 4.0}
+            "focus_m": round(dist, 4), "fstop": 8.0 if view is not None else 2.8 if cam["framing"] == "close" else 4.0}       # 指定取景是給人檢查細節的，景深要夠
 
 
 def auto_fix(clean: dict, subject_size, tries: int = 40) -> tuple[dict, list[str]]:

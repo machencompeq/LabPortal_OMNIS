@@ -3,6 +3,7 @@
     python compare.py <原圖資料夾> <算圖資料夾> --out <輸出資料夾>
 
 兩邊用檔名（不含副檔名）配對。輸出 pair-<n>.jpg（左原圖、右算圖）和 scores.json。
+去背過的原圖（背景透明）先疊在黑底上再比，因為訓練工具算出來的背景就是黑的。
 相似度用 PSNR（dB，越高越像）。大小不同時，把算圖縮放到原圖大小再比。
 """
 from __future__ import annotations
@@ -22,6 +23,26 @@ def psnr(a, b) -> float:
     return 99.0 if mse == 0 else round(10 * math.log10(255 ** 2 / mse), 2)
 
 
+def alike(a, b) -> float:
+    """兩張一樣大的圖，明暗的起伏有多一致：1 是同一張，0 是不相干。整張偏亮、偏暗、對比不同都不影響。
+    拿來認「這張真照片是哪一格」；PSNR 不適合，因為兩張都很平淡的圖就算不相干，PSNR 也會很高。"""
+    import numpy as np
+    x, y = (np.asarray(im.convert("L"), dtype=float) for im in (a, b))
+    x, y = x - x.mean(), y - y.mean()
+    d = math.sqrt(float((x * x).sum()) * float((y * y).sum()))
+    return round(float((x * y).sum()) / d, 3) if d else 0.0
+
+
+def _rgb(path: Path):
+    """讀成 RGB。背景透明的疊在黑底上。"""
+    from PIL import Image
+    with Image.open(path) as im:
+        if im.mode in ("RGBA", "LA"):
+            im = im.convert("RGBA")
+            return Image.alpha_composite(Image.new("RGBA", im.size, (0, 0, 0, 255)), im).convert("RGB")
+        return im.convert("RGB")
+
+
 def compare(src: Path, got: Path, out: Path, width: int = 640) -> dict:
     from PIL import Image
     out.mkdir(parents=True, exist_ok=True)
@@ -30,8 +51,8 @@ def compare(src: Path, got: Path, out: Path, width: int = 640) -> dict:
     for f in sorted(src.iterdir()):
         if f.suffix.lower() not in EXT or f.stem not in mine:
             continue
-        a = Image.open(f).convert("RGB")
-        b = Image.open(mine[f.stem]).convert("RGB").resize(a.size, Image.LANCZOS)
+        a = _rgb(f)
+        b = _rgb(mine[f.stem]).resize(a.size, Image.LANCZOS)
         n = len(rows) + 1
         h = round(a.height * width / a.width)
         sheet = Image.new("RGB", (width * 2, h))
@@ -47,7 +68,8 @@ def compare(src: Path, got: Path, out: Path, width: int = 640) -> dict:
 
 
 def main(argv=None) -> int:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="原圖和算圖並排，算相似度")
     ap.add_argument("src")
     ap.add_argument("got")

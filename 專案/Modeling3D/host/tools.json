@@ -1,0 +1,93 @@
+{
+  "說明": "寫實人像建模要用的工具和模型，host/install.py 照這份下載、核對 sha256、解壓縮。sha256 是 2026-12-24 從官方來源取得的：Blender 用官方的 .sha256 檔，Brush 和 COLMAP 用 GitHub Release 的 digest，Hugging Face 的模型用官方 API 的 LFS sha256，MediaPipe 的模型是下載後自己算的。清單只有 Windows 的檔案。",
+  "工具": [
+    {
+      "名稱": "blender", "顯示": "Blender", "版本": "5.3.1", "用途": "算圖、擺場景、開著視窗即時看成果", "路線": "共用", "預設": true,
+      "網址": "https://download.blender.org/release/Blender5.3/blender-5.3.1-windows-x64.zip", "大小": 425321584,
+      "sha256": "7545c1e6e505297e8ba63d2cd6939daeba6c90c91946a8f6b7ef741e334b8005",
+      "解壓縮": true, "執行檔": "blender-5.3.1-windows-x64/blender.exe", "授權": "GPL"
+    },
+    {
+      "名稱": "brush", "顯示": "Brush（高斯潑濺訓練）", "版本": "0.3.0", "用途": "把拍到的畫面訓練成 3D", "路線": "重建路", "預設": true,
+      "網址": "https://github.com/ArthurBrussee/brush/releases/download/v0.3.0/brush-app-x86_64-pc-windows-msvc.zip", "大小": 158791348,
+      "sha256": "b68e3e9cf052d51bf3ee30776fa5a364de7f2ba13b58443128ff797bb7bcfcd6",
+      "解壓縮": true, "執行檔": "brush_app.exe", "授權": "Apache-2.0"
+    },
+    {
+      "名稱": "colmap", "顯示": "COLMAP（算相機位置，不佔顯卡的版本）", "版本": "4.2.1", "用途": "算出每張照片是從哪裡拍的", "路線": "重建路", "預設": true,
+      "網址": "https://github.com/colmap/colmap/releases/download/4.2.1/colmap-x64-windows-nocuda.zip", "大小": 127731595,
+      "sha256": "c493d88cb4a43f21afba42cb55bf786e5434a0420e73db0ba1454c5d8b3686ae",
+      "解壓縮": true, "執行檔": "bin/colmap.exe", "授權": "BSD"
+    },
+    {
+      "名稱": "matte", "顯示": "去背模型 BiRefNet（人像）", "版本": "v1 portrait epoch 150", "用途": "把人從背景分出來", "路線": "共用", "預設": false, "旗標": "--with-matte",
+      "網址": "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-portrait-epoch_150.onnx", "大小": 972666916,
+      "sha256": null,
+      "解壓縮": false, "執行檔": "BiRefNet-portrait-epoch_150.onnx", "授權": "MIT",
+      "注意": "官方沒有公布 sha256，第一次下載時記下來，之後每次核對同一個值。ONNX 格式不在「GPU 使用規則」第 4 節列的可收格式裡，負責人同意才下載。"
+    },
+    {
+      "名稱": "mp-face", "顯示": "MediaPipe 臉部特徵點（478 點）", "版本": "float16/1", "用途": "標出閉眼的照片、對位真照片、疊圖時量臉上每一點差幾公釐", "路線": "共用", "預設": false, "旗標": "--with-points",
+      "網址": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task", "大小": 3758596,
+      "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+      "解壓縮": false, "執行檔": "face_landmarker.task", "授權": "Apache-2.0",
+      "注意": "TFLite 格式（不是 pickle），不在「GPU 使用規則」第 4 節列的可收格式裡，負責人同意才下載。只用處理器。"
+    },
+    {
+      "名稱": "mp-hand", "顯示": "MediaPipe 手部特徵點（21 點）", "版本": "float16/1", "用途": "手勢、手的疊圖誤差", "路線": "共用", "預設": false, "旗標": "--with-points",
+      "網址": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task", "大小": 7819105,
+      "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+      "解壓縮": false, "執行檔": "hand_landmarker.task", "授權": "Apache-2.0", "注意": "同上"
+    },
+    {
+      "名稱": "mp-pose", "顯示": "MediaPipe 身體特徵點（33 點）", "版本": "float16/1", "用途": "身體比例、關節角度", "路線": "共用", "預設": false, "旗標": "--with-points",
+      "網址": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task", "大小": 30664242,
+      "sha256": "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b",
+      "解壓縮": false, "執行檔": "pose_landmarker_heavy.task", "授權": "Apache-2.0", "注意": "同上"
+    },
+    {
+      "名稱": "mp-parts", "顯示": "MediaPipe 分區（頭髮、臉、身體皮膚、衣服）", "版本": "float32/1", "用途": "疊圖時臉、頭髮、手、身體各自出數字", "路線": "共用", "預設": false, "旗標": "--with-points",
+      "網址": "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite", "大小": 16371837,
+      "sha256": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
+      "解壓縮": false, "執行檔": "selfie_multiclass_256x256.tflite", "授權": "Apache-2.0", "注意": "同上"
+    },
+    {
+      "名稱": "sapiens2-pointmap", "顯示": "Sapiens2-1B 深度（每個像素的 3D 位置）", "版本": "54215eb82a4d9cbeabdc5c2c2e1b09086212e6f1", "用途": "照片那一面每個像素先放到正確的深度；頭髮外形", "路線": "網格路", "預設": false, "旗標": "--with-models",
+      "網址": "https://huggingface.co/facebook/sapiens2-pointmap-1b/resolve/54215eb82a4d9cbeabdc5c2c2e1b09086212e6f1/sapiens2_1b_pointmap.safetensors", "大小": 6518452960,
+      "sha256": "8080030066063231a47f02ce65b9ae27d7f7510d6320c4842f815620c832ec00",
+      "解壓縮": false, "執行檔": "sapiens2_1b_pointmap.safetensors", "授權": "Sapiens2 License",
+      "注意": "授權是 Meta 自己的條款，禁止用於生物辨識處理等用途，使用前負責人要讀過。還沒在顯卡主機裝過、量過顯存。"
+    },
+    {
+      "名稱": "sapiens2-normal", "顯示": "Sapiens2-1B 表面法線", "版本": "3480505c6690732dfdc91e7078213dba14844ab3", "用途": "皺紋、衣服皺褶這種中等大小的凹凸", "路線": "網格路", "預設": false, "旗標": "--with-models",
+      "網址": "https://huggingface.co/facebook/sapiens2-normal-1b/resolve/3480505c6690732dfdc91e7078213dba14844ab3/sapiens2_1b_normal.safetensors", "大小": 6157412276,
+      "sha256": "74283c838275d30022149e14b1512797c35c95b971f74a43fc010f1dd15ea012",
+      "解壓縮": false, "執行檔": "sapiens2_1b_normal.safetensors", "授權": "Sapiens2 License", "注意": "同上"
+    },
+    {
+      "名稱": "sapiens2-seg", "顯示": "Sapiens2-1B 身體分區", "版本": "60cf0b3584d68dccca9adb3b59677b72a5611378", "用途": "頭髮、臉、手、衣服各自的範圍（比 MediaPipe 細）", "路線": "網格路", "預設": false, "旗標": "--with-models",
+      "網址": "https://huggingface.co/facebook/sapiens2-seg-1b/resolve/60cf0b3584d68dccca9adb3b59677b72a5611378/sapiens2_1b_seg.safetensors", "大小": 5883353380,
+      "sha256": "4b73c44963b377e93fcb4c4053f72a189836a22d05e12c30383046b9cd3c5bd4",
+      "解壓縮": false, "執行檔": "sapiens2_1b_seg.safetensors", "授權": "Sapiens2 License", "注意": "同上"
+    },
+    {
+      "名稱": "sapiens2-pose", "顯示": "Sapiens2-1B 全身關鍵點", "版本": "f5fed8b97b99698d5eea1d14ff0855d0b4c3f000", "用途": "全身、手指、腳的關鍵點", "路線": "網格路", "預設": false, "旗標": "--with-models",
+      "網址": "https://huggingface.co/facebook/sapiens2-pose-1b/resolve/f5fed8b97b99698d5eea1d14ff0855d0b4c3f000/sapiens2_1b_pose.safetensors", "大小": 6079194752,
+      "sha256": "2dab7014a17e99e460c18817325a71dd7a81ce48d87027f01c2ee7d7b3af969f",
+      "解壓縮": false, "執行檔": "sapiens2_1b_pose.safetensors", "授權": "Sapiens2 License", "注意": "同上"
+    },
+    {
+      "名稱": "hunyuan3d-mini-shape", "顯示": "Hunyuan3D-2mini-Turbo 形狀模型", "版本": "f90a0f7df7d5e6f71109cf333f6a95a0ae3194a6", "用途": "照片沒拍到的那一面（後腦、背面）的外形", "路線": "網格路", "預設": false, "旗標": "--with-models",
+      "網址": "https://huggingface.co/tencent/Hunyuan3D-2mini/resolve/f90a0f7df7d5e6f71109cf333f6a95a0ae3194a6/hunyuan3d-dit-v2-mini-turbo/model.fp16.safetensors", "大小": 3822584202,
+      "sha256": "bdbcef30dd0149a281e17d5b5b1fdad1122c904e098a42f3100e04e03c247bc4",
+      "解壓縮": false, "執行檔": "model.fp16.safetensors", "授權": "Tencent Hunyuan 3D 2.0 Community License",
+      "注意": "社群授權，條款寫明不適用於歐盟、英國、韓國，使用前負責人要讀過。同一個 repo 另有 .ckpt 檔，不收，只收 safetensors。還沒在顯卡主機裝過。"
+    },
+    {
+      "名稱": "hunyuan3d-mini-vae", "顯示": "Hunyuan3D-2mini-Turbo 解碼器", "版本": "f90a0f7df7d5e6f71109cf333f6a95a0ae3194a6", "用途": "跟上一項一起用", "路線": "網格路", "預設": false, "旗標": "--with-models",
+      "網址": "https://huggingface.co/tencent/Hunyuan3D-2mini/resolve/f90a0f7df7d5e6f71109cf333f6a95a0ae3194a6/hunyuan3d-vae-v2-mini-turbo/model.fp16.safetensors", "大小": 407410402,
+      "sha256": "5dcaca67a8da9e7079fb7b55714a572d0651ac95983bb43099913feaf6738f94",
+      "解壓縮": false, "執行檔": "model.fp16.safetensors", "授權": "Tencent Hunyuan 3D 2.0 Community License", "注意": "同上"
+    }
+  ]
+}

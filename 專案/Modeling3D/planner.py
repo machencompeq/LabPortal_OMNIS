@@ -12,11 +12,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 import urllib.request
 from pathlib import Path
 
+import blender_live
 import scene_spec as S
 
 HERE = Path(__file__).resolve().parent
@@ -139,27 +139,45 @@ def plan(text: str, subject_size, ask=ask_model, rounds: int = ROUNDS) -> dict:
             "report": report, "problems": problems}
 
 
+def studio(subject_size, framing: str = "close", view=None) -> dict:
+    """不問模型的固定攝影棚：人像站在地上、無縫背景、柔光。驗收的特寫和 360 度轉盤用這個。
+    view =（看向人像高度的幾成, 畫面上下涵蓋人像高度的幾成）：全身的人像要拍臉、拍上半身時給。"""
+    clean, boxes, cam, report, problems = check({"camera": {"framing": framing}}, subject_size)
+    if view is not None and cam is not None:
+        cam = S.camera(boxes, clean["camera"], view)
+        report = S.audit(boxes, cam)
+        problems = S.explain(report)
+    return {"ok": not problems, "rounds": 0, "notes": [], "spec": clean, "boxes": boxes, "camera": cam, "report": report, "problems": problems}
+
+
 def layout(result: dict) -> dict:
     """給 Blender 端的檔案：只有外框、相機、背景、光，沒有模型寫的任何原文。"""
     s = result["spec"]
     return {"boxes": result["boxes"], "camera": result["camera"], "backdrop": s["backdrop"], "light": s["light"]}
 
 
-def build(result: dict, out: Path, blender: str, subject: str | None = None, render: bool = False, engine: str = "BLENDER_EEVEE") -> dict:
-    """在 Blender 裡擺出來，量回真正的位置再檢查一次。"""
+def build(result: dict, out: Path, blender: str, subject: str | None = None, render: bool = False, engine: str = "BLENDER_EEVEE", turntable: int = 0, width: int = 960,
+          turn_width: int = 640, aspect: float = 1.5, samples: int = 128, session=None, save_blend: bool = True) -> dict:
+    """在 Blender 裡擺出來，量回真正的位置再檢查一次。session 是開著視窗的那個 Blender（blender_live.Session）；不給就不開視窗跑。"""
     out.mkdir(parents=True, exist_ok=True)
     (out / "layout.json").write_text(json.dumps(layout(result), ensure_ascii=False, indent=1), encoding="utf-8")
-    cmd = [blender, "-b", "--factory-startup", "-P", str(HERE / "blender_build.py"), "--", "--layout", str(out / "layout.json"), "--out", str(out), "--engine", engine]
-    cmd += (["--subject", subject] if subject else []) + (["--render"] if render else [])
-    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
-    if p.returncode or not (out / "measured.json").exists():
-        raise RuntimeError("Blender 沒有跑完：\n" + (p.stdout + p.stderr)[-1500:])
+    (out / "measured.json").unlink(missing_ok=True)                 # 免得這次沒跑完卻拿到上一次量的
+    argv = ["--layout", str(out / "layout.json"), "--out", str(out), "--engine", engine, "--turntable", str(turntable), "--width", str(width),
+            "--turn-width", str(turn_width), "--aspect", str(aspect), "--samples", str(samples)]
+    argv += (["--subject", subject] if subject else []) + (["--render"] if render else []) + ([] if save_blend else ["--no-blend"])
+    try:
+        blender_live.run_script(blender, "blender_build", argv, session=session, log=out / "blender.log")
+    except blender_live.LiveError as e:
+        raise RuntimeError(str(e)) from e
+    if not (out / "measured.json").exists():
+        raise RuntimeError("Blender 跑完了，卻沒有量回位置（measured.json）。紀錄在 blender.log")
     measured = json.loads((out / "measured.json").read_text(encoding="utf-8"))
     return S.audit(measured, result["camera"])
 
 
 def main(argv=None) -> int:
-    sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="一句話變成人像周圍的場景")
     ap.add_argument("text")
     ap.add_argument("--out", required=True)
@@ -167,10 +185,15 @@ def main(argv=None) -> int:
     ap.add_argument("--blender")
     ap.add_argument("--subject", help="人像檔案（高斯潑濺 .ply 或 .glb）；不給就放一個替身")
     ap.add_argument("--render", action="store_true")
+    ap.add_argument("--who", choices=["local", "claude"], default="local", help="誰來寫場景：local 是地端的語言模型，claude 是這台電腦上的 Claude Code")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    result = plan(a.text, a.subject_size)
+    ask = ask_model
+    if a.who == "claude":
+        import director
+        ask = director.claude_writer()
+    result = plan(a.text, a.subject_size, ask=ask)
     (out / "plan.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"模型改了 {result['rounds']} 輪，{'沒有問題' if result['ok'] else '還有問題'}")
     for n in result["notes"] + result.get("problems", []):
