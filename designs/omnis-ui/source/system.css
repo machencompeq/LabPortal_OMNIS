@@ -538,6 +538,25 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 /* 修正 */
 .help { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(540px, 100%), 1fr)); gap: 14px; align-items: start; } .help > .card { margin: 0 !important; } .help p { max-width: none; }
 .oc-pop { max-height: min(300px, 38vh) !important; }
+/* 3D 建模：模型卡片、預覽、並排比對 */
+.m3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.m3-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; color: inherit; }
+.m3-card:hover { border-color: #B5DADD; }
+.m3-card img, .m3-view img, .m3-pair img { display: block; width: 100%; background: var(--surface-2); }
+.m3-card img { aspect-ratio: 3 / 2; object-fit: cover; }
+.m3-card .b { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
+.m3-card b { font-size: 15px; }
+.m3-card.new { border-style: dashed; align-items: center; justify-content: center; gap: 8px; min-height: 220px; color: var(--ink-2); }
+.m3-card.new svg { width: 26px; height: 26px; color: var(--accent); }
+.m3-one { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+.m3-view { position: relative; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.m3-view img { aspect-ratio: 3 / 2; object-fit: cover; }
+.m3-view .hint { position: absolute; left: 12px; bottom: 10px; padding: 2px 10px; border-radius: 999px; font-size: 12px; color: #fff; background: rgba(20, 24, 30, .55); }
+.m3-pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.m3-pair { border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; background: var(--surface); }
+.m3-pair .lr { display: grid; grid-template-columns: 1fr 1fr; padding: 8px 12px 6px; font-size: 12px; color: var(--ink-3); }
+.m3-pair .cap { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 13px; }
+@media (max-width: 860px) { .m3-grid, .m3-pairs, .m3-one { grid-template-columns: 1fr; } }
 @media (max-width: 860px) {
   .logo .word { display: none; } .crumbs a, .crumbs { font-size: 0; } .crumbs span { font-size: 14px; color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; } .demo-tag { font-size: 11px; padding: 2px 8px; }
   .a-nav, .st .a-nav { flex-direction: row !important; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; } .a-nav .a-h { display: none; } .admin > *, .admin section { min-width: 0; }

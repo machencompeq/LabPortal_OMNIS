@@ -23,6 +23,11 @@
   {"key": "note-map", "label": "知識圖", "app": "next", "hash": "#/note/map", "review": 1},
   {"key": "note-settings", "label": "設定", "app": "next", "hash": "#/note/settings", "review": 1}
  ]],
+ ["3D 建模", [
+  {"key": "m3d", "label": "總覽", "app": "next", "hash": "#/m3d/home", "review": 1},
+  {"key": "m3d-one", "label": "單一模型", "app": "next", "hash": "#/m3d/one", "review": 1},
+  {"key": "m3d-check", "label": "驗收並排", "app": "next", "hash": "#/m3d/check", "review": 1}
+ ]],
  ["VoxLink", [
   {"key": "vox-status", "label": "服務狀態", "app": "next", "hash": "#/vox/status", "states": [["總覽", "#/vox/status"], ["健康", "#/vox/status/health"], ["佇列", "#/vox/status/queue"], ["排程", "#/vox/status/schedule"], ["用量", "#/vox/status/usage"]]},
   {"key": "vox", "label": "錄音與上傳", "app": "next", "hash": "#/vox/home", "states": [["開始", "#/vox/home"], ["上傳過程", "#/vox/home", "upload"], ["五種狀態", "#/vox/states"]]},
@@ -67,5 +72,5 @@
   {"key": "system-07", "label": "微服務狀態與容器控制台", "app": "portal", "hash": "#/SYSTEM-07"}
  ]]
 ],
-"redirect": {"#/TOOL-01": "#/llm/models", "#/TOOL-02": "#/vox/status", "#/TOOL-03": "#/tool/TOOL-03", "#/TOOL-04": "#/tool/TOOL-04", "#/LEARNING-01": "#/note/home", "#/LEARNING-03": "#/course/home", "#/SYSTEM-02": "#/admin/access", "#/SYSTEM-04": "#/admin/tools", "#/admin": "#/admin/apps", "#/admin/overview": "#/admin/apps", "#/admin/compute": "#/admin/resources", "#/admin/voxlink": "#/vox/status/queue", "#/admin/access": "#/admin/access", "#/admin/services": "#/admin/apps"}
+"redirect": {"#/TOOL-01": "#/llm/models", "#/TOOL-02": "#/vox/status", "#/TOOL-03": "#/tool/TOOL-03", "#/TOOL-04": "#/tool/TOOL-04", "#/LEARNING-01": "#/note/home", "#/LEARNING-03": "#/course/home", "#/LEARNING-08": "#/m3d/home", "#/SYSTEM-02": "#/admin/access", "#/SYSTEM-04": "#/admin/tools", "#/admin": "#/admin/apps", "#/admin/overview": "#/admin/apps", "#/admin/compute": "#/admin/resources", "#/admin/voxlink": "#/vox/status/queue", "#/admin/access": "#/admin/access", "#/admin/services": "#/admin/apps"}
 }

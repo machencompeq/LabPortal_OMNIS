@@ -29,7 +29,7 @@
 | LEARNING-05 | 計劃案 | [Proposals](Proposals/) | 捷徑 |
 | LEARNING-06 | 學習資料庫（歷年課程） | [VoxLink](VoxLink/) | Portal 內開發 |
 | LEARNING-07 | 證照（多益、iPAS） | [Certification](Certification/) | Portal 內開發 |
-| LEARNING-08 | 3D 建模 | [VoxLink](VoxLink/)（規劃在 `docx/學習資料庫規劃.md`，沒有另開資料夾） | Portal 內開發 |
+| LEARNING-08 | 3D 建模 | [Modeling3D](Modeling3D/)（程式）；規劃在 [VoxLink](VoxLink/) 的 `docx/學習資料庫規劃.md` | Portal 內開發 |
 | WEBAPP-01 | SDGS | [SDGS](SDGS/) | 捷徑 |
 | WEBAPP-02 | STATAI | [STATAI](STATAI/) | 捷徑 |
 | WEBAPP-03 | 股市／期貨／比特幣 研究報告 | [MarketReport](MarketReport/) | 捷徑 |

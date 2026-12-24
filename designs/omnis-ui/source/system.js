@@ -644,7 +644,7 @@
     };
     $("nav-body").innerHTML = "<h3>導覽</h3>" + item("#/", "首頁", "home", null, false, true) + item("#/table", "應用對帳表", "list", APPS.length, false, true) +
       "<h3>分類</h3>" + NAV_CATS.map(function (c) { var k = c[0], cat = CATS[k] || {}; return item("#/" + k, k + " " + (cat.label || k), c[1], APPS.filter(function (a) { return a.cat === k; }).length, false, true, cat.color); }).join("") +
-      "<h3>常用</h3>" + item("#/llm/models", "地端 LLM 模型", "wrench", null, /^#\/llm/.test(h)) + item("#/vox/status", "VoxLink（聲鏈）", "mic", null, /^#\/vox/.test(h)) + item("#/course/home", "歷年課程", "book", null, /^#\/course/.test(h)) + item("#/note/home", "知識蒸餾", "sparkle", null, /^#\/note/.test(h)) + item("#/me/keys", "我的帳號與金鑰", "user", null, /^#\/me/.test(h)) +
+      "<h3>常用</h3>" + item("#/llm/models", "地端 LLM 模型", "wrench", null, /^#\/llm/.test(h)) + item("#/vox/status", "VoxLink（聲鏈）", "mic", null, /^#\/vox/.test(h)) + item("#/course/home", "歷年課程", "book", null, /^#\/course/.test(h)) + item("#/note/home", "知識蒸餾", "sparkle", null, /^#\/note/.test(h)) + item("#/m3d/home", "3D 建模", "cube", null, /^#\/m3d/.test(h)) + item("#/me/keys", "我的帳號與金鑰", "user", null, /^#\/me/.test(h)) +
       "<h3>管理</h3>" + item("#/admin/apps", "共用後台", "server", null, /^#\/admin/.test(h)) +
       "<h3>對帳</h3>" + item("#/table?gap=1", "待補欄位的應用", "alert", null, false, true);
   }
@@ -1035,6 +1035,61 @@
   }
 
   // ── 路由 ───────────────────────────────────────────────
+
+  // ── 3D 建模（LEARNING-08）─────────────────────────────────
+  // 圖是 2026-12-24 在 Blender 5.3 試跑算出來的；數字除了驗收頁的相似度，都是示範。
+  IC.cube = '<path d="M12 3 4 7.5v9L12 21l8-4.500v-9z"/><path d="M4 7.5 12 12l8-4.500M12 12v9"/>';
+  var M3TABS = [["home", "總覽"], ["one", "單一模型"], ["check", "驗收並排"]], M3 = { kind: "all", view: "close" }, M3IMG = (/\/source\//.test(location.pathname) ? "../../../" : "../../") + "docs/圖/";   // 設計檔在 designs/omnis-ui/，原始碼多一層
+  var M3LIST = [
+    ["人像：示範（替身）", "寫實人像", "高斯潑濺", "3d/standin.jpg", 2, "還沒有真的人像，先用替身占位", "#/m3d/one", "dev", "等驗收"],
+    ["人像周圍的場景", "寫實人像", "場景", "3d/scene.jpg", 1, "一句話產生：展示台、木桌、花瓶、書", "#/m3d/one", "ok", "已完成"],
+    ["試跑模型", "寫實人像", "高斯潑濺", "3d/pair-2.jpg", 1, "28 張照片訓練 3,000 步，確認流程跑得通", "#/m3d/check", "dev", "等驗收"],
+    ["色板測試", "寫實人像", "高斯潑濺", "3d/patches.jpg", 1, "顏色已知的測試檔，拿來量 Blender 算得準不準", "#/m3d/check", "ok", "已完成"],
+    ["OMNIS 系統架構場景", "OMNIS", "腳本產生", "架構/場景.jpg", 2, "伺服器、顯示卡、路由器的沙盤，改腳本就能重算", "#/m3d/one", "ok", "已完成"]
+  ];
+  function m3Home() {
+    var kinds = ["all", "高斯潑濺", "場景", "腳本產生"], list = M3LIST.filter(function (m) { return M3.kind === "all" || m[2] === M3.kind; });
+    var seg = '<div class="seg" role="group" aria-label="種類">' + kinds.map(function (k) { return '<button data-m3kind="' + k + '" aria-pressed="' + (k === M3.kind) + '">' + (k === "all" ? "全部" : k) + "</button>"; }).join("") + "</div>";
+    var steps = [["拍攝檢查", "done"], ["相機位置", "done"], ["訓練", "now"], ["整理", ""], ["算圖", ""], ["驗收", ""]];
+    return '<div class="a-head" style="flex-wrap:wrap"><h1>3D 建模</h1><span class="sp"></span>' + seg + '<a class="btn" href="#/m3d/home">' + icon("upload") + '上傳模型</a><a class="btn primary" href="#/m3d/home">' + icon("plus") + "新增人像</a></div>" +
+      '<div class="stats"><div class="stat"><div class="k">專案</div><div class="v">2 <small>個</small></div></div><div class="stat"><div class="k">模型</div><div class="v">' + M3LIST.length + ' <small>個</small></div></div><div class="stat"><div class="k">版本</div><div class="v">7 <small>版</small></div></div><div class="stat"><div class="k">用掉空間</div><div class="v">1.8 <small>GB</small></div><div class="d">原始影片佔 1.5 GB</div></div></div>' +
+      '<div class="card"><h2>正在處理</h2><ul class="miss"><li><div class="g"><b>人像：示範 第 3 版</b><span class="muted">訓練到第 12,400 步，共 30,000 步。借用顯卡中，大約還要 11 分鐘</span><div class="steps" style="margin-top:8px">' + steps.map(function (s) { return '<span class="' + s[1] + '">' + s[0] + "</span>"; }).join("") + '</div><div class="bar" style="margin:10px 0 0"><i style="width:41%"></i></div></div><button class="btn sm" data-note="示範畫面，不會真的停止。">停止</button></li></ul></div>' +
+      '<div class="m3-grid" style="margin-top:14px">' + list.map(function (m) {
+        return '<a class="m3-card" href="' + m[6] + '"><img src="' + M3IMG + m[3] + '" alt="' + esc(m[0]) + ' 的預覽圖" loading="lazy"><div class="b"><b>' + esc(m[0]) + '</b><span class="muted">' + esc(m[5]) + '</span><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><span class="pill plain">' + m[1] + '</span><span class="pill plain">' + m[2] + '</span><span class="pill plain">' + m[4] + ' 版</span><span class="pill ' + m[7] + '">' + m[8] + "</span></div></div></a>";
+      }).join("") + (M3.kind === "all" ? '<a class="m3-card new" href="#/m3d/home">' + icon("plus") + "<b>新增人像</b><span class=\"muted\" style=\"text-align:center;padding:0 18px\">上傳繞著頭拍一圈的影片。會先檢查拍得夠不夠清楚，再排隊訓練</span></a>" : "") + "</div>";
+  }
+  function m3One() {
+    var views = [["close", "半身", "3d/standin.jpg"], ["full", "全景", "3d/scene.jpg"]], cur = views.filter(function (v) { return v[0] === M3.view; })[0] || views[0];
+    var kv = [["專案", "寫實人像"], ["種類", "高斯潑濺"], ["真實尺寸", "寬 45、深 30、高 60 公分"], ["高斯數量", "約 82 萬個"], ["來源", "自己拍的"], ["授權", "本人同意，只限自己用"], ["拍攝日期", "2026-12-24"]];
+    var vers = [["第 2 版", "12/24", "重拍後重新訓練，頭髮邊緣比較清楚", "196 MB", 1], ["第 1 版", "12/23", "第一次訓練，後腦勺下方沒拍到", "188 MB", 0]];
+    var files = [["模型（.ply）", "196 MB"], ["壓縮版（.spz）", "21 MB"], ["原始影片", "742 MB"], ["特寫算圖", "3 張"]];
+    return '<div class="a-head" style="flex-wrap:wrap"><h1>人像：示範（替身）</h1><span class="pill dev">等驗收</span><span class="sp"></span><a class="btn" href="#/m3d/check">看驗收並排</a><button class="btn primary" data-note="示範畫面，不會真的下載。">' + icon("dl") + "下載</button></div>" +
+      '<div class="m3-one"><div><div class="m3-view"><img id="m3img" src="' + M3IMG + cur[2] + '" alt="模型預覽，' + cur[1] + '"><span class="hint">拖曳可以轉動，滾輪縮放</span></div><div style="display:flex;gap:10px;align-items:center;margin-top:10px"><div class="seg" role="group" aria-label="視角">' + views.map(function (v) { return '<button data-m3view="' + v[0] + '" aria-pressed="' + (v[0] === cur[0]) + '">' + v[1] + "</button>"; }).join("") + '</div><span class="muted">這張是替身。真的人像訓練完會換上來</span></div>' +
+      '<div class="card" style="margin-top:14px"><h2>加場景</h2><p class="muted" style="margin:0 0 10px">用一句話說想要的背景和道具。模型只負責寫清單，東西由程式擺，所以不會浮空或卡在一起。</p><div style="display:flex;gap:8px"><input class="inp" style="flex:1" value="放在水泥展示台上，旁邊一張木桌，桌上有花瓶和書，暖色光" aria-label="場景描述"><button class="btn primary" data-note="示範畫面。上線後會排隊借顯卡，約一分鐘。">產生</button></div><p class="ok-line" style="margin:12px 0 0">' + icon("check") + '模型寫了 1 輪。4 樣東西都貼在表面上，沒有卡住，鏡頭沒被擋到。</p><ul class="miss" style="margin-top:8px"><li><div class="g"><b>展示台</b><span class="muted">水泥，50 × 50 × 100 公分，放在地上</span></div></li><li><div class="g"><b>木桌</b><span class="muted">110 × 60 × 75 公分，在展示台右邊 25 公分</span></div></li><li><div class="g"><b>花瓶、書</b><span class="muted">放在木桌上</span></div></li></ul></div></div>' +
+      '<div><div class="card"><h2>資料</h2><dl class="kv">' + kv.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("") + '</dl></div><div class="card"><h2>版本</h2>' + vers.map(function (v) { return '<div class="dl-row"><div class="grow"><b>' + v[0] + '</b> <span class="muted">' + v[1] + "　" + v[3] + '</span><div class="muted">' + v[2] + "</div></div>" + (v[4] ? '<span class="pill ok">正式版</span>' : '<button class="btn sm" data-note="示範畫面，不會真的還原。">還原</button>') + "</div>"; }).join("") + '</div><div class="card"><h2>檔案</h2>' + files.map(function (f) { return '<div class="dl-row"><div class="grow">' + f[0] + '</div><span class="muted">' + f[1] + "</span></div>"; }).join("") + '<p class="muted" style="margin:10px 0 0">影片和模型只放在實驗室主機，不會進公開的程式庫。</p></div></div></div>';
+  }
+  function m3Check() {
+    var pairs = [[1, 22.3], [2, 21.8], [3, 19.9], [4, 21.5]];
+    var rules = [["訓練時顯存最高用多少", "低於 15 GB", "", "還沒量", "要在顯卡主機跑"], ["訓練多久", "一小時以內", "", "還沒量", "試跑是玩具規模，77 秒不算數"], ["特寫跟原畫面並排", "負責人看了說像照片", "dev", "等你看", "還沒有真的人像"], ["算出來的顏色", "跟原畫面沒有明顯色差", "ok", "通過", "六塊色板都差在 3% 以內"]];
+    return '<div class="a-head" style="flex-wrap:wrap"><h1>驗收：試跑模型 第 1 版</h1><span class="sp"></span><button class="btn" data-note="示範畫面。上線後會把這一版標成要重拍，並列出哪個角度不夠。">要重拍</button><button class="btn primary" data-note="示範畫面。上線後這一版會變成正式版。">' + icon("check") + "通過，設為正式版</button></div>" +
+      '<p class="note warn">這一頁是 2026-12-24 的試跑：一個玩具模型，28 張 256 像素的照片，用內建顯示晶片訓練 3,000 步。目的是確認流程跑得通，不是成品品質。</p>' +
+      '<div class="stats"><div class="stat"><div class="k">平均相似度</div><div class="v">21.4 <small>dB</small></div><div class="d">越高越像；人像目標 30 以上</div></div><div class="stat"><div class="k">最差的一張</div><div class="v warn">19.9 <small>dB</small></div><div class="d">第 3 張</div></div><div class="stat"><div class="k">拿來比的畫面</div><div class="v">4 <small>張</small></div><div class="d">都沒有拿去訓練</div></div><div class="stat"><div class="k">訓練時間</div><div class="v">1:17</div><div class="d">3,000 步</div></div></div>' +
+      '<div class="card"><h2>過關標準</h2><table class="table"><thead><tr><th>要量的</th><th>過關</th><th>結果</th><th></th></tr></thead><tbody>' + rules.map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + r[1] + '</td><td><span class="pill ' + r[2] + '">' + r[3] + '</span></td><td class="muted">' + r[4] + "</td></tr>"; }).join("") + "</tbody></table></div>" +
+      '<div class="card"><h2>並排比對</h2><p class="muted" style="margin:0 0 12px">每一組左邊是原本拍的，右邊是模型從同一個位置算出來的。</p><div class="m3-pairs">' + pairs.map(function (p) { return '<figure class="m3-pair" style="margin:0"><div class="lr"><span>原畫面</span><span>模型算的</span></div><img src="' + M3IMG + "3d/pair-" + p[0] + '.jpg" alt="第 ' + p[0] + ' 組：左邊原畫面，右邊模型算的" loading="lazy"><figcaption class="cap"><b>第 ' + p[0] + ' 張</b><span class="sp" style="flex:1"></span><span class="pill ' + (p[1] < 20 ? "dev" : "plain") + '">' + p[1].toFixed(1) + " dB</span></figcaption></figure>"; }).join("") + "</div></div>" +
+      '<div class="card"><h2>拍攝檢查</h2><ul class="miss"><li><span class="pill ok">184 / 240</span><div class="g"><b>夠清楚的畫面</b><span class="muted">挑出最清楚的 184 張拿去訓練，其餘是晃到或失焦</span></div></li><li><span class="pill dev">沒拍到</span><div class="g"><b>後腦勺下方</b><span class="muted">低角度那一圈只繞了半圈。重拍時從下往上再補一圈</span></div></li></ul></div>';
+  }
+  function m3dPage(sub) {
+    crumbs([["首頁", "#/"], ["學習", "#/LEARNING"], ["3D 建模", ""]]);
+    var t = sub === "one" || sub === "check" ? sub : "home";
+    return sysHead("3D 建模", "cube", "#/m3d", M3TABS, t, ["回學習分類", "#/LEARNING"]) + (t === "one" ? m3One() : t === "check" ? m3Check() : m3Home());
+  }
+  document.addEventListener("click", function (e) {
+    var x = e.target.closest("[data-m3kind],[data-m3view]");
+    if (!x) return;
+    if (x.dataset.m3kind) M3.kind = x.dataset.m3kind; else M3.view = x.dataset.m3view;
+    render();
+  });
+
   function render() {
     var h = (location.hash || "#/").replace(/^#/, ""), p = h.split("/").filter(Boolean), v = $("view"), html;
     clearInterval(upTimer);
@@ -1064,6 +1119,7 @@
     else if (p[0] === "me") html = mePage();
     else if (p[0] === "course") html = coursePage(p[1]);
     else if (p[0] === "note") html = notePage(p[1]);
+    else if (p[0] === "m3d") html = m3dPage(p[1]);
     else html = home();
     if (SCENE) { SCENE.stop(); SCENE = null; } play(false);
     v.innerHTML = html; $("tip").style.display = "none";
