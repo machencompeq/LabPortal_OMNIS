@@ -30,11 +30,15 @@ class Train(unittest.TestCase):
         self.assertNotIn("--start-iter", cmd)
         self.assertEqual(T.command("b", Path("d"), Path("o"), 30000, 20000, 1920)[-2:], ["--start-iter", "20000"])
         self.assertNotIn("--max-splats", cmd)
+        self.assertNotIn("--growth-grad-threshold", cmd)
+        fast = T.command("b", Path("d"), Path("o"), 30000, 0, 2160, dense=True)                 # 頭用的：點長得快一點
+        self.assertLess(float(fast[fast.index("--growth-grad-threshold") + 1]), 4e-5)            # 訓練工具的預設是 4e-5 和 0.1
+        self.assertGreater(float(fast[fast.index("--growth-select-fraction") + 1]), 0.1)
         more = T.command("b", Path("d"), Path("o"), 30000, 0, 3840, 6_000_000)
         self.assertEqual((more[more.index("--max-resolution") + 1], more[more.index("--max-splats") + 1]), ("3840", "6000000"))
 
     def test_records_time_peak_and_last_export(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             seen = iter([13500, 9000, 12000])                  # 最高的在第一次，不管量到幾次都抓得到
             s = T.run(fake_cmd(Path(d), 0.3), Path(d) / "out", {"ok": True, "lost": False}, probe=lambda: next(seen, 11000), tick=0.05)
             self.assertEqual(s["exit"], 0)
@@ -44,7 +48,7 @@ class Train(unittest.TestCase):
             self.assertEqual(json.loads((Path(d) / "out" / "stats.json").read_text(encoding="utf-8")), s)
 
     def test_stops_when_the_lease_is_taken_back(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             lease = {"ok": True, "lost": False}
 
             def probe():                                        # 等假程式存了第一個檔才收回租約，不靠時間
@@ -57,13 +61,13 @@ class Train(unittest.TestCase):
             self.assertEqual(s["last_export"], 2000)             # 只存到一半，之後用 --start 接著跑
 
     def test_stops_before_the_lease_limit(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             s = T.run(fake_cmd(Path(d), 30), Path(d) / "out", {"ok": True, "lost": False}, probe=lambda: None, limit_s=0.2, tick=0.05)
             self.assertEqual(s["stopped"], "快到租約上限")
             self.assertIsNone(s["vram_peak_mib"])
 
     def test_stops_when_memory_is_nearly_full(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             seen = iter([9000, 15800, 9000, 15800, 15900, 16000])       # 一次超過不算，連續三次才停
             s = T.run(fake_cmd(Path(d), 30), Path(d) / "out", {"ok": True, "lost": False}, probe=lambda: next(seen, 16000), tick=0.05, vram_limit=15700)
             self.assertEqual(s["stopped"], T.FULL)
@@ -71,7 +75,7 @@ class Train(unittest.TestCase):
             self.assertEqual(s["vram_peak_mib"], 16000)
 
     def test_exit_codes_tell_the_caller_what_to_do(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             w = self._work(d)
             for stats, code in (({"stopped": T.FULL, "exit": -15, "seconds": 300.0}, 6), ({"stopped": "快到租約上限", "exit": -15, "seconds": 3300.0}, 5),
                                 ({"stopped": "", "exit": 1, "seconds": 900.0}, 7), ({"stopped": "", "exit": 1, "seconds": 3.0}, 1), ({"stopped": "", "exit": 0, "seconds": 900.0}, 0)):
@@ -95,7 +99,7 @@ class Train(unittest.TestCase):
         return Path(d)
 
     def test_main_refuses_without_gpu(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             self.assertEqual(self._main(Path(d), None), 2)                    # 資料夾不對
             w = self._work(d)
             self.assertEqual(self._main(w, None), 4)                          # 仲裁器沒開，照舊規則顯卡被佔用
@@ -103,7 +107,7 @@ class Train(unittest.TestCase):
             self.assertEqual(self.asked, ("3D 人像訓練", T.need_mib(1920), "Modeling3D"))      # 沒有指定解析度：預設 1920
 
     def test_asks_only_for_what_the_setting_needs(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             w, asked = self._work(d), []
             for res in (1080, 1440, 1920, 2160, 2880, 3840):
                 self._main(w, {"ok": False, "reason": "別人保留中"}, ["--max-resolution", str(res)])
@@ -117,13 +121,13 @@ class Train(unittest.TestCase):
 
     def test_too_little_free_memory_has_its_own_exit_code(self):
         # 輪到了但空的顯存不夠：再等也沒有用，外層要知道可以降一級；其他借不到的原因照舊是 4
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             w = self._work(d)
             self.assertEqual(self._main(w, {"ok": False, "reason": "顯存不夠：剩 5000 MiB < 需要 9000 MiB"}), 8)
             self.assertEqual(self._main(w, {"ok": False, "reason": "等不到顯卡（生圖）"}), 4)
 
     def test_without_the_arbiter_it_follows_the_old_rule(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             w = self._work(d)
             done = {"vram_peak_mib": 9000, "last_export": 2000, "stopped": "", "exit": 0, "seconds": 900.0}
             with unittest.mock.patch.object(T, "run", lambda *a, **k: done):
@@ -133,7 +137,7 @@ class Train(unittest.TestCase):
 
     def test_old_models_must_not_sit_next_to_the_training_data(self):
         # 訓練工具會把資料夾裡的 .ply 當起點（2026-12-24 實測），所以有別的模型檔就不跑
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             w = self._work(d)
             (w / "train" / "old.ply").write_text("x")
             self.assertEqual(self._main(w, None), 2)
@@ -142,7 +146,7 @@ class Train(unittest.TestCase):
             self.assertEqual(self._main(w, None), 4)
 
     def test_resume_names_the_starting_model(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             w = self._work(d)
             self.assertEqual(self._main(w, None, ["--start", "2000"]), 2)       # 沒有那一步的成品
             (w / "out" / "export_2000.ply").write_text("第 2000 步")
@@ -156,7 +160,7 @@ class Train(unittest.TestCase):
         if Image is None:
             self.skipTest("沒有 Pillow 或 numpy")
         import numpy as np
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             w = self._work(d)
             imgs = w / "train" / "images"
             flat = Image.new("RGBA", (640, 480), (0, 0, 0, 0))                 # 去背後整片透明：畫面不小，檔案卻只有幾百個位元組
@@ -190,7 +194,7 @@ class Train(unittest.TestCase):
         return struct.pack(">I", n) + b"tEXt" + body + struct.pack(">I", zlib.crc32(b"tEXt" + body) & 0xFFFFFFFF)
 
     def test_a_file_that_is_not_really_a_png_is_left_alone(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             w = self._work(d)
             (w / "train" / "images" / "bad.png").write_bytes(b"not a png")
             self.assertEqual(T.pad_small_images(w / "train" / "images"), 0)
@@ -207,7 +211,7 @@ except ImportError:
 @unittest.skipUnless(Image, "沒有 Pillow 或 numpy，略過並排比分")
 class Compare(unittest.TestCase):
     def test_pairs_by_name_and_scores(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             src, got, out = Path(d) / "a", Path(d) / "b", Path(d) / "o"
             src.mkdir()
             got.mkdir()
@@ -226,7 +230,7 @@ class Compare(unittest.TestCase):
             self.assertEqual(json.loads((out / "scores.json").read_text(encoding="utf-8"))["count"], 2)
 
     def test_nothing_to_compare(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             (Path(d) / "a").mkdir()
             (Path(d) / "b").mkdir()
             self.assertEqual(C.main([str(Path(d) / "a"), str(Path(d) / "b"), "--out", str(Path(d) / "o")]), 1)

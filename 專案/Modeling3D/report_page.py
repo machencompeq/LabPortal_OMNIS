@@ -72,11 +72,18 @@ JS = """
 const D = JSON.parse(document.getElementById('data').textContent);
 const $ = (s, r) => (r || document).querySelector(s);
 const stage = $('#stage'), img = $('#turn'), deg = $('#deg'), out = $('#degv');
-let cur = 0, idx = 0;
+let cur = 0, idx = 0, rest = 0;
+const url = (v, i) => v.dir + (v.small ? '/s/' : '/') + v.files[i];                    // 轉的時候用小張
 function show(i) {
   const v = D.views[cur];
   idx = ((i % v.files.length) + v.files.length) % v.files.length;
-  img.src = v.dir + '/' + v.files[idx];
+  img.src = url(v, idx);
+  clearTimeout(rest);
+  if (v.small) rest = setTimeout(() => {                                                // 停下來才換成原本那一張
+    const full = new Image(), at = [cur, idx].join();
+    full.onload = () => { if (at === [cur, idx].join()) img.src = full.src; };
+    full.src = v.dir + '/' + v.files[idx];
+  }, 180);
   deg.value = idx;
   out.textContent = Math.round(idx * 360 / v.files.length) + '°';
 }
@@ -86,7 +93,7 @@ function pick(k) {
   document.querySelectorAll('#views button').forEach((b, i) => b.setAttribute('aria-pressed', i === k));
   $('#what').textContent = D.views[k].note;
   show(0);
-  D.views[k].files.forEach(f => { new Image().src = D.views[k].dir + '/' + f; });     // 先把這一圈載進來，拖的時候才不會閃
+  D.views[k].files.forEach((f, i) => { new Image().src = url(D.views[k], i); });      // 先把這一圈載進來，拖的時候才不會閃
 }
 if (stage) {
   let from = null;
@@ -151,9 +158,11 @@ def turn_views(out: Path) -> list[dict]:
     """有哪幾圈轉盤圖可以看：名稱、資料夾、每一張的檔名。"""
     views = []
     for v in _load(out / "render" / "views.json", []):
-        files = sorted(f.name for f in (out / "render" / v["資料夾"]).glob("turn_*.jpg"))
+        ring = out / "render" / v["資料夾"]
+        files = sorted(f.name for f in ring.glob("turn_*.jpg"))
         if files:
-            views.append({"name": v["名稱"], "dir": "render/" + v["資料夾"], "files": files, "note": f"{len(files)} 張，用的是{v.get('模型', '整個人')}的模型"})
+            views.append({"name": v["名稱"], "dir": "render/" + v["資料夾"], "files": files, "small": all((ring / "s" / n).is_file() for n in files),
+                          "note": f"{len(files)} 張，用的是{v.get('模型', '整個人')}的模型"})
     return views
 
 

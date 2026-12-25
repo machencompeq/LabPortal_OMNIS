@@ -23,7 +23,7 @@ WANT = 120                      # 要挑幾張
 LOOK_PER_S = 10                 # 影片每秒看幾張候選
 BLUR = 0.35                     # 清晰度不到中位數的這個比例，算糊
 BLUR_TOO_MANY = 0.15            # 糊的超過這個比例，整段重拍
-MIN_OK, MIN_GOOD = 40, 60       # 清楚的畫面至少、最好要幾張
+ASK, MIN_OK, MIN_GOOD = 20, 16, 50      # 請人拍幾張、拿掉糊的以後至少剩幾張、最好幾張。2026-12-25 用假相簿量過：20 張就全部算得出相機（位置差中位 4.7 mm），50 張差 0.9 mm
 SHORT_SIDE = 1080
 HOT_WARN, HOT_FAIL = 0.02, 0.08  # 畫面中間全白的比例
 DARK_WARN = 0.25
@@ -156,9 +156,9 @@ def judge(rows: list[dict], is_video: bool) -> dict:
         else:
             note.append(msg)
     if len(keep) < MIN_OK:
-        retake.append(f"清楚的畫面只有 {len(keep)} 張，至少要 {MIN_GOOD} 張。" + ("影片拍 30 秒以上，繞慢一點" if is_video else "多拍一些，每隔 10 度左右一張"))
+        retake.append(f"清楚的畫面只有 {len(keep)} 張，至少要 {ASK} 張。" + ("影片拍 30 秒以上，繞慢一點" if is_video else "多拍一些，每隔 10 度左右一張"))
     elif len(keep) < MIN_GOOD:
-        note.append(f"清楚的畫面有 {len(keep)} 張，偏少，{MIN_GOOD} 張以上比較穩")
+        note.append(f"清楚的畫面有 {len(keep)} 張，偏少，做得出來但比較糊。{MIN_GOOD} 張以上比較細")
     side = statistics.median(r["side"] for r in keep)
     if side < SHORT_SIDE:
         note.append(f"畫面短邊只有 {int(side)} 像素，特寫會糊。用 4K 拍")

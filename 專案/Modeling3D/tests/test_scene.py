@@ -153,6 +153,20 @@ class Camera(unittest.TestCase):
         far = S.camera(out, {**clean["camera"], "lens_mm": 135})["focus_m"]
         self.assertAlmostEqual(far / near, 135 / 50, places=3)
 
+    def test_a_given_view_looks_where_the_head_really_is(self):
+        clean, by, out, _ = boxes(GOOD)
+        who, h = by["subject"], by["subject"]["size"][2]
+        cam = S.camera(out, clean["camera"], view=(0.8, 0.5, 0.05, -0.1))
+        want = [who["center"][0] + 0.05 * h, who["center"][1] - 0.1 * h, who["min"][2] + 0.8 * h]
+        for got, right in zip(cam["look_at"], want):
+            self.assertAlmostEqual(got, right, places=3)
+        self.assertEqual(cam["pivot"], cam["look_at"][:2])                                    # 轉盤繞著頭的中軸轉，不是繞著整個身體的中間
+        self.assertEqual(cam["fstop"], 0)                                                     # 給人檢查細節的：不要景深，整張都要清楚
+        plain = S.camera(out, clean["camera"], view=(0.8, 0.5))
+        self.assertAlmostEqual(plain["look_at"][0], who["center"][0], places=3)
+        self.assertNotIn("pivot", plain)
+        self.assertGreater(S.camera(out, clean["camera"])["fstop"], 0)                        # 沒有指定取景的（場景照）照舊有景深
+
     def test_full_shows_everything(self):
         clean, _, out, _ = boxes(GOOD)
         self.assertGreater(S.camera(out, {**clean["camera"], "framing": "full"})["focus_m"], S.camera(out, {**clean["camera"], "framing": "medium"})["focus_m"])

@@ -291,8 +291,13 @@ class Packages(unittest.TestCase):
         self.assertIn("套件沒有裝完", out.getvalue())
 
     def test_distributions_reads_this_python(self):
-        have = I.distributions()
-        self.assertIn("pip", have)
+        with tempfile.TemporaryDirectory() as d:                    # 不假設環境裡有 pip：放一個假的套件進去看
+            info = Path(d) / "Some_Tool-1.0.dist-info"
+            info.mkdir()
+            (info / "METADATA").write_text("Metadata-Version: 2.1\nName: Some_Tool\nVersion: 1.0\n", encoding="utf-8")
+            with mock.patch.object(sys, "path", [d, *sys.path]):
+                have = I.distributions()
+        self.assertIn("some-tool", have)
         self.assertTrue(all(n == n.lower() and "_" not in n for n in have))
 
 

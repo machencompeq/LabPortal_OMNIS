@@ -1,0 +1,22 @@
+# VM 140.115.82.165：~/m3d-bridge/docker-compose.yml（這份是 repo 副本）
+# 主機的 3D 建模網頁經反向 SSH 通道接到 VM 的 unix socket（./sock/web.sock，mode 600、屬 hcsi）；
+# 這個容器在 proxy 網路上把它轉成 TCP m3d-bridge:11439，NPM（omnis 網域 /m3d/）再 proxy 過來。只轉送，不留檔。
+# forward.py 跟 專案/LOCALLLM/deploy/vm/forward.py 是同一支。沒有對外 port、不改 VM sshd 與防火牆。
+services:
+  m3d-bridge:
+    image: python:3.12-slim-bookworm
+    container_name: m3d-bridge
+    restart: unless-stopped
+    user: "1000:1000"                 # 跟 socket 擁有者 hcsi 一樣，才能連 mode 600 的 socket
+    environment:
+      BRIDGE_PORT: "11439"
+      TUNNEL_SOCK: /sock/web.sock
+    volumes:
+      - ./forward.py:/forward.py:ro
+      - ./sock:/sock
+    command: ["python", "-u", "/forward.py"]
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true

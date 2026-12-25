@@ -71,12 +71,12 @@ def write_binary(d: Path, images, lens=True):
 BODY = (0.30, 0.21, 0.39)       # 假人是一顆橢球：往 x、y、z 的半徑
 
 
-def splat(path: Path, seed=0, world=None):
-    """一顆假的高斯潑濺：中間一個人（橢球表面 2000 點）、遠處一面牆（800）、空中的雜點（60）、一顆很大的霧（1）。
+def splat(path: Path, seed=0, world=None, people=2000):
+    """一顆假的高斯潑濺：中間一個人（橢球表面 people 點）、遠處一面牆（800）、空中的雜點（60）、一顆很大的霧（1）。
     回傳每種各有幾點。欄位順序跟 Brush 匯出的一樣（照字母排）。"""
     rng = np.random.default_rng(seed)
-    body = rng.normal(0, 1, (2000, 3))
-    body = body / np.linalg.norm(body, axis=1, keepdims=True) * rng.uniform(0.97, 1.0, (2000, 1)) * np.array(BODY)
+    body = rng.normal(0, 1, (people, 3))
+    body = body / np.linalg.norm(body, axis=1, keepdims=True) * rng.uniform(0.97, 1.0, (people, 1)) * np.array(BODY)
     wall = np.column_stack([rng.uniform(-4, 4, 800), np.full(800, 5.0), rng.uniform(-2, 3, 800)])
     dust = rng.normal(0, 1, (60, 3))
     dust = dust / np.linalg.norm(dust, axis=1, keepdims=True) * rng.uniform(0.75, 0.95, (60, 1))
@@ -96,7 +96,7 @@ def splat(path: Path, seed=0, world=None):
     head = "ply\nformat binary_little_endian 1.0\ncomment Exported from Brush\nelement vertex %d\n" % n + "".join(f"property float {k}\n" for k in names) + "end_header\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(head.encode("ascii") + a.tobytes())
-    return {"人": 2000, "牆": 800, "雜點": 60, "霧": 1}
+    return {"人": people, "牆": 800, "雜點": 60, "霧": 1}
 
 
 def noise(path: Path, seed=0, size=(W, H), blur=0, bright=0):

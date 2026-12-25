@@ -53,6 +53,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -67,6 +68,7 @@ import compare  # noqa: E402
 import crop  # noqa: E402
 import director  # noqa: E402
 import gpu_guard  # noqa: E402
+import head  # noqa: E402
 import locate  # noqa: E402
 import matte  # noqa: E402
 import overlay  # noqa: E402
@@ -241,21 +243,53 @@ def close_window(a) -> None:
             s.run(blender_live.QUIT, [], timeout=60)
 
 
-@contextmanager
-def blender_window(a, rep: dict):
-    yield window(a, rep)
+SETTLE_S = 12                                      # 清掉場景以後，最多等這麼多秒讓顯存退回來
+
+
+def settle(probe=None, sleep=time.sleep, clock=time.monotonic) -> None:
+    """等顯存真的退回來：連續三次量到的都差不多才算。驅動程式要過一下才還，沒等就還顯卡，下一個人會因為不夠而借不到。"""
+    probe, end, last, calm = probe or train.vram_mib, clock() + SETTLE_S, None, 0
+    while clock() < end:
+        now = probe()
+        if now is None:
+            return
+        calm = calm + 1 if last is not None and abs(now - last) <= 64 else 0
+        if calm >= 3 and clock() > end - SETTLE_S + 2:
+            return
+        last = now
+        sleep(0.5)
 
 
 @contextmanager
-def on_card(a, job: str, session):
-    """借顯卡做一件事；做完先把 Blender 裡的場景清掉（顯存還回去），再還顯卡。一次租約只做一件，才不會超過一小時的上限。"""
+def on_card(a, job: str, rep: dict):
+    """借顯卡做一件事，交出算圖用的 Blender。借到了才開視窗（視窗一開就佔顯存）；做完先把裡面的場景清掉、等顯存退回來，再還顯卡。
+    一次租約只做一件，才不會超過一小時的上限。"""
     with gpu(a, job, RENDER_MIB):
+        s = window(a, rep)
         try:
-            yield
+            yield s
         finally:
-            if session is not None and not a.keep_open:
+            if s is not None and not a.keep_open:
                 with contextlib.suppress(blender_live.LiveError, OSError):
-                    session.run(blender_live.CLEAR, [], timeout=120)
+                    s.run(blender_live.CLEAR, [], timeout=120)
+                settle()
+
+
+SMALL_WIDTH = 720                                  # 轉盤的小張多寬。手機的螢幕剛好看得清楚，一張幾十 KB
+
+
+def small_frames(ring: Path) -> bool:
+    """幫一圈轉盤圖各做一張小的（放在 s/）。網頁轉的時候用小張，停下來才抓原本那一張。本來就不大的不做，回 False。"""
+    from PIL import Image
+    shutil.rmtree(ring / "s", ignore_errors=True)
+    files = sorted(ring.glob("turn_*.jpg"))
+    for f in files:
+        with Image.open(f) as im:
+            if im.width <= SMALL_WIDTH * 1.25:
+                return False
+            (ring / "s").mkdir(exist_ok=True)
+            im.resize((SMALL_WIDTH, round(im.height * SMALL_WIDTH / im.width)), Image.LANCZOS).save(ring / "s" / f.name, quality=82, optimize=True, progressive=True)
+    return bool(files)
 
 
 def frames(a, w: Path, rep: dict) -> None:
@@ -471,13 +505,13 @@ def rungs(frames: Path, top: int = 0) -> list[tuple[int, int]]:
 LOWER = {6: "顯存快滿了", 7: "跑到一半當掉", 8: "別的程式佔著顯存"}          # 訓練外殼的這幾種結束碼：降一級再試
 
 
-def _train_once(a, w: Path, res: int, splats: int, start: int, steps: int) -> tuple[int, float, int | None]:
+def _train_once(a, w: Path, res: int, splats: int, start: int, steps: int, dense: bool = False) -> tuple[int, float, int | None]:
     """用一組設定訓練到完，租約到了就接著跑。回傳（結束碼, 花了幾秒, 顯存最高）。"""
     seconds, peak = 0.0, None
     for _ in range(12):
         code = train.main([str(w), "--brush", a.brush, "--steps", str(steps), "--start", str(start), "--max-resolution", str(res),
-                           "--max-splats", str(splats), "--wait", str(a.wait)] + _gate(a), lease_fn=a.lease_fn)
-        if code in (2, 3, 4, 8):
+                           "--max-splats", str(splats), "--wait", str(a.wait)] + (["--dense"] if dense else []) + _gate(a), lease_fn=a.lease_fn)
+        if code in (2, 3, 4, 8) or not (w / "out" / "stats.json").exists():       # 還沒開始就被擋下來，沒有統計可以讀
             return code, seconds, peak
         s = json.loads((w / "out" / "stats.json").read_text(encoding="utf-8"))
         seconds += s["seconds"]
@@ -498,7 +532,7 @@ def _clear(out: Path) -> None:
     (out / "stats.json").unlink(missing_ok=True)
 
 
-def _train(a, w: Path, steps: int) -> dict:
+def _train(a, w: Path, steps: int, dense: bool = False) -> dict:
     """從這批畫面能用的最高畫質開始訓練。顯存快滿、中途當掉、或別的程式佔著顯存借不到，就降一級從頭來，直到這台機器裝得下。回傳要記下來的數字。"""
     out = w / "out"
     out.mkdir(exist_ok=True)
@@ -517,7 +551,7 @@ def _train(a, w: Path, steps: int) -> dict:
             _clear(out)
         note.write_text(json.dumps({"rung": [res, splats], "tried": tried}, ensure_ascii=False), encoding="utf-8")
         print(f"訓練解析度 {res}、點數上限 {splats // 10000} 萬", flush=True)
-        code, seconds, peak = _train_once(a, w, res, splats, start, steps)
+        code, seconds, peak = _train_once(a, w, res, splats, start, steps, dense)
         if code == 0:
             return {"步數": steps, "解析度": res, "點數上限": splats, "分鐘": round(seconds / 60, 1), "顯存最高_MiB": peak, "降級": tried}
         if code == 8 and (start or seconds):                  # 這一級已經練了一段：停下來等，不要把練好的丟掉
@@ -538,6 +572,7 @@ def training(a, w: Path, rep: dict) -> None:
 
 
 def cropping(a, w: Path, rep: dict) -> None:
+    (w / "out" / "body.ply").unlink(missing_ok=True)               # 上次接頭之前的身體，換成這次新裁的
     info = crop.crop(w)
     rep["裁切"] = {"全部": info["全部"], "留下": info["留下"], "判斷依據": info.get("判斷依據")}
 
@@ -552,20 +587,67 @@ def _parts(w: Path) -> list[dict]:
     return out
 
 
+def heading(a, w: Path) -> dict:
+    """臉要最細：頭另外訓練一個模型（每張畫面只裁頭那一塊，照原本的解析度），再接回身體，成品還是一個完整的人。
+
+    做不成（沒拍到臉、畫面太少、訓練沒跑完）就照舊用整個人的那個模型，說明原因，不停下來。
+    原本的身體留在 out/body.ply，重做時從它重新接。
+    """
+    out, pw = w / "out", w / "parts" / "head"
+    subject, body = out / "subject.ply", out / "body.ply"
+    if body.exists():
+        shutil.copyfile(body, subject)
+    row = {"近拍": 0, "做": False, "說明": ""}
+    tall = json.loads((out / "subject.json").read_text(encoding="utf-8"))["size"][2]
+    where = head.find(w, tall / a.height)
+    if where is None:
+        return {**row, "說明": "找不到臉"}
+    steps = a.part_steps or a.steps
+    mark, note = {"頭": where, "步數": steps, "點長得快": True}, pw / "done.json"
+    if not (note.exists() and json.loads(note.read_text(encoding="utf-8")).get("設定") == mark):
+        if not (pw / "out" / "rung.json").exists():               # 不是接著上次沒訓練完的，就重新準備資料
+            shutil.rmtree(pw, ignore_errors=True)
+            n = head.write(w / "train" / "sparse" / "0", w / "train" / "images", pw / "train", where)
+            if n < head.MIN_VIEWS:
+                return {**row, "近拍": n, "說明": f"拍到整個頭的畫面只有 {n} 張，至少要 {head.MIN_VIEWS} 張"}
+        row["近拍"] = len(list((pw / "train" / "images").glob("*.png")))
+        print(f"分段：頭（{row['近拍']} 張畫面，只裁頭那一塊）", flush=True)
+        try:
+            got = _train(a, pw, steps, dense=True)
+            crop.crop(pw, ball=(where["中心"], where["半徑"]))
+        except (Stop, SystemExit) as e:
+            return {**row, "說明": f"頭沒有訓練完，這次先用整個人的模型：{e}"}
+        note.write_text(json.dumps({"設定": mark, "訓練": got}, ensure_ascii=False), encoding="utf-8")
+    row["近拍"], got = len(list((pw / "train" / "images").glob("*.png"))), json.loads(note.read_text(encoding="utf-8"))["訓練"]
+    shutil.copyfile(subject, body)
+    joined = head.join(body, pw / "out" / "subject.ply", where, subject)
+    return {**row, "做": True, "說明": "另外訓練一個，接回身體", "訓練": got, "接回去": joined}
+
+
 def detailing(a, w: Path, rep: dict) -> None:
-    """全身每一處都要細，一個模型裝不下：有「靠近繞著那一段拍」的畫面時，那一段另外訓練一個細的。
+    """每一處都要細，一個模型裝不下：頭另外訓練再接回去（heading）；全身的其他段，有「靠近繞著那一段拍」的畫面時也各訓練一個細的。
 
     每一段用自己的近拍訓練、照「落在人身上」裁一次、再只留那一段高度裡的點。座標跟全身那個模型是同一套，擺正的方向也用同一個。
     """
     if a.body != "全身" or a.no_parts:
         shutil.rmtree(w / "out" / "parts", ignore_errors=True)
         (w / "parts.json").unlink(missing_ok=True)
-        rep["分段"] = "沒有做（" + ("指定不做" if a.no_parts else "只拍半身") + "）"
+    if a.no_parts:
+        if (w / "out" / "body.ply").exists():
+            os.replace(w / "out" / "body.ply", w / "out" / "subject.ply")
+        (w / "head.json").unlink(missing_ok=True)
+        rep["分段"] = "沒有做（指定不做）"
+        return
+    top = heading(a, w)
+    if a.body != "全身":
+        rep["分段"] = {"頭": top}
         return
     import numpy as np
     plan = parts.plan(w)
     rep["分段"] = {n: {"近拍": s["張數"], "做": s["做"], "說明": s["原因"]} for n, s in plan["分段"].items()}
-    todo = [(i, n, lo, hi) for i, (n, lo, hi) in enumerate(parts.BANDS) if plan["分段"][n]["做"]]
+    if top["做"]:                                  # 頭已經接回去了，不用再另外交一個
+        rep["分段"]["頭"] = top
+    todo = [(i, n, lo, hi) for i, (n, lo, hi) in enumerate(parts.BANDS) if plan["分段"][n]["做"] and not (n == "頭" and top["做"])]
     dst = w / "out" / "parts"
     dst.mkdir(parents=True, exist_ok=True)
     for f in dst.iterdir():                        # 這次不做的段，上次留下的成品拿掉
@@ -629,6 +711,23 @@ def _scale(a, w: Path) -> tuple[float, list[float]]:
     return k, [round(v * k, 4) for v in info["size"]]
 
 
+FACE_FRAME, FACE_ASPECT, FACE_WIDTH, FACE_CLOSE = 2.0, 0.8, 1600, 2400          # 臉的取景：上下涵蓋臉方框的幾倍；畫面的寬除以高；轉盤每張至少這麼寬、特寫至少這麼寬（像素）
+
+
+def face_view(w: Path) -> tuple | None:
+    """臉的取景照頭真正在的地方算：（看向人像高度的幾成, 上下涵蓋幾成, 往右、往後偏多少），都用人像高度的幾成表示。沒有 head.json 就回 None。"""
+    import numpy as np
+    if not (w / "head.json").exists():
+        return None
+    where, info = json.loads((w / "head.json").read_text(encoding="utf-8")), json.loads((w / "out" / "subject.json").read_text(encoding="utf-8"))
+    R = np.array(info["rotation"], float)
+    _, pts = crop.read_ply(w / "out" / "subject.ply")
+    stood = np.stack([pts["x"], pts["y"], pts["z"]], 1).astype(float) @ R.T
+    lo, hi, c = stood.min(0), stood.max(0), R @ np.array(where["中心"], float)
+    tall = hi[2] - lo[2]
+    return tuple(round(float(v), 4) for v in ((c[2] - lo[2]) / tall, FACE_FRAME * where["方框"] / tall, (c[0] - (lo[0] + hi[0]) / 2) / tall, (c[1] - (lo[1] + hi[1]) / 2) / tall))
+
+
 def rendering(a, w: Path, rep: dict) -> None:
     if not a.blender:
         rep["算圖"] = "沒有做（沒有 Blender）"
@@ -637,25 +736,27 @@ def rendering(a, w: Path, rep: dict) -> None:
     k, size = _scale(a, w)
     subject, out = str(w / "out" / "subject.ply"), w / "out" / "render"
     kw = {"engine": ENGINES[a.engine], "samples": a.samples}
-    views = []
-    with blender_window(a, rep) as s:
-        with on_card(a, "3D 人像算圖：特寫", s):
-            planner.build(planner.studio(size, "close", view=HERO[a.body]), out / "close", a.blender, subject=subject, render=True, width=a.width,
-                          aspect=ASPECT[a.body], session=s, **kw)
-        for name, folder, look, frame in SHOTS[a.body]:
-            with on_card(a, f"3D 人像算圖：{name}", s):
-                planner.build(planner.studio(size, "medium", view=(look, frame)), out / folder, a.blender, subject=subject, turntable=a.turntable,
-                              turn_width=a.turn_width, aspect=ASPECT[a.body], session=s, save_blend=False, **kw)     # 場景檔只在特寫那一次存一份
-            views.append({"名稱": name, "資料夾": folder, "張數": a.turntable, "模型": "整個人"})
-        for p in _parts(w):
-            psize = [round(v * k, 4) for v in p["size"]]
-            wide = math.hypot(psize[0], psize[1])                     # 轉一圈時最寬會到這麼寬
-            aspect = min(1.78, max(0.75, wide / (PART_FRAME * psize[2])))
-            frame = max(PART_FRAME, wide / (aspect * psize[2]))
-            with on_card(a, f"3D 人像算圖：{p['名稱']}", s):
-                planner.build(planner.studio(psize, "medium", view=(0.5, frame)), out / f"part_{p['代號']}", a.blender, subject=str(p["ply"]), turntable=a.turntable,
-                              turn_width=a.turn_width, aspect=round(aspect, 3), session=s, save_blend=False, **kw)
-            views.append({"名稱": p["名稱"] + "（細節）", "資料夾": f"part_{p['代號']}", "張數": a.turntable, "模型": "這一段的細節模型"})
+    views, face = [], face_view(w)
+    with on_card(a, "3D 人像算圖：特寫", rep) as s:
+        planner.build(planner.studio(size, "close", view=face or HERO[a.body]), out / "close", a.blender, subject=subject, render=True, width=max(a.width, FACE_CLOSE) if face else a.width,
+                      aspect=FACE_ASPECT if face else ASPECT[a.body], session=s, **kw)
+    for name, folder, *view in SHOTS[a.body]:
+        near = face if name == "臉" else None
+        with on_card(a, f"3D 人像算圖：{name}", rep) as s:
+            planner.build(planner.studio(size, "medium", view=near or view), out / folder, a.blender, subject=subject, turntable=a.turntable,
+                          turn_width=max(a.turn_width, FACE_WIDTH) if near else a.turn_width, aspect=FACE_ASPECT if near else ASPECT[a.body], session=s, save_blend=False, **kw)     # 場景檔只在特寫那一次存一份
+        small_frames(out / folder)
+        views.append({"名稱": name, "資料夾": folder, "張數": a.turntable, "模型": "整個人"})
+    for p in _parts(w):
+        psize = [round(v * k, 4) for v in p["size"]]
+        wide = math.hypot(psize[0], psize[1])                         # 轉一圈時最寬會到這麼寬
+        aspect = min(1.78, max(0.75, wide / (PART_FRAME * psize[2])))
+        frame = max(PART_FRAME, wide / (aspect * psize[2]))
+        with on_card(a, f"3D 人像算圖：{p['名稱']}", rep) as s:
+            planner.build(planner.studio(psize, "medium", view=(0.5, frame)), out / f"part_{p['代號']}", a.blender, subject=str(p["ply"]), turntable=a.turntable,
+                          turn_width=a.turn_width, aspect=round(aspect, 3), session=s, save_blend=False, **kw)
+        small_frames(out / f"part_{p['代號']}")
+        views.append({"名稱": p["名稱"] + "（細節）", "資料夾": f"part_{p['代號']}", "張數": a.turntable, "模型": "這一段的細節模型"})
     out.mkdir(parents=True, exist_ok=True)
     (out / "views.json").write_text(json.dumps(views, ensure_ascii=False, indent=1), encoding="utf-8")
     rep["算圖"] = {"特寫": "out/render/close/render.png", "轉盤": [v["名稱"] for v in views], "每圈張數": a.turntable, "算法": a.engine}
@@ -700,23 +801,22 @@ def overlaying(a, w: Path, rep: dict) -> None:
     except ImportError:
         extra = None
     rows = []
-    with blender_window(a, rep) as s:
-        for sid, label, ply, picked in sets:
-            if not picked:
-                continue
-            d = out / sid
-            (d / "photo").mkdir(parents=True)
-            for n in picked:
-                shutil.copyfile(w / "train" / "images" / n, d / "photo" / Path(n).name)
-            argv = ["--subject", ply, "--sparse", sp, "--names", ",".join(picked), "--out", d / "render", "--max-side", a.overlay_side,
-                    "--engine", ENGINES[a.engine], "--samples", a.samples]
-            with on_card(a, f"3D 人像疊圖：{label}", s):
-                try:
-                    blender_live.run_script(a.blender, "blender_views", argv, session=s, log=d / "blender.log")
-                except (blender_live.LiveError, OSError, subprocess.TimeoutExpired) as e:
-                    raise Stop(f"從照片的相機算圖沒有跑完：{e}") from e
-            r = overlay.run(d / "photo", d / "render", d, extra=extra)
-            rows.append({"代號": sid, "名稱": label, "張數": r["張數"], "過關": r["過關"], "總結": r["總結"], "最差": r["最差"]})
+    for sid, label, ply, picked in sets:
+        if not picked:
+            continue
+        d = out / sid
+        (d / "photo").mkdir(parents=True)
+        for n in picked:
+            shutil.copyfile(w / "train" / "images" / n, d / "photo" / Path(n).name)
+        argv = ["--subject", ply, "--sparse", sp, "--names", ",".join(picked), "--out", d / "render", "--max-side", a.overlay_side,
+                "--engine", ENGINES[a.engine], "--samples", a.samples]
+        with on_card(a, f"3D 人像疊圖：{label}", rep) as s:
+            try:
+                blender_live.run_script(a.blender, "blender_views", argv, session=s, log=d / "blender.log")
+            except (blender_live.LiveError, OSError, subprocess.TimeoutExpired) as e:
+                raise Stop(f"從照片的相機算圖沒有跑完：{e}") from e
+        r = overlay.run(d / "photo", d / "render", d, extra=extra)
+        rows.append({"代號": sid, "名稱": label, "張數": r["張數"], "過關": r["過關"], "總結": r["總結"], "最差": r["最差"]})
     if not rows or not rows[0]["張數"]:
         raise Stop("沒有任何一張照片可以拿來疊圖")
     (out / "index.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -812,6 +912,7 @@ def flow(a, w: Path, names: list[str]) -> tuple[int, str | None, str, dict]:
             print(f"✓ {name}（做過了）")
             continue
         print(f"▶ {name}", flush=True)
+        began = time.monotonic()
         try:
             fn(a, w, state["report"])
         except (Stop, SystemExit, RuntimeError, OSError) as e:
@@ -820,6 +921,7 @@ def flow(a, w: Path, names: list[str]) -> tuple[int, str | None, str, dict]:
             print(f"停在「{name}」：{why}")
             return 1, name, why, state
         state["done"].append(name)
+        state["report"].setdefault("用時", {})[name] = round(time.monotonic() - began, 1)      # 秒，含等顯卡
         note.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
     (w / "report.json").write_text(json.dumps(state["report"], ensure_ascii=False, indent=1), encoding="utf-8")
     return 0, None, "", state

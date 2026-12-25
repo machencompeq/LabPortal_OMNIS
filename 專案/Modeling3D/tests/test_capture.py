@@ -141,12 +141,21 @@ class Check(unittest.TestCase):
 
     def test_too_few_too_blurry_or_blown_out_means_retake(self):
         with tempfile.TemporaryDirectory() as d:
-            for name, kw, word in (("少", {"n": 12}, "至少要 60 張"), ("糊", {"n": 60, "blurry": range(0, 60, 3)}, "糊的太多"), ("亮", {"n": 60, "bright": 220}, "過曝")):
+            for name, kw, word in (("少", {"n": 12}, "至少要 20 張"), ("糊", {"n": 60, "blurry": range(0, 60, 3)}, "糊的太多"), ("亮", {"n": 60, "bright": 220}, "過曝")):
                 src = self.photos(Path(d) / name, **kw)
                 code, said = quiet(K.main, [str(src), "--out", str(Path(d) / name / "w")])
                 self.assertEqual(code, 1, name)
                 self.assertIn("要重拍", said)
                 self.assertIn(word, said)
+
+    def test_twenty_photos_are_enough_but_more_is_better(self):
+        """手機選 20 張就能上傳。裡面糊掉一兩張也照樣做，只提醒張數偏少。"""
+        row = lambda i, sharp: {"file": f"f{i}", "from": f"IMG_{i}.JPG", "side": 3000, "sharp": sharp, "hot": 0.0, "dark": 0.0, "exposure": 1.0}      # noqa: E731
+        rep = K.judge([row(i, 100.0 if i > 1 else 5.0) for i in range(20)], False)
+        self.assertEqual((rep["ok"], len(rep["用"]), len(rep["拿掉"])), (True, 18, 2))
+        self.assertTrue(any("偏少" in s and "50 張以上" in s for s in rep["注意"]), rep["注意"])
+        self.assertEqual(K.judge([row(i, 100.0) for i in range(50)], False)["注意"], [])
+        self.assertFalse(K.judge([row(i, 100.0) for i in range(15)], False)["ok"])
 
     def test_big_frames_are_shrunk_to_the_limit(self):
         with tempfile.TemporaryDirectory() as d:
@@ -395,7 +404,7 @@ class Run(unittest.TestCase):
         if code in (2, 3, 4, 8):                                    # 還沒開始訓練就被擋下來，不會留下任何紀錄
             return code
         step = 1000 if code == 5 else 3000
-        toy.splat(w / "out" / f"export_{step}.ply")
+        toy.splat(w / "out" / f"export_{step}.ply", people=20000)          # 只看頭那一小塊也要夠密，不然會被當成沒連在一起
         if code == 0:                                               # 跟訓練工具一樣：照檔名排，每 8 張留 1 張算出來給人比
             (w / "out" / "eval_3000").mkdir(exist_ok=True)
             for f in sorted((w / "train" / "images").glob("*.png"))[::8]:
@@ -432,7 +441,7 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 0, said)
         w = self.d / "w"
         rep = json.loads((w / "report.json").read_text(encoding="utf-8"))
-        self.assertEqual(list(rep), ["設定", "補角度", "畫面", "角度", "去背", "訓練", "裁切", "分段", "比分", "算圖模式", "算圖", "疊圖", "成果頁"])
+        self.assertEqual(list(rep), ["設定", "補角度", "用時", "畫面", "角度", "去背", "訓練", "裁切", "分段", "比分", "算圖模式", "算圖", "疊圖", "成果頁"])
         self.assertEqual((rep["設定"]["來源"], rep["設定"]["張數"], rep["補角度"][:2], rep["算圖模式"]), ("繞拍", 72, "不用", "不開視窗"))
         self.assertEqual(rep["畫面"]["留下"], 72)
         self.assertEqual((rep["角度"]["算得出位置"], rep["角度"]["最大缺口"]), (72, 15))
@@ -446,8 +455,9 @@ class Run(unittest.TestCase):
         self.assertTrue((w / "train" / "sparse" / "0" / "images.bin").exists())
         self.assertEqual(len(list((w / "train" / "images").glob("*.png"))), 72)
         self.assertEqual(list((w / "train").rglob("*.ply")), [])                                # 訓練資料旁邊沒有模型檔
-        # 訓練：第二次從第一次存到的地方接著跑
-        self.assertEqual([t[t.index("--start") + 1] for t in self.trained], ["0", "1000"])
+        # 訓練：第二次從第一次存到的地方接著跑；第三次是頭（畫面是雜訊、找不到臉，改用身高推頭在哪）
+        self.assertEqual([t[t.index("--start") + 1] for t in self.trained], ["0", "1000", "0"])
+        self.assertEqual([Path(t[0]).name for t in self.trained], ["w", "w", "head"])
         # 算圖：特寫一次，全身、上半身、臉各轉一圈，大小照實際身高換算；每一件各借一次顯卡
         self.assertEqual([(f, n) for f, _, n, _ in self.built], [("close", "close"), ("medium", "turn"), ("medium", "turn_upper"), ("medium", "turn_face")])
         self.assertAlmostEqual(self.built[0][1][2], 1.7, places=2)
@@ -461,13 +471,15 @@ class Run(unittest.TestCase):
         self.assertFalse((w / "交接單.md").exists())                                              # 全部過關就不留交接單
         # 再跑一次：全部做過了，什麼都不重跑
         code, said = self.go("--blender", "blender")
-        self.assertEqual((code, len(self.trained), len(self.calls), len(self.built)), (0, 2, 2, 4))
+        self.assertEqual((code, len(self.trained), len(self.calls), len(self.built)), (0, 3, 2, 4))
         self.assertEqual(said.count("做過了"), 12)
         self.assertIn("沒有真照片要當錨點", quiet(lambda: self.go("--redo", "錨點"))[0][1])           # 一般拍攝那條路：錨點這一步什麼都不做
         self.assertEqual(len(list((w / "train" / "images").glob("*.png"))), 72)
-        # 從裁切重做：前面的不動
+        self.assertEqual([Path(t[0]).name for t in self.trained[3:]], ["w", "head"])               # 沒給身高，推出來的頭換了位置，所以頭也重新訓練
+        # 從裁切重做：前面的不動；分段在裁切後面，所以頭重新訓練
         code, _ = self.go("--blender", "blender", "--redo", "裁切")
-        self.assertEqual((code, len(self.trained), len(self.calls), len(self.built)), (0, 3, 2, 8))
+        self.assertEqual((code, [Path(t[0]).name for t in self.trained[5:]], len(self.calls), len(self.built)), (0, ["head"], 2, 8))
+        self.assertTrue(json.loads((w / "report.json").read_text(encoding="utf-8"))["分段"]["頭"]["做"])
 
     def test_runs_tools_directly_and_reports_a_failed_one(self):
         # COLMAP 的 Windows 版：bin/colmap.exe 旁邊有 plugins/，原本由 COLMAP.bat 設的變數要自己設
@@ -492,7 +504,7 @@ class Run(unittest.TestCase):
         code, said = self.go("--input", "繞拍", src="太少")                 # 只有 8 張本來會當成「照片」；這裡明講是繞拍，才會進拍攝檢查
         self.assertEqual(code, 1)
         self.assertIn("停在「挑畫面」", said)
-        self.assertIn("至少要 60 張", said)
+        self.assertIn("至少要 20 張", said)
         self.assertEqual((self.calls, json.loads((self.d / "w" / "run.json").read_text(encoding="utf-8"))["done"]), ([], ["補角度"]))
         code, said = self.go()                                       # 同一個工作資料夾換了來源
         self.assertEqual(code, 2)

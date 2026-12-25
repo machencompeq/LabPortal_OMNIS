@@ -84,10 +84,13 @@ def pad_small_images(images: Path) -> int:
     return n
 
 
-def command(brush: str, data: Path, out: Path, steps: int, start: int, max_res: int, max_splats: int = 0) -> list[str]:
+DENSE = ["--growth-grad-threshold", "0.00002", "--growth-select-fraction", "0.2"]        # 點長得快一點（預設 0.00004、0.1）。頭用：同樣 10,000 步，細紋理從 54% 變 66%
+
+
+def command(brush: str, data: Path, out: Path, steps: int, start: int, max_res: int, max_splats: int = 0, dense: bool = False) -> list[str]:
     cmd = [brush, str(data), "--total-steps", str(steps), "--eval-split-every", "8", "--eval-every", str(steps), "--eval-save-to-disk",
            "--export-every", str(max(1000, steps // 6)), "--export-path", str(out), "--max-resolution", str(max_res)]
-    return cmd + (["--max-splats", str(max_splats)] if max_splats else []) + (["--start-iter", str(start)] if start else [])
+    return cmd + (DENSE if dense else []) + (["--max-splats", str(max_splats)] if max_splats else []) + (["--start-iter", str(start)] if start else [])
 
 
 def run(cmd: list[str], out: Path, lease: dict | None, probe=vram_mib, limit_s: float = LIMIT_S, tick: float = 5.0, vram_limit: int | None = None) -> dict:
@@ -132,6 +135,7 @@ def main(argv=None, lease_fn=None) -> int:
     ap.add_argument("--start", type=int, default=0, help="從第幾步接著跑")
     ap.add_argument("--max-resolution", type=int, default=1920)
     ap.add_argument("--max-splats", type=int, default=0, help="點數上限；0 是用訓練工具的預設")
+    ap.add_argument("--dense", action="store_true", help="點長得快一點，細節比較多，練得比較慢")
     ap.add_argument("--vram-limit-mib", type=int, default=-1, help="顯存用到這個數字就停；-1 是自動（總顯存減 300），0 是不管")
     ap.add_argument("--need-mib", type=int, default=0, help="要借多少顯存；0 是照解析度自動")
     ap.add_argument("--wait", type=float, default=900, help="最多等顯卡幾秒")
@@ -164,7 +168,7 @@ def main(argv=None, lease_fn=None) -> int:
             if limit < 0:
                 total = vram_total_mib()
                 limit = total - HEADROOM_MIB if total else 0
-            stats = run(command(brush, data, out, a.steps, a.start, a.max_resolution, a.max_splats), out, lease, vram_limit=limit or None)
+            stats = run(command(brush, data, out, a.steps, a.start, a.max_resolution, a.max_splats, a.dense), out, lease, vram_limit=limit or None)
     except gpu_guard.Busy as e:
         print(e)
         return 8 if isinstance(e, gpu_guard.Short) else 4

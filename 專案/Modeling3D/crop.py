@@ -165,7 +165,8 @@ def upright(o: dict) -> np.ndarray:
     return np.stack([np.cross(y, z), y, z])
 
 
-def crop(data: Path, source: Path | None = None, seen: float = SEEN, blob: float = BLOB, grid: int = GRID) -> dict:
+def crop(data: Path, source: Path | None = None, seen: float = SEEN, blob: float = BLOB, grid: int = GRID, ball: tuple | None = None) -> dict:
+    """ball =（中心, 半徑）：只要這顆球裡面的（頭的細節模型用）。頭的畫面常常只拍到一部分的頭，不能用「每張都拍得到」來判斷。"""
     out = data / "out"
     if source is None:
         found = sorted(out.glob("export_*.ply"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
@@ -183,9 +184,13 @@ def crop(data: Path, source: Path | None = None, seen: float = SEEN, blob: float
         share, count = on_body_share(xyz, images, cams, alpha)
         in_view = (count >= max(3, MIN_SEEN * len(alpha))) & (share >= ON_BODY)
         how = "去背"
+    elif ball:
+        in_view, how = np.ones(len(xyz), bool), "範圍"
     else:
         in_view = seen_share(xyz, far_half(images), cams) >= seen
         how = "拍攝範圍"
+    if ball:
+        in_view &= np.linalg.norm(xyz - np.asarray(ball[0], np.float32), axis=1) <= ball[1]
     if in_view.sum() < 10:
         raise SystemExit("沒有任何一塊落在人身上。先看去背的結果對不對" if alpha else "沒有任何一塊是每張畫面都拍到的。拍的時候人要一直在畫面中間")
     o = C.orbit(images)

@@ -158,10 +158,10 @@ def subject(b, path):
     return o
 
 
-def turntable(sc, o, box, n, out, width, height):
-    """人像繞著自己的中心轉一圈，算 n 張。相機、燈、背景都不動。每算完一張交回一次。"""
+def turntable(sc, o, center, n, out, width, height):
+    """人像繞著 center（x, y）轉一圈，算 n 張。相機、燈、背景都不動。每算完一張交回一次。"""
     pivot = bpy.data.objects.new("轉盤", None)
-    pivot.location = (box["center"][0], box["center"][1], 0)
+    pivot.location = (center[0], center[1], 0)
     sc.collection.objects.link(pivot)
     bpy.context.view_layer.update()
     o.parent, o.matrix_parent_inverse = pivot, pivot.matrix_world.inverted()
@@ -264,7 +264,7 @@ def main(argv=None):
     cam.location = c["location"]
     cam.rotation_euler = (mathutils.Vector(c["look_at"]) - cam.location).to_track_quat("-Z", "Y").to_euler()
     cam.data.lens, cam.data.sensor_fit, cam.data.sensor_height = c["lens_mm"], "VERTICAL", FILM_H
-    cam.data.dof.use_dof, cam.data.dof.focus_distance, cam.data.dof.aperture_fstop = True, c["focus_m"], c["fstop"]
+    cam.data.dof.use_dof, cam.data.dof.focus_distance, cam.data.dof.aperture_fstop = c["fstop"] > 0, c["focus_m"], c["fstop"] or 8.0       # 0 是不開景深
     bpy.context.view_layer.update()
     measured = []
     for b in lay["boxes"]:
@@ -286,7 +286,8 @@ def main(argv=None):
         bpy.ops.render.render(write_still=True)
         yield "特寫算好了"
     if a.turntable:
-        yield from turntable(sc, made["subject"], next(b for b in lay["boxes"] if b["name"] == "subject"), a.turntable, out, a.turn_width, max(2, round(a.turn_width / a.aspect)))
+        center = c.get("pivot") or next(b for b in lay["boxes"] if b["name"] == "subject")["center"][:2]
+        yield from turntable(sc, made["subject"], center, a.turntable, out, a.turn_width, max(2, round(a.turn_width / a.aspect)))
     print("擺好了：", len(measured), "樣東西")
 
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "designs" / "omnis-ui"
-VOX, ADMIN, PORTAL = "專案/VoxLink/", "專案/OmnisAdmin/omnis_admin/static/", "portal/"
+VOX, ADMIN, PORTAL, M3D = "專案/VoxLink/", "專案/OmnisAdmin/omnis_admin/static/", "portal/", "專案/Modeling3D/"
 
 # 張號: (名稱, 放代號的檔案, 要引用 omnis.css 的頁面, 代號, 不該再出現的舊外框)
 WORK = {
@@ -29,6 +29,7 @@ WORK = {
     5: ("應用介紹頁", [PORTAL + "llm/index.html", PORTAL + "vox/index.html"], [PORTAL + "llm/index.html", PORTAL + "vox/index.html"],
         ["llm", "llm-status", "llm-download", "llm-help", "vox-status", "vox-help"], []),
     6: ("對話", [PORTAL + "chat.js"], [], ["chat"], []),
+    7: ("3D 建模", [M3D + "web.html", M3D + "web.js"], [M3D + "web.html"], ["m3d", "m3d-new", "m3d-job", "m3d-one", "m3d-check"], []),
 }
 COPIES = [VOX + "omnis.css", ADMIN + "omnis.css", PORTAL + "omnis.css"]
 

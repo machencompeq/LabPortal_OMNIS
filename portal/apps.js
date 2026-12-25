@@ -112,10 +112,10 @@ window.OMNIS_APPS = [
     confidential: false, updated: "2026-12-24", note: "題庫與教材有版權，不進 git；只限校內", content: "content/LEARNING-07.js?v=20261224a" },
 
   { id: "LEARNING-08", cat: "LEARNING", name: "3D 建模",
-    brief: "3D 模型的原始檔、匯出檔、貼圖、算好的圖和產生腳本放在同一處，保留每一版",
-    status: "開發中", owner: "", url: "",
-    tags: ["3D", "建模", "Blender", "模型", "算圖", "版本"], deps: ["LEARNING-06"],
-    confidential: false, updated: "2026-12-24", note: "模型大檔和下載的素材不進 git；只限校內", content: "content/LEARNING-08.js?v=20261224e" },
+    brief: "從手機相簿上傳繞著人拍的照片，做成可以轉 360 度看的 3D 人像，每一版都留著",
+    status: "運作中", owner: "", url: "https://omnis.140-115-82-165.sslip.io/m3d/",
+    tags: ["3D", "建模", "Blender", "人像", "模型", "算圖", "版本"], deps: ["LEARNING-06"],
+    confidential: false, updated: "2026-12-25", note: "照片和模型只放在顯卡主機；只限校內，要登入金鑰", content: "content/LEARNING-08.js?v=20261225a" },
 
   /* ── WEBAPP ────────────────────────────────────────────────────── */
   { id: "WEBAPP-01", cat: "WEBAPP", name: "SDGS",

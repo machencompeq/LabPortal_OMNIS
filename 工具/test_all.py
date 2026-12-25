@@ -33,7 +33,7 @@ SUITES = [
     ("EEClass 課程包",                     "EEClass/pack",          ["pytest", "-q", "tests"],                    "requirements.txt"),
     ("整合後台",                           "OmnisAdmin",            ["pytest", "tests"]      ,                    "requirements.txt"),
     ("VoxLink",                            "VoxLink",               ["pytest", "-q", "tests"],                    "requirements-server.txt"),
-    ("3D 建模：場景、訓練外殼",            "Modeling3D",            ["unittest", "discover", "-s", "tests"],      None),
+    ("3D 建模",                            "Modeling3D",            ["unittest", "discover", "-s", "tests"],      "host/requirements.txt"),
 ]
 
 
