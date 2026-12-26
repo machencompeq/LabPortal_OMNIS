@@ -11,7 +11,7 @@
 照片路的「補角度」是一支外掛的工具（要顯卡），流程這樣叫它：
     <工具> --photos <照片資料夾> --out <輸出資料夾> --views <張數> --body <全身|半身>
 它要寫出 images/*.png、sparse/0/（COLMAP 格式、沒有鏡頭變形）、anchors.json（[{"photo": 照片檔名, "frame": 跟它同一個取景的那一格}]）。
-也可以多給 sheet.jpg（照片、去背以後、它畫的樣子並排）和 missed.json（哪些角度沒畫成），會放到網頁上。
+也可以多給 sheet.jpg（照片、去背以後、它畫的樣子並排）、missed.json（哪些角度沒畫成）、beauty.json 和 beauty.jpg（照片拍得到的地方它改了多少），會放到網頁上。
 host/toy_generator.py 是一支假的（不管給什麼都交出一顆猴子頭），只拿來試流程接不接得起來。
 
 畫面和相機已經用別的工具做好的話：
@@ -20,13 +20,13 @@ host/toy_generator.py 是一支假的（不管給什麼都交出一顆猴子頭�
 --anchor：把真照片當成最清楚、份量最重的一張放進訓練（可以給好幾次）。它要跟其中一格是同一個取景，解析度可以高很多。
           給了 --anchor，畫面也是全部照用、不挑；沒給 --sparse 的話相機位置由 COLMAP 算。
 
-步驟：補角度 → 挑畫面 → 相機位置 → 去背 → 錨點 → 訓練 → 裁切 → 分段 → 比分 → 算圖 → 疊圖 → 成果頁
+步驟：補角度 → 網格 → 挑畫面 → 相機位置 → 去背 → 錨點 → 訓練 → 裁切 → 分段 → 比分 → 算圖 → 疊圖 → 成果頁
 做完的步驟記在 <工作資料夾>/run.json。中斷後再跑同一行，會從沒做完的那一步接著做；要從某一步重做：--redo <步驟名>。
 數字在 <工作資料夾>/report.json，給人看的那一頁是 <工作資料夾>/out/成果.html（用瀏覽器打開）。
 
 工作資料夾裡會有：
     photos/        照片路：轉正、重存過的照片
-    gen/           照片路：生成工具補出來的畫面和相機
+    gen/           照片路：生成工具補出來的畫面和相機。gen/mesh/ 是網格、髮絲、貼圖、照片的光
     frames/        挑出來的畫面
     colmap/        COLMAP 的工作區
     undistorted/   校正鏡頭變形後的畫面和相機
@@ -34,7 +34,7 @@ host/toy_generator.py 是一支假的（不管給什麼都交出一顆猴子頭�
     tiles/         把 train/ 切成小塊（tiles.py），給訓練工具看的。這裡不能放別的模型檔
     anchor/        有真照片當錨點時：轉正、去背後的真照片
     parts/         全身分段：每一段自己的訓練資料和成品
-    out/           訓練成品、裁好的人（subject.ply）、各段的細節模型（parts/）、比分（compare/）、算圖（render/）、疊圖（overlay/）、照片跟補出來的樣子並排（gen/）、成果.html
+    out/           Blender 裡的人（person/person.blend）、訓練成品、裁好的人（subject.ply）、各段的細節模型（parts/）、比分（compare/）、算圖（render/）、疊圖（overlay/）、照片跟補出來的樣子並排（gen/）、成果.html
 
 顯卡：去背、訓練、算圖各自借，一次只做一件、做完馬上還（顯卡仲裁器一小時會收回）。仲裁器沒開時照舊規則自己看（gpu_guard.py）。
 訓練從這批畫面能用的最高解析度開始；顯存快滿、中途當掉或別的程式佔著顯存，就自動降一級從頭跑。最後用了哪一級、為什麼降，記在 report.json。
@@ -73,6 +73,7 @@ import even  # noqa: E402
 import gpu_guard  # noqa: E402
 import head  # noqa: E402
 import locate  # noqa: E402
+import few_geo  # noqa: E402
 import matte  # noqa: E402
 import overlay  # noqa: E402
 import parts  # noqa: E402
@@ -93,8 +94,12 @@ PART_FRAME = 1.2                                   # 各段的轉盤：畫面上
 PART_VIEWS = 4                                     # 各段拿幾張近拍來疊圖
 MANY = 20                                          # 圖片有這麼多張以上就當成繞著拍的；比這少當成「照片」，要先補角度
 GEN_VIEWS = 48                                     # 補角度時請生成工具交幾張
-GEN_MIB = 10000                                    # 補角度借多少顯存。2026-12-26 量的：最高用到 9,492 MiB（畫四面圖那一段）
-GEN_MINUTES = 55                                   # 補角度最多做幾分鐘（顯卡仲裁器一小時會收回）
+GEN_MIB = 13000, 10000, 8000                       # 補角度借多少顯存，借不到就試下一個。越多越快：放不下的部分留在主記憶體，輪到才搬
+GEN_MINUTES = 55                                   # 補角度借一次顯卡最多做幾分鐘（顯卡仲裁器一小時會收回）。做不完就先還，再借一次接著做
+GEN_AGAIN = 75                                     # 工具說「時間到了，還沒做完，做到一半的放在 gen/kept」的結束碼
+READ_MIB = 6_500                                   # 量五官和分區（read_net.py）借多少顯存。2026-12-26 量的：PyTorch 最多佔 5,676，CUDA 自己另外要 600
+MESH_MIB = 9_000                                   # 做網格（mesh.py）借多少顯存
+MESH_TURN = 36                                     # 網格人的轉盤一圈幾張：整個人一圈、頭一圈
 IMG = tuple(sorted(capture_check.PHOTO))
 VIDEO = (".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm")
 
@@ -170,38 +175,106 @@ def filling(a, w: Path, rep: dict) -> None:
         except OSError as e:
             raise Stop(f"第 {i + 1} 張照片打不開（{f.name}）：{e}") from e
     cmd = generator(a) + ["--photos", str(shots), "--out", str(gen), "--views", str(a.gen_views), "--body", a.body]
-    shutil.rmtree(gen, ignore_errors=True)
+    kept, code, seen = gen / "kept", GEN_AGAIN, None
+    if a.redo == "補角度" or not kept.is_dir():                         # kept 是上次做到一半的，工具自己會看能不能接；指名從這一步重做就不接
+        shutil.rmtree(gen, ignore_errors=True)
     print(f"請生成工具從 {len(sizes)} 張照片補出 {a.gen_views} 張環繞畫面", flush=True)
-    with gpu(a, "3D 人像：補角度", a.gen_vram_mib) if a.gen_vram_mib > 0 else contextlib.nullcontext():
-        try:
-            with open(w / "gen.log", "ab") as log:
-                code = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, OMNIS_M3D_HOME=str(a.home), PYTHONUTF8="1", PYTHONIOENCODING="utf-8"),
-                                      timeout=a.gen_minutes * 60).returncode     # 紀錄一律用 UTF-8 寫，交接單才讀得懂
-        except subprocess.TimeoutExpired:
-            raise Stop(f"補角度做了 {a.gen_minutes:.0f} 分鐘還沒做完，先停下來。紀錄在 gen.log") from None
-        except OSError as e:
-            raise Stop(f"補角度的工具叫不起來：{e}") from e
+    while code == GEN_AGAIN:
+        with gpu(a, "3D 人像：補角度", a.gen_vram_mib, *(n for n in GEN_MIB if n < a.gen_vram_mib)) if a.gen_vram_mib > 0 else contextlib.nullcontext():
+            try:
+                with open(w / "gen.log", "ab") as log:
+                    code = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=a.gen_minutes * 60,          # 紀錄一律用 UTF-8 寫，交接單才讀得懂
+                                          env=dict(os.environ, OMNIS_M3D_HOME=str(a.home), OMNIS_M3D_MINUTES=str(a.gen_minutes - 1), OMNIS_GPU_MIB=str(getattr(a, "lent", "")), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")).returncode
+            except subprocess.TimeoutExpired:
+                raise Stop(f"補角度做了 {a.gen_minutes:.0f} 分鐘還沒做完，先停下來。紀錄在 gen.log") from None
+            except OSError as e:
+                raise Stop(f"補角度的工具叫不起來：{e}") from e
+        if code == GEN_AGAIN:
+            now = {(p.name, p.stat().st_mtime_ns) for p in kept.glob("*")}
+            if now == seen or not now:
+                raise Stop("補角度借了一次顯卡，一張都來不及做完。把每次的時間加長（--gen-minutes），或等顯卡比較空的時候再跑")
+            seen = now
+            print("補角度做到一半時間到了，先把顯卡還回去，再借一次接著做", flush=True)
     if code:
         raise Stop(f"補角度的工具沒有跑完（結束碼 {code}），紀錄在 gen.log")
     got = sorted((gen / "images").glob("*.png")) if (gen / "images").is_dir() else []
     if C.find_sparse(gen) is None or len(got) < 8:
         raise Stop("補角度的工具跑完了，但沒有交出畫面和相機（要有 images/*.png 至少 8 張，和 sparse/0/）。紀錄在 gen.log")
+    shutil.rmtree(kept, ignore_errors=True)
     rep["補角度"] = {"照片": len(sizes), "照片大小": sizes, "補了幾張": len(got), **drawn(w)}
 
 
+def meshing(a, w: Path, rep: dict) -> None:
+    """補好的人做成一張網格（mesh.py）、長出髮絲（hair.py）、放進 Blender 照著照片把顏色修到一樣（blender_person.py）。
+    成品是 out/person/person.blend，也是 Claude 雕頭的起點；網頁上多兩圈轉盤。後面的訓練用不到它，做不成就寫明原因，流程照常。"""
+    gen, mesh, out, log = w / "gen", w / "gen" / "mesh", w / "out" / "person", w / "mesh.log"
+    models, python = locate.tool("read", a.home), locate.torch_python()
+    for old in (mesh, out, *(w / "out" / "render" / folder for _, folder in MESH_RINGS)):
+        shutil.rmtree(old, ignore_errors=True)
+    if a.kind != "照片":
+        rep["網格"] = "不用（繞拍還沒有接這一段）"
+        return
+    if not (gen / "model.pkl").is_file() or not models or not python:
+        rep["網格"] = "沒有做（" + ("生成工具沒有留下每張圖的深度" if models and python else "沒有裝看懂人的模型，見 host/install.py --with-few") + "）"
+        return
+    print("把補好的人做成網格", flush=True)
+    try:
+        with gpu(a, "3D 人像：做網格", MESH_MIB):
+            call([python, "-X", "utf8", HERE / "mesh.py", "--model", gen / "model.pkl", "--read", Path(models).parents[1], "--out", mesh], log)
+        call([sys.executable, "-X", "utf8", HERE / "hair.py", "--mesh", mesh / "person.npz", "--out", mesh / "hair.npz"], log)
+        rep["網格"] = {"Blender 檔": None}
+        if a.blender:
+            with on_card(a, "3D 人像：網格放進 Blender", rep) as s:
+                blender_live.run_script(a.blender, "blender_person", ["--mesh", mesh, "--out", out, "--turn", MESH_TURN, "--samples", a.samples, "--max-side", a.overlay_side], session=s, log=log)
+            rep["網格"] = {"Blender 檔": "person/person.blend", **json.loads((out / "person.json").read_text(encoding="utf-8")), "轉盤": mesh_rings(w)}
+    except (Stop, blender_live.LiveError, OSError, ValueError, subprocess.TimeoutExpired) as e:
+        print(f"網格這次沒有做成：{e}", flush=True)
+        rep["網格"] = f"沒有做成：{e}"
+
+
+MESH_RINGS = ("網格：整個人", "mesh"), ("網格：頭", "mesh_head")      # （名稱, out/render/ 底下的資料夾）。Blender 算在 out/person/ 的同名資料夾
+
+
+def mesh_rings(w: Path) -> list[dict]:
+    """網格人的兩圈轉盤：Blender 算的是透明底，墊上攝影棚的灰色再存成網頁用的。先寫一份 views.json，訓練還在跑的時候網頁就看得到。"""
+    from PIL import Image
+    views, render = [], w / "out" / "render"
+    for name, folder in MESH_RINGS:
+        files = sorted((w / "out" / "person" / folder).glob("turn_*.png"))
+        if not files:
+            continue
+        (render / folder).mkdir(parents=True, exist_ok=True)
+        for f in files:
+            with Image.open(f) as im:
+                page = Image.new("RGBA", im.size, (118, 118, 120, 255))
+                page.alpha_composite(im.convert("RGBA"))
+            page.convert("RGB").save(render / folder / f"{f.stem}.jpg", quality=92)
+        shutil.rmtree(files[0].parent, ignore_errors=True)
+        small_frames(render / folder)
+        views.append({"名稱": name, "資料夾": folder, "張數": len(files), "模型": "網格"})
+    if views:
+        (render / "views.json").write_text(json.dumps(views, ensure_ascii=False, indent=1), encoding="utf-8")
+    return views
+
+
 def drawn(w: Path) -> dict:
-    """生成工具自己交代的：哪些角度沒畫成、為什麼（missed.json），和照片、去背以後、它畫的樣子並排的那張圖（sheet.jpg）。沒交代就不寫。
+    """生成工具自己交代的：哪些角度沒畫成、為什麼（missed.json）、照片拍得到的地方它偷偷改了多少（beauty.json），
+    和兩張並排的圖：照片、去背以後、它畫的樣子（sheet.jpg）；照片、它畫的、差在哪、換回照片以後（beauty.jpg）。沒交代就不寫。
 
     照片的內容可能在去背的時候被拿掉（手上的東西），或被繪圖模型改掉（血跡、傷口）。流程不檢查也不補救，只把圖放到 out/ 給人自己看。"""
-    said, dst = {}, w / "out" / "gen" / "sheet.jpg"
+    said, gen, dst = {}, w / "gen", w / "out" / "gen"
     with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
-        rows = [{"哪裡": str(r["where"]), "原因": str(r["why"])} for r in json.loads((w / "gen" / "missed.json").read_text(encoding="utf-8"))]
+        rows = [{"哪裡": str(r["where"]), "原因": str(r["why"])} for r in json.loads((gen / "missed.json").read_text(encoding="utf-8"))]
         said.update({"沒畫成": rows} if rows else {})
-    dst.unlink(missing_ok=True)
-    if (w / "gen" / "sheet.jpg").is_file():
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(w / "gen" / "sheet.jpg", dst)
-        said["並排"] = "gen/sheet.jpg"
+    with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
+        rows = [{"哪裡": str(r["where"]), "挪_毫米": [float(v) for v in r["挪_毫米"]], "顏色_階": [float(v) for v in r["顏色_階"]]} for r in json.loads((gen / "beauty.json").read_text(encoding="utf-8"))]
+        said.update({"美化量": rows} if rows else {})
+    for name, key in (("sheet.jpg", "並排"), ("beauty.jpg", "美化並排")):
+        (dst / name).unlink(missing_ok=True)
+        if (gen / name).is_file():
+            dst.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(gen / name, dst / name)
+            said[key] = f"gen/{name}"
     return said
 
 
@@ -233,12 +306,19 @@ def _step_of(p: Path) -> int:
 
 
 @contextmanager
-def gpu(a, job: str, need_mib: int):
-    try:
-        with gpu_guard.borrow(job, need_mib, a.wait, a.lease_fn, a.no_gate) as lease:
-            yield lease
-    except gpu_guard.Busy as e:
-        raise Stop(str(e)) from e
+def gpu(a, job: str, *sizes: int):
+    """借顯卡。給好幾個大小的話，輪到了但空的顯存不夠時（別的程式開著）就改借下一個；只給自己會省著用的工作。借到多少記在 a.lent。"""
+    for mib, less in zip(sizes, (*sizes[1:], 0)):
+        got = False
+        try:
+            with gpu_guard.borrow(job, mib, a.wait, a.lease_fn, a.no_gate) as lease:
+                got, a.lent = True, mib
+                yield lease
+                return
+        except gpu_guard.Busy as e:
+            if got or not isinstance(e, gpu_guard.Short) or not less:
+                raise Stop(str(e)) from e
+            print(f"{e}。改成省著用（{less} MiB），會慢一點", flush=True)
 
 
 def window(a, rep: dict):
@@ -573,7 +653,7 @@ def anchoring(a, w: Path, rep: dict) -> None:
         raise Stop("沒有任何一張照片對得上補出來的畫面。補角度的工具要在 anchors.json 寫清楚哪一格跟照片是同一個取景")
     ready = w / "anchor" / "src"
     if not cut_out(a, ready, w / "anchor" / "cut"):
-        ready = w / "anchor" / "cut"
+        ready = clean_edges(w / "anchor" / "cut", w / "anchor" / "clean")
     rows = []
     for k, (one, size, first, cam, same) in enumerate(placed):
         names = [("anchor_" if k == 0 else f"anchor{k}_") + f"{i}.png" for i in range(max(0, a.anchor_weight) + 1)]
@@ -584,6 +664,24 @@ def anchoring(a, w: Path, rep: dict) -> None:
                     [(n, first["q"], first["t"]) for n in names])
         rows.append({"真照片": list(size), "對上的畫面": first["name"], "跟那一格的相似度": same, "放了幾份": len(names)})
     rep["錨點"] = {**rows[0], "照片": len(rows), "沒用上": unused, "每張": rows}
+
+
+def clean_edges(src: Path, dst: Path) -> Path:
+    """去背後的真照片，邊緣那一圈還沾著背景的顏色（草地的綠、牆上的影子），份量又最重，模型的邊緣就會多一條黑邊。換成裡面一點的顏色，透明度不動。
+    回傳要拿去訓練的資料夾。驗收還是跟沒改過的（src）比。"""
+    import numpy as np
+    from PIL import Image
+    dst.mkdir(parents=True)
+    for f in src.glob("*.png"):
+        with Image.open(f) as im:
+            a = np.asarray(im.convert("RGBA")).copy()
+        rows, cols = (np.flatnonzero((a[..., 3] > 4).any(k)) for k in (1, 0))
+        if len(rows) and im.mode == "RGBA":
+            at = np.s_[max(0, rows[0] - 8):rows[-1] + 9, max(0, cols[0] - 8):cols[-1] + 9]
+            part = a[at].astype(np.float32) / 255
+            a[at][..., :3] = np.clip(few_geo.tidy(part[..., :3], part[..., 3]) * 255 + .5, 0, 255)
+        Image.fromarray(a if im.mode == "RGBA" else a[..., :3]).save(dst / f.name, compress_level=1)
+    return dst
 
 
 LADDER = [(3840, 2_000_000), (2880, 2_000_000), (2160, 2_000_000), (1920, 2_000_000), (1440, 2_000_000), (1080, 1_000_000)]   # （訓練解析度, 點數上限）。再多的話，點多的那幾塊會算成全黑（2026-12-25 實測 400 萬）
@@ -639,7 +737,7 @@ def _clear(out: Path) -> None:
     (out / "stats.json").unlink(missing_ok=True)
 
 
-FEWEST, EACH, MOST = 10_000, 45, 40_000          # 訓練幾步：最少、每一小塊平均幾步、最多。2026-12-25：223 塊練 10,000 步，沒看過的角度就有 37.6 dB
+FEWEST, EACH, MOST = 30_000, 45, 60_000          # 訓練幾步：最少、每一小塊平均幾步、最多。2026-12-25：223 塊練 10,000 步，沒看過的角度就有 37.6 dB；2026-12-26 負責人定品質優先，最少改成 30,000
 
 
 def enough(pieces: int) -> int:
@@ -665,12 +763,12 @@ def _tidy(w: Path) -> None:
             f.unlink()
 
 
-def _train(a, w: Path, asked: int) -> dict:
+def _train(a, w: Path, asked: int, least: int = 0) -> dict:
     """畫面切成小塊（tiles.py），從這批畫面能用的最高畫質開始訓練。顯存快滿、中途當掉、有畫面算成全黑、或別的程式佔著顯存借不到，
-    就降一級從頭來，直到這台機器裝得下。asked 是使用者指定的步數，0 是照小塊的數量自己決定。回傳要記下來的數字。"""
+    就降一級從頭來，直到這台機器裝得下。asked 是使用者指定的步數，0 是照小塊的數量自己決定。least：點數上限至少給到多少（頭用）。回傳要記下來的數字。"""
     out = w / "out"
     out.mkdir(exist_ok=True)
-    plan = rungs(w / "train" / "images", a.max_resolution)
+    plan = [(r, max(n, least)) for r, n in rungs(w / "train" / "images", a.max_resolution)]
     if a.max_splats:
         plan = [(r, min(n, a.max_splats)) for r, n in plan]
     note = out / "rung.json"
@@ -745,7 +843,8 @@ def _fine_cut(a, pw: Path, side: int) -> None:
     os.replace(cut, imgs)
 
 
-PART_STEPS = 10_000          # 指定了整個人練幾步時，頭和各段最多跟到這麼多步。沒指定就照各自的小塊數量（enough）
+PART_STEPS = 30_000          # 指定了整個人練幾步時，頭和各段最多跟到這麼多步。沒指定就照各自的小塊數量（enough）
+HEAD_SPLATS = 2_000_000      # 頭的模型至少可以長到這麼多點（2026-12-26 品質優先；原本照解析度只給 100 萬）
 
 
 def heading(a, w: Path) -> dict:
@@ -764,7 +863,7 @@ def heading(a, w: Path) -> dict:
     if where is None:
         return {**row, "說明": "找不到臉"}
     steps, raw = a.part_steps or min(a.steps, PART_STEPS), head.originals(w, a.src)
-    mark, note = {"頭": where, "步數": steps, "點長得快": True, "原檔": len(raw)}, pw / "done.json"
+    mark, note = {"頭": where, "步數": steps, "點長得快": True, "原檔": len(raw), "點數至少": HEAD_SPLATS}, pw / "done.json"
     if not (note.exists() and json.loads(note.read_text(encoding="utf-8")).get("設定") == mark):
         if not (pw / "out" / "rung.json").exists():               # 不是接著上次沒訓練完的，就重新準備資料
             shutil.rmtree(pw, ignore_errors=True)
@@ -775,7 +874,7 @@ def heading(a, w: Path) -> dict:
         row["近拍"] = len(list((pw / "train" / "images").glob("*.png")))
         print(f"分段：頭（{row['近拍']} 張畫面，只裁頭那一塊）", flush=True)
         try:
-            got = _train(a, pw, steps)
+            got = _train(a, pw, steps, HEAD_SPLATS)
             crop.crop(pw, ball=(where["中心"], where["半徑"]))
         except (Stop, SystemExit) as e:
             return {**row, "說明": f"頭沒有訓練完，這次先用整個人的模型：{e}"}
@@ -931,7 +1030,7 @@ def pictures(a, w: Path, rep: dict) -> None:
     k, size = _scale(a, w)
     subject, out = str(w / "out" / "subject.ply"), w / "out" / "render"
     kw, still = {"engine": ENGINES[a.engine], "samples": a.samples}, {"engine": ENGINES[a.engine], "samples": a.fine_samples}
-    views, face = [], face_view(w)
+    views, face = list((rep.get("網格") or {}).get("轉盤") or []) if isinstance(rep.get("網格"), dict) else [], face_view(w)
     with on_card(a, "3D 人像算圖：特寫", rep) as s:
         planner.build(planner.studio(size, "close", view=face or HERO[a.body]), out / "close", a.blender, subject=subject, render=True, width=max(a.width, FACE_CLOSE) if face else a.width,
                       aspect=FACE_ASPECT if face else ASPECT[a.body], session=s, **still)
@@ -966,6 +1065,29 @@ def _spread(views: list[dict], n: int) -> list[str]:
     return [views[int(order[int(i)])]["name"] for i in np.linspace(0, len(order), n, endpoint=False)]
 
 
+def reading(a, out: Path, to: Path, sets: list[str]) -> dict:
+    """照片和算圖各看一次（read_net.py）：五官、耳朵、手指的點差幾公釐，臉、頭髮、手、衣服各自的顏色和細節差多少。回傳 {哪一組: 給 overlay.run() 的 extra}。
+    沒裝這一包模型、或沒有看成，就用 MediaPipe 的；也沒裝就不量，流程照常。"""
+    models, python = locate.tool("read", a.home), locate.torch_python()
+    if models and python and sets:
+        jobs = [{"圖": str(f), "存": str(to / sid / side / f"{f.stem}.npz"), "要": ["分區", "點"]} for sid in sets for side in ("photo", "render") for f in sorted((out / sid / side).glob("*.png"))]
+        to.mkdir(parents=True)
+        (to / "jobs.json").write_text(json.dumps(jobs, ensure_ascii=False), encoding="utf-8")
+        print(f"量五官、手指和分區（{len(jobs)} 張）", flush=True)
+        try:
+            with gpu(a, "3D 人像：量五官和分區", READ_MIB):
+                call([python, "-X", "utf8", HERE / "read_net.py", to / "jobs.json", "--models", Path(models).parents[1]], to / "read.log")
+            import read_net
+            return {sid: read_net.overlay_extra(to / sid) for sid in sets}
+        except Stop as e:
+            print(f"五官和分區這次沒有量到：{e}", flush=True)
+    try:
+        import face_points
+        return dict.fromkeys(sets, face_points.overlay_extra(a.home))
+    except ImportError:
+        return {}
+
+
 def overlaying(a, w: Path, rep: dict) -> None:
     """疊圖驗收：從「拍照時的那幾台相機」把模型再算一次，跟原照片疊在一起量位移、外框、顏色、細節。"""
     out = w / "out" / "overlay"
@@ -990,19 +1112,14 @@ def overlaying(a, w: Path, rep: dict) -> None:
     for p in _parts(w):
         close = set(plan["分段"][p["名稱"]]["畫面"]) if plan else set()
         sets.append((p["代號"], p["名稱"] + "（細節）", p["ply"], _spread([v for v in real if v["name"] in close], PART_VIEWS)))
-    try:
-        import face_points
-        extra = face_points.overlay_extra(a.home)   # 有裝特徵點模型時：多量特徵點誤差，並分成臉、頭髮、手、身體各算一次
-    except ImportError:
-        extra = None
-    rows = []
+    shutil.rmtree(w / "read", ignore_errors=True)
+    rows, sets = [], [s for s in sets if s[3]]
     for sid, label, ply, picked in sets:
-        if not picked:
-            continue
         d = out / sid
         (d / "photo").mkdir(parents=True)
         for n in picked:
-            shutil.copyfile(w / "train" / "images" / n, d / "photo" / Path(n).name)
+            true = w / "anchor" / "cut" / n.replace("_0.png", ".png")                                # 真照片跟原本的比，不跟清過邊緣的那一份比
+            shutil.copyfile(true if C.is_anchor(n) and true.is_file() else w / "train" / "images" / n, d / "photo" / Path(n).name)
         argv = ["--subject", ply, "--sparse", sp, "--names", ",".join(picked), "--out", d / "render", "--max-side", a.overlay_side,
                 "--engine", ENGINES[a.engine], "--samples", a.fine_samples]
         with on_card(a, f"3D 人像疊圖：{label}", rep) as s:
@@ -1010,7 +1127,18 @@ def overlaying(a, w: Path, rep: dict) -> None:
                 blender_live.run_script(a.blender, "blender_views", argv, session=s, log=d / "blender.log")
             except (blender_live.LiveError, OSError, subprocess.TimeoutExpired) as e:
                 raise Stop(f"從照片的相機算圖沒有跑完：{e}") from e
-        r = overlay.run(d / "photo", d / "render", d, extra=extra)
+    person = sorted((w / "out" / "person").glob("photo_*.png"))
+    if person:                                                                                      # 網格人從同一台相機算的，「網格」那一步已經算好
+        for side, files in (("photo", [w / "gen" / "mesh" / "photos" / f.name for f in person]), ("render", person)):
+            (out / "mesh" / side).mkdir(parents=True)
+            for f in files:
+                shutil.copyfile(f, out / "mesh" / side / f.name)
+        sets.append(("mesh", "網格", None, [f.name for f in person]))
+    true = [sid for sid, *_ in sets if a.kind != "照片" or sid in ("whole", "mesh")]                # 照片路的細節段是跟補出來的畫面比，那不是真的，不用量五官
+    extra = reading(a, out, w / "read", true)
+    for sid, label, ply, picked in sets:
+        d = out / sid
+        r = overlay.run(d / "photo", d / "render", d, extra=extra.get(sid))
         rows.append({"代號": sid, "名稱": label, "張數": r["張數"], "過關": r["過關"], "總結": r["總結"], "最差": r["最差"]})
     if not rows or not rows[0]["張數"]:
         raise Stop("沒有任何一張照片可以拿來疊圖")
@@ -1025,7 +1153,7 @@ def paging(a, w: Path, rep: dict) -> None:
 
 
 ENGINES = {"eevee": "BLENDER_EEVEE", "cycles": "CYCLES"}
-STEPS = [("補角度", filling), ("挑畫面", frames), ("相機位置", cameras), ("去背", matting), ("錨點", anchoring), ("訓練", training), ("裁切", cropping), ("分段", detailing),
+STEPS = [("補角度", filling), ("網格", meshing), ("挑畫面", frames), ("相機位置", cameras), ("去背", matting), ("錨點", anchoring), ("訓練", training), ("裁切", cropping), ("分段", detailing),
          ("比分", comparing), ("算圖", rendering), ("疊圖", overlaying), ("成果頁", paging)]
 
 
@@ -1044,8 +1172,8 @@ def parser(names: list[str]) -> argparse.ArgumentParser:
                     help=f"來源怎麼用。自動：影片和 {MANY} 張以上的照片直接重建（繞拍），比這少的當成照片、先補角度。也可以自己指定")
     ap.add_argument("--generator", help="照片路補角度用的生成工具（.py 或執行檔）。不給就用裝好的那一個")
     ap.add_argument("--gen-views", type=int, default=GEN_VIEWS, help="補角度時要幾張環繞畫面")
-    ap.add_argument("--gen-vram-mib", type=int, default=GEN_MIB, help="補角度要借多少顯存；0 是不借（生成工具不用顯卡時）")
-    ap.add_argument("--gen-minutes", type=float, default=GEN_MINUTES, help="補角度最多做幾分鐘")
+    ap.add_argument("--gen-vram-mib", type=int, default=GEN_MIB[0], help="補角度要借多少顯存；0 是不借（生成工具不用顯卡時）")
+    ap.add_argument("--gen-minutes", type=float, default=GEN_MINUTES, help="補角度借一次顯卡最多做幾分鐘")
     ap.add_argument("--out", required=True, help="工作資料夾")
     ap.add_argument("--home", help="工具裝在哪裡（host/install.py 裝的地方）。不給就用預設位置")
     ap.add_argument("--colmap", help="colmap 執行檔。不給就用裝好的那一個；有給 --sparse 就不用")
@@ -1067,8 +1195,8 @@ def parser(names: list[str]) -> argparse.ArgumentParser:
     ap.add_argument("--part-steps", type=int, default=0, help="頭和各段的細節模型訓練幾步；0 是自動：照各自的畫面有多少")
     ap.add_argument("--blender-mode", choices=["live", "background"], default="live", help="live：開著視窗，看得到（預設）。background：不開視窗，給排程用")
     ap.add_argument("--keep-open", action="store_true", help="做完後模型留在 Blender 視窗裡給你轉著看。會一直佔著顯存，別人要用顯卡前要關掉")
-    ap.add_argument("--engine", choices=list(ENGINES), default="eevee", help="Blender 用哪一種算法。試跑時 eevee 比較接近訓練工具的樣子；cycles 有顯卡會自動用顯卡")
-    ap.add_argument("--samples", type=int, default=256, help="轉盤每張圖取樣幾次。越多越乾淨、越慢")
+    ap.add_argument("--engine", choices=list(ENGINES), default="cycles", help="Blender 用哪一種算法。cycles 比較準：耳朵、脖子、髮絲 eevee 是糊的（2026-12-26 比過）；eevee 快兩倍左右")
+    ap.add_argument("--samples", type=int, default=128, help="轉盤每張圖取樣幾次。越多越乾淨、越慢；128 次跟 512 次的分數幾乎一樣")
     ap.add_argument("--fine-samples", type=int, default=1024, help="特寫和疊圖驗收的圖取樣幾次。取樣少，細紋理會被雜點蓋住：256 次時跟訓練工具算的只有 0.59 像，1024 次 0.80")
     ap.add_argument("--turntable", type=int, default=72, help="360 度轉盤每一圈算幾張")
     ap.add_argument("--turn-width", type=int, default=1200, help="轉盤圖的寬度（像素）")

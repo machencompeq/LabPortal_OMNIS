@@ -102,8 +102,18 @@ class Flow(unittest.TestCase):
 
     def views(self, blender, script, argv, session=None, log=None, timeout=3600):
         argv = [str(v) for v in argv]
-        out, names = Path(argv[argv.index("--out") + 1]), argv[argv.index("--names") + 1].split(",")
+        out = Path(argv[argv.index("--out") + 1])
         out.mkdir(parents=True, exist_ok=True)
+        if script == "blender_person":                               # 網格人：.blend、從照片的相機算的一張、兩圈轉盤
+            (out / "person.blend").write_bytes(b"BLENDER")
+            (out / "person.json").write_text(json.dumps({"照片": ["photo_00.png"], "每一輪差幾階": [{"臉": 5.0}, {"臉": 1.0}]}, ensure_ascii=False), encoding="utf-8")
+            shutil.copyfile(Path(argv[argv.index("--mesh") + 1]) / "photos" / "photo_00.png", out / "photo_00.png")
+            for ring in ("mesh", "mesh_head"):
+                (out / ring).mkdir()
+                for i in range(int(argv[argv.index("--turn") + 1])):
+                    Image.new("RGBA", (30, 40), (200, 0, 0, 255 if ring == "mesh" else 0)).save(out / ring / f"turn_{i:03d}.png")
+            return ""
+        names = argv[argv.index("--names") + 1].split(",")
         for n in names:
             shutil.copyfile(out.parents[3] / "train" / "images" / n, out / (Path(n).stem + ".png"))
         self.viewed.append(names)
@@ -114,7 +124,7 @@ class Flow(unittest.TestCase):
         @contextlib.contextmanager
         def lease_fn(job, need, wait, project=""):
             self.leased.append((job, need))
-            yield {"ok": True} if lease is None else lease
+            yield {"ok": True} if lease is None else lease(need) if callable(lease) else lease
         @contextlib.contextmanager
         def live(a, w, rep):
             self.instant.append((w / "out" / "subject.ply").is_file())
@@ -171,7 +181,7 @@ class PhotoRoute(Flow):
         self.assertEqual((rep["設定"]["來源"], rep["設定"]["張數"], rep["補角度"]), ("照片", 1, {"照片": 1, "照片大小": [[toy.W * 3, toy.H * 3]], "補了幾張": 24}))
         seen = json.loads((w / "gen" / "seen.json").read_text(encoding="utf-8"))                # 生成工具收到的：照片改過名、張數、身體範圍、工具資料夾
         self.assertEqual(seen, {"photos": ["p00.png"], "views": "24", "body": "半身", "home": str(self.d / "home")})
-        self.assertEqual(self.leased[0], ("3D 人像：補角度", U.GEN_MIB))                         # 補角度要先借顯卡
+        self.assertEqual(self.leased[0], ("3D 人像：補角度", U.GEN_MIB[0]))                         # 補角度要先借顯卡
         self.assertEqual({k: rep["錨點"][k] for k in ("對上的畫面", "放了幾份", "拿去學的份數", "照片", "沒用上")}, {"對上的畫面": "0000.png", "放了幾份": 8, "拿去學的份數": 7, "照片": 1, "沒用上": 0})
         names = sorted(f.name for f in (w / "train" / "images").glob("*.png"))
         self.assertEqual(names, [f"{i:04d}.png" for i in range(24)] + [f"anchor_{i}.png" for i in range(8)])
@@ -216,8 +226,132 @@ class PhotoRoute(Flow):
         rep = json.loads((w / "report.json").read_text(encoding="utf-8"))["補角度"]
         self.assertEqual((rep["沒畫成"], rep["並排"]), ([{"哪裡": "左後方 135 度", "原因": "輪廓不合"}], "gen/sheet.jpg"))
         self.assertEqual((w / "out" / "gen" / "sheet.jpg").read_bytes(), (w / "gen" / "sheet.jpg").read_bytes())
+        (w / "gen" / "beauty.json").write_text(json.dumps([{"where": "頭，正面", "name": "頭+000", "挪_毫米": [.8, 2.1], "顏色_階": [6.5, 20], "照片一個像素": 3.2}]), encoding="utf-8")       # 它在照片拍得到的地方改了多少
+        (w / "gen" / "beauty.jpg").write_bytes(b"jpg")
+        rep = U.drawn(w)
+        self.assertEqual((rep["美化量"], rep["美化並排"]), ([{"哪裡": "頭，正面", "挪_毫米": [.8, 2.1], "顏色_階": [6.5, 20.0]}], "gen/beauty.jpg"))
         shutil.rmtree(w / "gen")                                                                 # 換一次重做、生成工具什麼都沒交代：舊的圖不能留著
         self.assertEqual((U.drawn(w), (w / "out" / "gen" / "sheet.jpg").exists()), ({}, False))
+
+    def test_filling_makes_do_with_less_memory_when_another_program_holds_the_card(self):
+        """別人開著 Blender 佔著顯存：借不到 13 GB 就改借 10 GB、8 GB 省著用，不是停下來，也跟工具說只借到這麼多。連 8 GB 都沒有、或是在排隊等不到，才停。"""
+        (self.d / "gen.py").write_text(GEN + '\nimport os\nPath(a.out, "lent.txt").write_text(os.environ["OMNIS_GPU_MIB"], encoding="utf-8")\n', encoding="utf-8")
+        short = lambda most: lambda need: {"ok": True} if need <= most else {"ok": False, "reason": f"顯存不夠：剩 {most} MiB < 需要 {need} MiB"}          # noqa: E731
+        code, said = self.go(self.d / "正面.png", "--generator", self.d / "gen.py", "--body", "半身", lease=short(8200))
+        self.assertEqual(code, 0, said)
+        self.assertEqual([n for j, n in self.leased if "補角度" in j], [13000, 10000, 8000])
+        self.assertIn("改成省著用（8000 MiB）", said)
+        self.assertEqual((self.d / "w" / "gen" / "lent.txt").read_text(encoding="utf-8"), "8000")
+        for lease, tried, why in ((short(5000), 3, "剩 5000 MiB"), ({"ok": False, "reason": "等了 900 秒，前面還有人"}, 1, "前面還有人")):
+            self.leased.clear()
+            code, said = self.go(self.d / "正面.png", "--generator", self.d / "gen.py", "--body", "半身", "--redo", "補角度", lease=lease)
+            self.assertEqual((code, len(self.leased)), (1, tried), said)
+            self.assertIn(why, said)
+
+    def test_filling_that_runs_out_of_time_gives_the_card_back_and_goes_on_from_there(self):
+        """顯卡一次最多借一小時。工具說時間到了：先還，再借一次，做到一半的還在；一張都做不完才停。指名從這一步重做，就不接上次的。"""
+        slow = '\nimport os, sys\nk = Path(a.out, "kept")\nk.mkdir(exist_ok=True)\nn = len(list(k.glob("*")))\nprint("第", n, "次", os.environ["OMNIS_M3D_MINUTES"])\n'
+        tool, GEN = self.d / "gen.py", globals()["GEN"].replace("a.out)\n", "a.out, dirs_exist_ok=True)\n", 1)
+        tool.write_text(GEN + slow + 'if n < 2:\n    (k / str(n)).write_text("x")\n    sys.exit(75)\n', encoding="utf-8")
+        code, said = self.go(self.d / "正面.png", "--generator", tool, "--body", "半身", "--gen-minutes", "30")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(sum("補角度" in j for j, _ in self.leased), 3, self.leased)
+        self.assertEqual(said.count("先把顯卡還回去，再借一次接著做"), 2, said)
+        self.assertIn("第 1 次 29.0", (self.d / "w" / "gen.log").read_text(encoding="utf-8"))
+        self.assertFalse((self.d / "w" / "gen" / "kept").exists())                               # 做完就清掉，佔很大
+        tool.write_text(GEN + slow + 'if n < 1:\n    (k / str(n)).write_text("x")\nsys.exit(75 if n else 9)\n', encoding="utf-8")
+        self.leased.clear()
+        code, said = self.go(self.d / "正面.png", "--generator", tool, "--body", "半身", "--redo", "補角度")
+        self.assertEqual((code, len(self.leased)), (1, 1), said)                                # 沒做完就壞了：做到一半的留著
+        code, said = self.go(self.d / "正面.png", "--generator", tool, "--body", "半身")
+        self.assertEqual((code, len(self.leased)), (1, 3), said)                                # 從留著的接（所以是第 1 次，不是第 0 次），兩次都沒有新的東西就停
+        self.assertIn("一張都來不及做完", said)
+        tool.write_text(GEN + slow + 'sys.exit(0 if n == 0 else 8)\n', encoding="utf-8")
+        code, said = self.go(self.d / "正面.png", "--generator", tool, "--body", "半身", "--redo", "補角度")
+        self.assertEqual(code, 0, said)
+
+    def test_the_overlay_also_measures_the_face_when_the_reading_models_are_there(self):
+        """裝了看懂人的模型：照片和算圖各看一次，量五官差幾公釐、分區看顏色；看不成就照原本的量，流程照常。"""
+        import numpy as np
+        real, called = U.call, []
+
+        def call(cmd, log):
+            if "read_net.py" not in str(cmd[3]):
+                return real(cmd, log)
+            called.append([str(c) for c in cmd])
+            for j in json.loads(Path(cmd[4]).read_text(encoding="utf-8")):
+                p = np.ones((308, 3), np.float32)
+                p[:, 0], p[:, 1] = np.linspace(20, 80, 308) + (2 if "render" in j["存"] else 0), 50
+                p[[277, 286], :2] = p[[273, 282], :2] - (10, 0)
+                with Image.open(j["圖"]) as im:
+                    parts = np.full(im.size[::-1], 3, np.uint8)
+                Path(j["存"]).parent.mkdir(parents=True, exist_ok=True)
+                np.savez(j["存"], parts=parts, points=p)
+        find = lambda name, home=None: "C:/m/seg/model.safetensors" if name == "read" else None            # noqa: E731
+        args = self.d / "正面.png", "--generator", self.d / "gen.py", "--blender", "blender", "--body", "半身"
+        with mock.patch.object(U.locate, "tool", find), mock.patch.object(U.locate, "torch_python", lambda: "py"), mock.patch.object(U, "call", call):
+            code, said = self.go(*args)
+        self.assertEqual(code, 0, said)
+        self.assertEqual((called[0][5:], [k for k in self.leased if "五官" in k[0]]), (["--models", str(Path("C:/m"))], [("3D 人像：量五官和分區", U.READ_MIB)]))
+        row = json.loads((self.d / "w" / "out" / "overlay" / "whole" / "overlay.json").read_text(encoding="utf-8"))["每張"][0]
+        self.assertEqual((row["特徵點"]["中位數_px"], row["特徵點"]["中位數_公釐"], row["其他的點"]["手指"]["中位數_公釐"]), (2.0, 2.34, 2.34))        # 虹膜 10 個像素＝11.7 公釐
+        self.assertEqual((list(row["分區"]), any("臉上的點一般差 2.34 公釐" in t for t in row["沒過"])), (["臉"], True))
+        with mock.patch.object(U.locate, "tool", find), mock.patch.object(U.locate, "torch_python", lambda: "py"), mock.patch.object(U, "call", mock.Mock(side_effect=U.Stop("read_net 沒有跑完"))):
+            code, said = self.go(*args, "--redo", "疊圖")
+        self.assertEqual(code, 0, said)
+        self.assertIn("五官和分區這次沒有量到：read_net 沒有跑完", said)
+
+    def mesh(self, *args, broken=False):
+        """跑一次有網格的流程：mesh.py 和 hair.py 換成假的。回傳（結束碼, 說的話, 紀錄, 叫了哪些程式）。"""
+        (self.d / "gen.py").write_text(GEN + '\nPath(a.out, "model.pkl").write_bytes(b"x")\n', encoding="utf-8")
+        real, called, w = U.call, [], self.d / "w"
+
+        def call(cmd, log):
+            name = Path(str(cmd[3])).name if len(cmd) > 3 else ""
+            if name not in ("mesh.py", "hair.py"):
+                return real(cmd, log)
+            called.append([name, *(str(c) for c in cmd[4:])])
+            if broken:
+                raise U.Stop("mesh 沒有跑完")
+            out = Path(cmd[-1])
+            if name == "mesh.py":
+                (out / "photos").mkdir(parents=True)
+                shutil.copyfile(self.d / "正面.png", out / "photos" / "photo_00.png")
+            (out / "person.npz" if name == "mesh.py" else out).write_bytes(b"12345")
+        find = lambda name, home=None: "C:/m/seg/model.safetensors" if name == "read" else None            # noqa: E731
+        with mock.patch.object(U.locate, "tool", find), mock.patch.object(U.locate, "torch_python", lambda: "py"), mock.patch.object(U, "call", call), mock.patch.object(U, "reading", lambda a, out, to, sets: self.asked.append(sets) or {}):
+            self.asked = []
+            code, said = self.go(self.d / "正面.png", "--generator", self.d / "gen.py", "--body", "半身", "--blender", "blender", "--redo", "補角度", *args)
+        return code, said, json.loads((w / "report.json").read_text(encoding="utf-8")), called
+
+    def test_the_filled_in_person_becomes_a_mesh_in_blender_and_is_measured_too(self):
+        code, said, rep, called = self.mesh()
+        w, gen = self.d / "w", self.d / "w" / "gen"
+        self.assertEqual(code, 0, said)
+        self.assertEqual(called, [["mesh.py", "--model", str(gen / "model.pkl"), "--read", str(Path("C:/m")), "--out", str(gen / "mesh")],
+                                  ["hair.py", "--mesh", str(gen / "mesh" / "person.npz"), "--out", str(gen / "mesh" / "hair.npz")]])
+        self.assertEqual([(j, n) for j, n in self.leased if "網格" in j], [("3D 人像：做網格", U.MESH_MIB), ("3D 人像：網格放進 Blender", U.RENDER_MIB)])
+        got = rep["網格"]
+        self.assertEqual((got["Blender 檔"], got["每一輪差幾階"][-1]), ("person/person.blend", {"臉": 1.0}))
+        self.assertTrue((w / "out" / got["Blender 檔"]).is_file())
+        views = json.loads((w / "out" / "render" / "views.json").read_text(encoding="utf-8"))
+        self.assertEqual([(v["名稱"], v["張數"]) for v in views[:2]], [("網格：整個人", U.MESH_TURN), ("網格：頭", U.MESH_TURN)])      # 排在最前面
+        self.assertGreater(len(views), 2)
+        for ring, want in (("mesh", (200, 0, 0)), ("mesh_head", (118, 118, 120))):                                              # 透明的地方墊灰色
+            files = sorted((w / "out" / "render" / ring).glob("turn_*.jpg"))
+            self.assertEqual(len(files), U.MESH_TURN)
+            with Image.open(files[0]) as im:
+                self.assertTrue(all(abs(a - b) < 4 for a, b in zip(im.getpixel((15, 20)), want)))
+        self.assertEqual([g["代號"] for g in json.loads((w / "out" / "overlay" / "index.json").read_text(encoding="utf-8"))], ["whole", "mesh"])
+        self.assertEqual(rep["疊圖"]["組"]["網格"]["張數"], 1)
+        self.assertEqual(self.asked, [["whole", "mesh"]])                    # 兩種都量五官
+
+    def test_without_a_mesh_the_flow_still_goes_on_and_says_why(self):
+        code, said, rep, _ = self.mesh(broken=True)
+        self.assertEqual((code, rep["網格"], list(rep["疊圖"]["組"])), (0, "沒有做成：mesh 沒有跑完", ["整個人"]), said)
+        code, said = self.go(self.d / "正面.png", "--generator", self.d / "gen.py", "--body", "半身", "--redo", "補角度")
+        rep = json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual((code, rep["網格"]), (0, "沒有做（沒有裝看懂人的模型，見 host/install.py --with-few）"), said)
 
     def test_a_photo_the_generator_only_used_as_a_reference_is_not_put_on_a_frame(self):
         (self.d / "gen.py").write_text(GEN + '\nPath(a.out, "anchors.json").write_text(json.dumps([{"photo": "p00.png", "frame": "0000.png"}, {"photo": "p01.png", "frame": None, "why": "姿勢不一樣"}]), encoding="utf-8")\n', encoding="utf-8")
@@ -313,8 +447,8 @@ class Head(Flow):
         self.assertEqual(len(crop.read_ply(w / "out" / "subject.ply")[1]), whole)
 
     def test_how_many_steps_the_person_and_the_head_take(self):
-        """點長得密的時候練得快：10,000 步皮膚的細紋理就有原圖的 84%（照片自己是 96%；2026-12-25）。整個人要多練幾步時，頭不用跟著加。"""
-        for more, want in (((), [10000, 10000]), (("--steps", "30000"), [30000, 10000]), (("--steps", "4000"), [4000, 4000]), (("--part-steps", "16000"), [10000, 16000])):
+        """點長得密的時候練得快：10,000 步皮膚的細紋理就有原圖的 84%（照片自己是 96%；2026-12-25）。2026-12-26 品質優先，最少練 30,000 步。整個人要多練幾步時，頭不用跟著加。"""
+        for more, want in (((), [30000, 30000]), (("--steps", "50000"), [50000, 30000]), (("--steps", "4000"), [4000, 4000]), (("--part-steps", "16000"), [30000, 16000])):
             self.trained = []
             shutil.rmtree(self.d / "w", ignore_errors=True)
             code, said = self.run_it("--body", "半身", *more)
@@ -419,7 +553,7 @@ class Head(Flow):
         """特寫和驗收的圖要乾淨到看得出細紋；一圈有幾十張，少取樣幾次。"""
         self.run_it("--body", "半身")
         kw = dict(self.built)
-        self.assertEqual((kw["close"]["samples"], kw["turn"]["samples"], kw["turn_face"]["samples"]), (1024, 256, 256))
+        self.assertEqual((kw["close"]["samples"], kw["turn"]["samples"], kw["turn_face"]["samples"]), (1024, 128, 128))
         self.assertEqual(self.view_args[self.view_args.index("--samples") + 1], "1024")
 
     def test_the_face_ring_looks_at_the_head(self):

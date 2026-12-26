@@ -9,8 +9,8 @@
 
 fetch 預設抓一定要有的四樣（Blender、Brush、COLMAP、去背模型）。其他的要自己加旗標：
     --with-points    MediaPipe 的特徵點和分區模型（只用處理器）
-    --with-few       補角度的模型：只有 1 到 19 張照片時要用（約 39 GB）
-    --with-models    網格路的大模型（Sapiens2、Hunyuan3D-2mini，共約 29 GB）
+    --with-few       補角度和看懂人的模型：只有 1 到 19 張照片時要用（約 57 GB）
+    --with-models    網格路的大模型（Hunyuan3D-2mini，約 4 GB）
     --only 名稱      只抓清單裡的某一項（可以重複給）
 這幾類的檔案格式或授權，要負責人先同意才下載，原因寫在 host/tools.json 每一項的「注意」。
 
@@ -49,6 +49,7 @@ OTHER_OPENCV = ("opencv-python", "opencv-python-headless", "opencv-contrib-pytho
 NEED_FREE_GB = 20                                   # 工具約 3 GB，一次人像的工作資料夾約 5 到 15 GB
 SMOKE_MIN_DB = 20.0                                 # 玩具資料訓練 2000 步至少要有這個相似度，低於它就是哪裡接錯了
 KIT_MIB, KIT_WAIT_S = 2000, 600                     # 固定工具自我檢查要借的顯存、最多等顯卡幾秒
+WASH = HERE / "to_safetensors.py"                   # 舊格式的模型檔用它洗成 safetensors（另一個程序、有 PyTorch 的 Python）
 GATE_WAIT_S = 20                                    # 問仲裁器有沒有開最多等幾秒：它回答前要先問 nvidia-smi 和 Ollama，處理器滿載時會慢
 
 
@@ -133,7 +134,8 @@ def wanted(items: list[dict], a) -> list[dict]:
 
 
 def files(t: dict) -> list[dict]:
-    """這一項要下載哪些檔案。多半是一個；去背那一項是三個模型、十幾個檔，各放各的資料夾。"""
+    """這一項要下載哪些檔案。多半是一個；去背那一項是三個模型、十幾個檔，各放各的資料夾。
+    有寫「轉檔」的，官方只有 PyTorch 的舊格式：下載的是「轉檔」裡那個原檔，洗成 safetensors 才放進去；「大小」和「sha256」是洗好的那一份。"""
     return t.get("檔案") or [{"網址": t["網址"], "大小": t["大小"], "sha256": t["sha256"], "放在": t["執行檔"]}]
 
 
@@ -158,20 +160,38 @@ def cached(url: str) -> Path | None:
     return file if file.is_file() else None
 
 
+def wash(name: str, f: dict, dst: Path, opener) -> None:
+    """官方只給舊格式的模型：抓原檔、核對，再用另一個程序洗成 safetensors（只准讀數字、不連網、不載入使用者自己裝的套件）。洗完原檔就刪掉。"""
+    python = locate.torch_python()
+    if not python:
+        raise Fail(f"{name} 有一個檔要先轉格式，轉檔要有 PyTorch。先裝好生圖服務的環境（專案/LOCALLLM/imagegen），或用環境變數 OMNIS_M3D_TORCH_PYTHON 指過去")
+    raw = dst.with_name(dst.name + ".raw")
+    one_file(name, f["轉檔"], raw, None, opener)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "HF_"))}
+    done = subprocess.run([python, "-I", "-X", "utf8", str(WASH), str(raw), str(dst)], env={**env, "HF_HUB_OFFLINE": "1"}, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if done.returncode:
+        raise Fail(f"{name} 轉格式沒有成功：{(done.stderr.strip() or done.stdout.strip() or '沒有說原因').splitlines()[-1][:300]}")
+    raw.unlink()
+
+
 def one_file(name: str, f: dict, dst: Path, pinned: str | None, opener) -> str:
     """抓一個檔案，核對大小和 sha256，回 sha256。對不上的刪掉、不裝；對的留在下載資料夾，下次不用重抓。"""
-    if not (dst.exists() and dst.stat().st_size == f["大小"]):
-        have = cached(f["網址"])
-        if have and have.stat().st_size == f["大小"]:
+    want = f["sha256"] or pinned
+    got = sha256(dst) if dst.exists() and dst.stat().st_size == f["大小"] else None
+    if got is None or want and got != want:                                 # 還沒有；或是同一個位置放著上一版的檔案，大小剛好一樣
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.unlink(missing_ok=True)
+        have = None if f.get("轉檔") else cached(f["網址"])
+        if f.get("轉檔"):
+            wash(name, f, dst, opener)
+        elif have and have.stat().st_size == f["大小"]:
             put(have, dst)
         else:
-            dst.parent.mkdir(parents=True, exist_ok=True)
             download(f["網址"], dst, f["大小"], opener)
-    if dst.stat().st_size != f["大小"]:
-        dst.unlink()
-        raise Fail(f"{name} 的檔案大小跟清單不一樣，已經刪掉。再跑一次；還是不一樣就是官方換了檔案，要重新核對清單")
-    got = sha256(dst)
-    want = f["sha256"] or pinned
+        if dst.stat().st_size != f["大小"]:
+            dst.unlink()
+            raise Fail(f"{name} 的檔案大小跟清單不一樣，已經刪掉。再跑一次；還是不一樣就是官方換了檔案，要重新核對清單")
+        got = sha256(dst)
     if want and got != want:
         dst.unlink()
         raise Fail(f"{name} 的 sha256 對不上（要 {want[:12]}…，拿到 {got[:12]}…），已經刪掉，不要用")
@@ -206,7 +226,7 @@ def fetch(a, opener=urllib.request.urlopen) -> int:
                 file = h / "dl" / name / f["放在"]
             else:
                 file = h / "dl" / Path(urlparse(f["網址"]).path).name
-                if name.startswith(("sapiens2", "hunyuan3d")):              # 不同模型的檔名可能一樣，各放各的資料夾
+                if name.startswith("hunyuan3d"):                            # 不同模型的檔名可能一樣，各放各的資料夾
                     file = h / "dl" / name / file.name
             got[f["放在"]] = file, one_file(t["顯示"], f, file, (old or {}).get("sha256"), opener)
         if t["解壓縮"]:
@@ -486,8 +506,8 @@ def main(argv=None, opener=urllib.request.urlopen) -> int:
     ap.add_argument("what", choices=["check", "fetch", "deps", "smoke", "all", "where"])
     ap.add_argument("--home", help="工具資料夾（預設在 repo 外面）")
     ap.add_argument("--with-points", action="store_true", help="連 MediaPipe 的特徵點模型一起抓")
-    ap.add_argument("--with-few", action="store_true", help="連補角度的模型一起抓（約 39 GB）")
-    ap.add_argument("--with-models", action="store_true", help="連網格路的大模型一起抓（約 29 GB）")
+    ap.add_argument("--with-few", action="store_true", help="連補角度和看懂人的模型一起抓（約 57 GB）")
+    ap.add_argument("--with-models", action="store_true", help="連網格路的大模型一起抓（約 4 GB）")
     ap.add_argument("--only", action="append", help="只抓清單裡的這一項")
     ap.add_argument("--again", action="store_true", help="裝過了也重新抓、重新核對")
     ap.add_argument("--any-system", action="store_true", help=argparse.SUPPRESS)

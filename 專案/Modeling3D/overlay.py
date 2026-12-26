@@ -286,13 +286,14 @@ def points(pa, pb) -> dict | None:
     return {"中位數_px": round(float(np.median(d)), 2), "九成五_px": round(float(np.percentile(d, 95)), 2), "最大_px": round(float(d.max()), 2), "點數": int(len(d))}
 
 
-def measure(photo, render, mask=None, pa=None, pb=None, regions: dict | None = None, unit_px: float | None = None) -> dict:
+def measure(photo, render, mask=None, pa=None, pb=None, regions: dict | None = None, unit_px: float | None = None, marks: dict | None = None) -> dict:
     """照片和算圖全部量一次。photo、render 是 load() 讀出來的陣列，或直接給檔名。
 
     unit_px：照片上虹膜的直徑是幾個像素。有給的話，特徵點的誤差會多換算成公釐，門檻也改用公釐的。
 
     mask：只比這個範圍（跟照片一樣大，例如只比頭和手）；沒給就比兩張都不透明的地方。
     pa、pb：照片和算圖上的 2D 特徵點，各自用自己那張圖的像素座標（左上角是 0,0，第一個像素的中心是 0.5,0.5）。
+    marks：名稱 →（照片上的點, 算圖上的點），臉以外的（手指、身體）。各自出數字，放在結果的「其他的點」，不訂門檻。
     regions：名稱 → 遮罩（跟照片一樣大，例如 臉、頭髮、手、身體）。有給就每一區各算一次顏色、細節、方向，放在結果的「分區」。
             照片上沒有這一區（遮罩是空的，或都落在透明的地方）時，那一區是 None。
     算圖跟照片不一樣大時，縮放成照片的大小再比，結果裡會有「縮放過」；位移、輪廓、特徵點的像素數都是照片原本大小的像素。"""
@@ -349,14 +350,18 @@ def measure(photo, render, mask=None, pa=None, pb=None, regions: dict | None = N
             part = (m > 0.5) & seen
             out["分區"][name] = {"像素數": int(part.sum()), "顏色": colour(fa, fb, part),
                                  "細節": _detail_of(*lines, inner(part)), "方向": _orientation_of(*weave, inner(part))}
+    def far(a, b):
+        got = points(a, np.asarray(b, dtype=np.float64).reshape(-1, 2) * (sx, sy))
+        if got and unit_px and unit_px > 0:
+            mm = IRIS_MM / float(unit_px)
+            got.update({"虹膜_px": round(float(unit_px), 2), "中位數_公釐": round(got["中位數_px"] * mm, 2), "九成五_公釐": round(got["九成五_px"] * mm, 2)})
+        return got
     if pa is not None and pb is not None:
-        out["特徵點"] = points(pa, np.asarray(pb, dtype=np.float64).reshape(-1, 2) * (sx, sy))
+        out["特徵點"] = far(pa, pb)
         if out["特徵點"] is None:
             notes.append("沒有特徵點可比")
-        elif unit_px and unit_px > 0:
-            mm = IRIS_MM / float(unit_px)
-            out["特徵點"].update({"虹膜_px": round(float(unit_px), 2), "中位數_公釐": round(out["特徵點"]["中位數_px"] * mm, 2),
-                                  "九成五_公釐": round(out["特徵點"]["九成五_px"] * mm, 2)})
+    if marks:
+        out["其他的點"] = {name: far(*pair) for name, pair in marks.items()}
     if notes:
         out["注意"] = notes
     return out
@@ -451,7 +456,7 @@ def _middle(values) -> float | None:
 
 def run(photos: Path, renders: Path, out: Path, width: int = 1280, gates: dict = GATES, extra=None) -> dict:
     """兩個資料夾照檔名（不含副檔名）配對，一對一對量、判定、存對照圖，寫出 out/overlay.json，回傳同一份內容。
-    extra(名稱, 照片, 算圖) 可以回傳要多給 measure() 的東西（特徵點 pa、pb，虹膜幾個像素 unit_px，分區的遮罩 regions）；回 None 或丟出例外就照一般的量。"""
+    extra(名稱, 照片, 算圖) 可以回傳要多給 measure() 的東西（特徵點 pa、pb，臉以外的點 marks，虹膜幾個像素 unit_px，分區的遮罩 regions）；回 None 或丟出例外就照一般的量。"""
     photos, renders, out = Path(photos), Path(renders), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     theirs = {}

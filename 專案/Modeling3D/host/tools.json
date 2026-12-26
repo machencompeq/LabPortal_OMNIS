@@ -20,54 +20,68 @@
       "解壓縮": true, "執行檔": "bin/colmap.exe", "授權": "BSD"
     },
     {
-      "名稱": "matte", "顯示": "去背模型（Grounding DINO tiny＋SAM 2.1 tiny＋ViTMatte small）", "版本": "2026-12-25", "用途": "把人從背景分出來，細到頭髮。背景不進訓練，臉才會細", "路線": "共用", "預設": true,
-      "大小": 949516480, "解壓縮": false, "執行檔": "vitmatte/model.safetensors", "授權": "Apache-2.0",
+      "名稱": "matte", "顯示": "去背模型（Grounding DINO base＋SAM 2.1 large＋ViTMatte base）", "版本": "2026-12-26", "用途": "把人從背景分出來，細到頭髮。背景不進訓練，臉才會細", "路線": "共用", "預設": true,
+      "大小": 2219034478, "解壓縮": false, "執行檔": "vitmatte/model.safetensors", "授權": "Apache-2.0",
       "檔案": [
-        {"放在": "grounding-dino/model.safetensors", "大小": 689359096, "sha256": "1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/model.safetensors"},
-        {"放在": "grounding-dino/config.json", "大小": 1644, "sha256": "eec82c5ab66e16df12a9a212e68ac011779927c2536cf9078658e35d85f0c67a", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/config.json"},
-        {"放在": "grounding-dino/preprocessor_config.json", "大小": 457, "sha256": "8454179ba95e2ad22947835aad7b45862a601fc0055ab88bf1ee70892d3aea60", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/preprocessor_config.json"},
-        {"放在": "grounding-dino/tokenizer.json", "大小": 711396, "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/tokenizer.json"},
-        {"放在": "grounding-dino/tokenizer_config.json", "大小": 1237, "sha256": "d40ab645b68211910b9170d22433d43186a6ec8ee6fd10ba170524b25bf4fb56", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/tokenizer_config.json"},
-        {"放在": "grounding-dino/vocab.txt", "大小": 231508, "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/vocab.txt"},
-        {"放在": "grounding-dino/special_tokens_map.json", "大小": 125, "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/special_tokens_map.json"},
-        {"放在": "grounding-dino/added_tokens.json", "大小": 82, "sha256": "909e96cb32d92ce728a01bc99850cbba26196d74115c17ebeb019275412588f2", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/added_tokens.json"},
-        {"放在": "sam2/model.safetensors", "大小": 155908064, "sha256": "48c14467e5cf9e51870511feb72c89688e82dd74523142c0538b663e193ac2a7", "網址": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/model.safetensors"},
-        {"放在": "sam2/config.json", "大小": 5695, "sha256": "860aff9751b139d83a4ad7df1e5535416fded533e0ead02625edbefcb9953cce", "網址": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/config.json"},
-        {"放在": "sam2/preprocessor_config.json", "大小": 683, "sha256": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d", "網址": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/preprocessor_config.json"},
-        {"放在": "sam2/processor_config.json", "大小": 95, "sha256": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d", "網址": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/processor_config.json"},
-        {"放在": "sam2/video_preprocessor_config.json", "大小": 705, "sha256": "9fccfe5f464ec38c2f236d0e6a68e95511c80c22132fc2fa4b9f7b65f24fad95", "網址": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/video_preprocessor_config.json"},
-        {"放在": "vitmatte/model.safetensors", "大小": 103294572, "sha256": "bda9289db1bb6762d978b42d1c62ae3f34daf7497171a347a1d09657efd788cb", "網址": "https://huggingface.co/hustvl/vitmatte-small-composition-1k/resolve/6a58ad7646403c1df626fbd746900aec7361ea1d/model.safetensors"},
-        {"放在": "vitmatte/config.json", "大小": 837, "sha256": "ae1006f5a83227048b563b2e60709d4203e432b2276949ebef41a8cfeeeaf45f", "網址": "https://huggingface.co/hustvl/vitmatte-small-composition-1k/resolve/6a58ad7646403c1df626fbd746900aec7361ea1d/config.json"},
-        {"放在": "vitmatte/preprocessor_config.json", "大小": 284, "sha256": "0db558038b96a3f5c97e46d4ec8966fcc479e9aa58a391bca60b5094a5f7fee0", "網址": "https://huggingface.co/hustvl/vitmatte-small-composition-1k/resolve/6a58ad7646403c1df626fbd746900aec7361ea1d/preprocessor_config.json"}
+        {"放在": "grounding-dino/model.safetensors", "大小": 933400872, "sha256": "5548f844c928c4b6f411fa8cbcc2bfa8dbbba437cb1d513975519f93c2a9ed21", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-base/resolve/12bdfa3120f3e7ec7b434d90674b3396eccf88eb/model.safetensors"},
+        {"放在": "grounding-dino/config.json", "大小": 1737, "sha256": "eda416dae6f49419ff831b1c190ec430a060b19aae688dbaf2425a075b650608", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-base/resolve/12bdfa3120f3e7ec7b434d90674b3396eccf88eb/config.json"},
+        {"放在": "grounding-dino/preprocessor_config.json", "大小": 457, "sha256": "8454179ba95e2ad22947835aad7b45862a601fc0055ab88bf1ee70892d3aea60", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-base/resolve/12bdfa3120f3e7ec7b434d90674b3396eccf88eb/preprocessor_config.json"},
+        {"放在": "grounding-dino/tokenizer.json", "大小": 711396, "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-base/resolve/12bdfa3120f3e7ec7b434d90674b3396eccf88eb/tokenizer.json"},
+        {"放在": "grounding-dino/tokenizer_config.json", "大小": 1237, "sha256": "d40ab645b68211910b9170d22433d43186a6ec8ee6fd10ba170524b25bf4fb56", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-base/resolve/12bdfa3120f3e7ec7b434d90674b3396eccf88eb/tokenizer_config.json"},
+        {"放在": "grounding-dino/vocab.txt", "大小": 231508, "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-base/resolve/12bdfa3120f3e7ec7b434d90674b3396eccf88eb/vocab.txt"},
+        {"放在": "grounding-dino/special_tokens_map.json", "大小": 125, "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3", "網址": "https://huggingface.co/IDEA-Research/grounding-dino-base/resolve/12bdfa3120f3e7ec7b434d90674b3396eccf88eb/special_tokens_map.json"},
+        {"放在": "sam2/model.safetensors", "大小": 897897416, "sha256": "dc407dce21301fd94abb395c5099b4f2c455fdc8a8f261ac3d0ea6d4cd197230", "網址": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/model.safetensors"},
+        {"放在": "sam2/config.json", "大小": 5705, "sha256": "00446988cf4d617118d2d347eabe2c46aebed744628facdd540508be30b69ec3", "網址": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/config.json"},
+        {"放在": "sam2/preprocessor_config.json", "大小": 683, "sha256": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d", "網址": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/preprocessor_config.json"},
+        {"放在": "sam2/processor_config.json", "大小": 95, "sha256": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d", "網址": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/processor_config.json"},
+        {"放在": "vitmatte/model.safetensors", "大小": 386782180, "sha256": "d63549276509574d2713f5c64e8bf3706770aa84857cc9400127291a3342d0bd", "轉檔": {"網址": "https://huggingface.co/hustvl/vitmatte-base-composition-1k/resolve/bf486d01a7d9e3dbcc8400f7942835caf0eaf76e/pytorch_model.bin", "大小": 386836309, "sha256": "b2521bcc4b719fb24611c39605b6642162fd7502e69b3cc846506ca921757b41"}},
+        {"放在": "vitmatte/config.json", "大小": 783, "sha256": "67d70e8cbd850adfde5714af6e1b4078cd266b8867a362cdf6023f1f9e045634", "網址": "https://huggingface.co/hustvl/vitmatte-base-composition-1k/resolve/bf486d01a7d9e3dbcc8400f7942835caf0eaf76e/config.json"},
+        {"放在": "vitmatte/preprocessor_config.json", "大小": 284, "sha256": "0db558038b96a3f5c97e46d4ec8966fcc479e9aa58a391bca60b5094a5f7fee0", "網址": "https://huggingface.co/hustvl/vitmatte-base-composition-1k/resolve/bf486d01a7d9e3dbcc8400f7942835caf0eaf76e/preprocessor_config.json"}
       ]
     },
     {
-      "名稱": "few", "顯示": "補角度的模型（Sapiens2 深度＋Qwen-Image-2.1-Turbo 繪圖＋Heretic 文字編碼器）", "版本": "2026-12-26", "用途": "只有 1 到 19 張照片時，把沒拍到的角度補出來（few.py）", "路線": "照片路", "預設": false, "旗標": "--with-few",
-      "大小": 38970062735, "解壓縮": false, "執行檔": "pointmap/model.safetensors", "授權": "Sapiens2 License；Qwen RESEARCH LICENSE（非商用）；文字編碼器 Apache-2.0",
-      "注意": "負責人 2026-12-25 同意使用。Sapiens2 的授權禁止用於監控、生物辨識處理和冒充他人，發表成果要註明；Qwen 的授權只准研究和評估，不能商用。文字編碼器是第三方改過的版本（拿掉拒答），負責人 2026-12-26 指定換上，換回官方版只要把清單改回去再跑一次 fetch。",
+      "名稱": "few", "顯示": "補角度的模型（Sapiens2 深度＋Qwen-Image-2.1 繪圖＋Heretic 文字編碼器）", "版本": "2026-12-26b", "用途": "只有 1 到 19 張照片時，把沒拍到的角度補出來（few.py）", "路線": "照片路", "預設": false, "旗標": "--with-few",
+      "大小": 38970062603, "解壓縮": false, "執行檔": "pointmap/model.safetensors", "授權": "Sapiens2 License；Qwen RESEARCH LICENSE（非商用）；文字編碼器 Apache-2.0",
+      "注意": "負責人 2026-12-25 同意使用。Sapiens2 的授權禁止用於監控、生物辨識處理和冒充他人，發表成果要註明；Qwen 的授權只准研究和評估，不能商用。文字編碼器是第三方改過的版本（拿掉拒答），負責人 2026-12-26 指定換上，換回官方版只要把清單改回去再跑一次 fetch。繪圖模型 2026-12-26 從 Turbo（8 步）換成原版（40 步）：負責人要品質優先。",
       "檔案": [
         {"放在": "pointmap/config.json", "大小": 3338, "sha256": "0ce345ea5cbad3e00721afd5482810ab58e912fc6dff23eb1e6d4b2147a8bd5d", "網址": "https://huggingface.co/facebook/sapiens2-pointmap-1b/resolve/54215eb82a4d9cbeabdc5c2c2e1b09086212e6f1/config.json"},
         {"放在": "pointmap/model.safetensors", "大小": 6518452960, "sha256": "8080030066063231a47f02ce65b9ae27d7f7510d6320c4842f815620c832ec00", "網址": "https://huggingface.co/facebook/sapiens2-pointmap-1b/resolve/54215eb82a4d9cbeabdc5c2c2e1b09086212e6f1/model.safetensors"},
         {"放在": "pointmap/preprocessor_config.json", "大小": 475, "sha256": "680b7a391a611be5999f961c99226daa3d79c2f9081d43ec50746d4830728506", "網址": "https://huggingface.co/facebook/sapiens2-pointmap-1b/resolve/54215eb82a4d9cbeabdc5c2c2e1b09086212e6f1/preprocessor_config.json"},
-        {"放在": "painter/LICENSE", "大小": 7831, "sha256": "8dc973f024ff95966bea25866efa443fd16776dcb1001e681e3d467ea572b28d", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/LICENSE"},
-        {"放在": "painter/model_index.json", "大小": 578, "sha256": "97e2febeb19d93cb41fa44807cde8bd42757950b5dffeacdb0331fb2d390cf20", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/model_index.json"},
+        {"放在": "painter/LICENSE", "大小": 7831, "sha256": "8dc973f024ff95966bea25866efa443fd16776dcb1001e681e3d467ea572b28d", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE"},
+        {"放在": "painter/model_index.json", "大小": 447, "sha256": "cf1ecd104ea090855d60d8cec0895c1e9d6ee41b2f87e231b678beecd1cf7809", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/d26bb61231c349cf6b7896fa83353113880e1ba3/model_index.json"},
         {"放在": "painter/processor/chat_template.jinja", "大小": 5292, "sha256": "3636d0f0bd6bef02654cdffdc447b79cb2cef8ab02cc75267345946291a489e4", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/processor/chat_template.jinja"},
         {"放在": "painter/processor/processor_config.json", "大小": 1300, "sha256": "14932921ca485d458a04dafd8069fbb0a4505622a48208d19ed247115801385b", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/processor/processor_config.json"},
         {"放在": "painter/processor/tokenizer.json", "大小": 11422650, "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/processor/tokenizer.json"},
         {"放在": "painter/processor/tokenizer_config.json", "大小": 705, "sha256": "fd42a0b35a8d13cd473e88e310b50cbf1bccaa9eb60ed0fd873af5f8f0c59307", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/processor/tokenizer_config.json"},
-        {"放在": "painter/scheduler/scheduler_config.json", "大小": 486, "sha256": "16c948c71f9152a34cce6e3a2f309e97ad2dca32beecbe5e2fd3a7925b7eb4bb", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/scheduler/scheduler_config.json"},
+        {"放在": "painter/scheduler/scheduler_config.json", "大小": 485, "sha256": "5895f3a167c14a967fe9ac70c64924ae5acc79799e0679fd12907e594a713cd1", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/d26bb61231c349cf6b7896fa83353113880e1ba3/scheduler/scheduler_config.json"},
         {"放在": "painter/text_encoder/config.json", "大小": 1542, "sha256": "89050cba6b66c4f68f52305b54fc37efe28d95232246b94aa8dc0cfa36f3b734", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/text_encoder/config.json"},
         {"放在": "painter/text_encoder/generation_config.json", "大小": 241, "sha256": "d04d0c6fdd1dc056cf68178425a3ecf17a0b9e848cf1a8378ad31c623263472c", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/text_encoder/generation_config.json"},
         {"放在": "painter/text_encoder/model-00001-of-00004.safetensors", "大小": 4905357176, "sha256": "6e217f5e222d9bee105235f2186e89e56e14b36eed379373e1c447a12c074b6f", "網址": "https://huggingface.co/pottokao/Qwen-Image-2.1-Text-Encoder-Heretic/resolve/047e54342fc4bfcd2addd54049db9c90bb74731e/model-00001-of-00004.safetensors"},
         {"放在": "painter/text_encoder/model-00002-of-00004.safetensors", "大小": 4915962456, "sha256": "0226ae289505520c5d223ef9336856c8372682778ae4360ad436b9c9cbb797bf", "網址": "https://huggingface.co/pottokao/Qwen-Image-2.1-Text-Encoder-Heretic/resolve/047e54342fc4bfcd2addd54049db9c90bb74731e/model-00002-of-00004.safetensors"},
         {"放在": "painter/text_encoder/model-00003-of-00004.safetensors", "大小": 4974674312, "sha256": "9c62f604a7042811aeb27b85c134cce90c83f5a93b5903402f85b6dddf6e4da2", "網址": "https://huggingface.co/pottokao/Qwen-Image-2.1-Text-Encoder-Heretic/resolve/047e54342fc4bfcd2addd54049db9c90bb74731e/model-00003-of-00004.safetensors"},
         {"放在": "painter/text_encoder/model-00004-of-00004.safetensors", "大小": 2738345504, "sha256": "8516dd606abf83378e6936d94d54294de475e281dff72ad33b281fe0b87d4c15", "網址": "https://huggingface.co/pottokao/Qwen-Image-2.1-Text-Encoder-Heretic/resolve/047e54342fc4bfcd2addd54049db9c90bb74731e/model-00004-of-00004.safetensors"},
-        {"放在": "painter/transformer/config.json", "大小": 370, "sha256": "2c567038ca190824728844b8d06d94ae02360e668707afd9734e789a7eb58ce3", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/transformer/config.json"},
-        {"放在": "painter/transformer/diffusion_pytorch_model-00001-of-00002.safetensors", "大小": 9968332504, "sha256": "6cccd922767f01694461bdcf1f34ea7b771f3442e4d5e338ea9aa55277431cc0", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/transformer/diffusion_pytorch_model-00001-of-00002.safetensors"},
-        {"放在": "painter/transformer/diffusion_pytorch_model-00002-of-00002.safetensors", "大小": 4261951904, "sha256": "69f53ebb063d2f606bdaff7e22e0e2144f28d978d73dc75e6e4293fc5982eab5", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/transformer/diffusion_pytorch_model-00002-of-00002.safetensors"},
-        {"放在": "painter/transformer/diffusion_pytorch_model.safetensors.index.json", "大小": 30283, "sha256": "17987f6623b1c814d0ef55a137d99142b7b3b040eb1bf241b5575dd35af803a2", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/transformer/diffusion_pytorch_model.safetensors.index.json"},
+        {"放在": "painter/transformer/config.json", "大小": 370, "sha256": "56ae3281c4e6c2d1aa3658252d187488071815fd79bef15808bb0205fc1a2241", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/d26bb61231c349cf6b7896fa83353113880e1ba3/transformer/config.json"},
+        {"放在": "painter/transformer/diffusion_pytorch_model-00001-of-00002.safetensors", "大小": 9968332504, "sha256": "9e6bc2d641e67bf277895ea8777141044a38f3edb7101bc469b2961dd7c36b4b", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/d26bb61231c349cf6b7896fa83353113880e1ba3/transformer/diffusion_pytorch_model-00001-of-00002.safetensors"},
+        {"放在": "painter/transformer/diffusion_pytorch_model-00002-of-00002.safetensors", "大小": 4261951904, "sha256": "3aaf234dcbe128530479735854a346b5e3e66283b7c11db56f836bbd1c13ebaa", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/d26bb61231c349cf6b7896fa83353113880e1ba3/transformer/diffusion_pytorch_model-00002-of-00002.safetensors"},
+        {"放在": "painter/transformer/diffusion_pytorch_model.safetensors.index.json", "大小": 30283, "sha256": "17987f6623b1c814d0ef55a137d99142b7b3b040eb1bf241b5575dd35af803a2", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/d26bb61231c349cf6b7896fa83353113880e1ba3/transformer/diffusion_pytorch_model.safetensors.index.json"},
         {"放在": "painter/vae/config.json", "大小": 2172, "sha256": "42bfdec412459bbb7bc38a0617ab70edcfc873f84ec47e0c7d01c53ba09885a5", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/vae/config.json"},
         {"放在": "painter/vae/diffusion_pytorch_model.safetensors", "大小": 675508656, "sha256": "71879ffd5321e6d10c3c87513e2b474b1252efa7f3dec2969214a9bf06a6dd5c", "網址": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/vae/diffusion_pytorch_model.safetensors"}
+      ]
+    },
+    {
+      "名稱": "read", "顯示": "看懂人的模型（Sapiens2-1B 身體分區、308 個關鍵點、表面法線）", "版本": "2026-12-26", "用途": "照片進來先分出頭髮、臉、手、衣服各在哪裡，找出五官和手指的點（read_net.py）", "路線": "照片路", "預設": false, "旗標": "--with-few",
+      "大小": 18119991063, "解壓縮": false, "執行檔": "seg/model.safetensors", "授權": "Sapiens2 License",
+      "注意": "負責人 2026-12-26 同意使用。授權禁止用於監控、生物辨識處理和冒充他人，發表成果要註明。",
+      "檔案": [
+        {"放在": "seg/config.json", "大小": 4294, "sha256": "1a951172d547eb508eec825e4258a24b8b1170df3e9bd9084b1b2a792fb82249", "網址": "https://huggingface.co/facebook/sapiens2-seg-1b/resolve/60cf0b3584d68dccca9adb3b59677b72a5611378/config.json"},
+        {"放在": "seg/model.safetensors", "大小": 5883353380, "sha256": "4b73c44963b377e93fcb4c4053f72a189836a22d05e12c30383046b9cd3c5bd4", "網址": "https://huggingface.co/facebook/sapiens2-seg-1b/resolve/60cf0b3584d68dccca9adb3b59677b72a5611378/model.safetensors"},
+        {"放在": "seg/preprocessor_config.json", "大小": 476, "sha256": "c63123e8d940368bb27f2011cfb45e23f5add5d0a73c10b717f114b2ec1dc858", "網址": "https://huggingface.co/facebook/sapiens2-seg-1b/resolve/60cf0b3584d68dccca9adb3b59677b72a5611378/preprocessor_config.json"},
+        {"放在": "pose/config.json", "大小": 21688, "sha256": "7c7cbfe722c167c3d6b3dc9e269667103d7ef57ccc19dd821b11d5d554599bb9", "網址": "https://huggingface.co/facebook/sapiens2-pose-1b/resolve/f5fed8b97b99698d5eea1d14ff0855d0b4c3f000/config.json"},
+        {"放在": "pose/model.safetensors", "大小": 6079194752, "sha256": "2dab7014a17e99e460c18817325a71dd7a81ce48d87027f01c2ee7d7b3af969f", "網址": "https://huggingface.co/facebook/sapiens2-pose-1b/resolve/f5fed8b97b99698d5eea1d14ff0855d0b4c3f000/model.safetensors"},
+        {"放在": "pose/preprocessor_config.json", "大小": 476, "sha256": "c63123e8d940368bb27f2011cfb45e23f5add5d0a73c10b717f114b2ec1dc858", "網址": "https://huggingface.co/facebook/sapiens2-pose-1b/resolve/f5fed8b97b99698d5eea1d14ff0855d0b4c3f000/preprocessor_config.json"},
+        {"放在": "normal/config.json", "大小": 3246, "sha256": "bf2f959c8e6f1c0a12ea42008857d828709a64073e6bd302516519382948d830", "網址": "https://huggingface.co/facebook/sapiens2-normal-1b/resolve/3480505c6690732dfdc91e7078213dba14844ab3/config.json"},
+        {"放在": "normal/model.safetensors", "大小": 6157412276, "sha256": "74283c838275d30022149e14b1512797c35c95b971f74a43fc010f1dd15ea012", "網址": "https://huggingface.co/facebook/sapiens2-normal-1b/resolve/3480505c6690732dfdc91e7078213dba14844ab3/model.safetensors"},
+        {"放在": "normal/preprocessor_config.json", "大小": 475, "sha256": "680b7a391a611be5999f961c99226daa3d79c2f9081d43ec50746d4830728506", "網址": "https://huggingface.co/facebook/sapiens2-normal-1b/resolve/3480505c6690732dfdc91e7078213dba14844ab3/preprocessor_config.json"}
       ]
     },
     {
@@ -94,31 +108,6 @@
       "網址": "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite", "大小": 16371837,
       "sha256": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
       "解壓縮": false, "執行檔": "selfie_multiclass_256x256.tflite", "授權": "Apache-2.0", "注意": "同上"
-    },
-    {
-      "名稱": "sapiens2-pointmap", "顯示": "Sapiens2-1B 深度（每個像素的 3D 位置）", "版本": "54215eb82a4d9cbeabdc5c2c2e1b09086212e6f1", "用途": "照片那一面每個像素先放到正確的深度；頭髮外形", "路線": "網格路", "預設": false, "旗標": "--with-models",
-      "網址": "https://huggingface.co/facebook/sapiens2-pointmap-1b/resolve/54215eb82a4d9cbeabdc5c2c2e1b09086212e6f1/sapiens2_1b_pointmap.safetensors", "大小": 6518452960,
-      "sha256": "8080030066063231a47f02ce65b9ae27d7f7510d6320c4842f815620c832ec00",
-      "解壓縮": false, "執行檔": "sapiens2_1b_pointmap.safetensors", "授權": "Sapiens2 License",
-      "注意": "授權是 Meta 自己的條款，禁止用於生物辨識處理等用途，使用前負責人要讀過。還沒在顯卡主機裝過、量過顯存。"
-    },
-    {
-      "名稱": "sapiens2-normal", "顯示": "Sapiens2-1B 表面法線", "版本": "3480505c6690732dfdc91e7078213dba14844ab3", "用途": "皺紋、衣服皺褶這種中等大小的凹凸", "路線": "網格路", "預設": false, "旗標": "--with-models",
-      "網址": "https://huggingface.co/facebook/sapiens2-normal-1b/resolve/3480505c6690732dfdc91e7078213dba14844ab3/sapiens2_1b_normal.safetensors", "大小": 6157412276,
-      "sha256": "74283c838275d30022149e14b1512797c35c95b971f74a43fc010f1dd15ea012",
-      "解壓縮": false, "執行檔": "sapiens2_1b_normal.safetensors", "授權": "Sapiens2 License", "注意": "同上"
-    },
-    {
-      "名稱": "sapiens2-seg", "顯示": "Sapiens2-1B 身體分區", "版本": "60cf0b3584d68dccca9adb3b59677b72a5611378", "用途": "頭髮、臉、手、衣服各自的範圍（比 MediaPipe 細）", "路線": "網格路", "預設": false, "旗標": "--with-models",
-      "網址": "https://huggingface.co/facebook/sapiens2-seg-1b/resolve/60cf0b3584d68dccca9adb3b59677b72a5611378/sapiens2_1b_seg.safetensors", "大小": 5883353380,
-      "sha256": "4b73c44963b377e93fcb4c4053f72a189836a22d05e12c30383046b9cd3c5bd4",
-      "解壓縮": false, "執行檔": "sapiens2_1b_seg.safetensors", "授權": "Sapiens2 License", "注意": "同上"
-    },
-    {
-      "名稱": "sapiens2-pose", "顯示": "Sapiens2-1B 全身關鍵點", "版本": "f5fed8b97b99698d5eea1d14ff0855d0b4c3f000", "用途": "全身、手指、腳的關鍵點", "路線": "網格路", "預設": false, "旗標": "--with-models",
-      "網址": "https://huggingface.co/facebook/sapiens2-pose-1b/resolve/f5fed8b97b99698d5eea1d14ff0855d0b4c3f000/sapiens2_1b_pose.safetensors", "大小": 6079194752,
-      "sha256": "2dab7014a17e99e460c18817325a71dd7a81ce48d87027f01c2ee7d7b3af969f",
-      "解壓縮": false, "執行檔": "sapiens2_1b_pose.safetensors", "授權": "Sapiens2 License", "注意": "同上"
     },
     {
       "名稱": "hunyuan3d-mini-shape", "顯示": "Hunyuan3D-2mini-Turbo 形狀模型", "版本": "f90a0f7df7d5e6f71109cf333f6a95a0ae3194a6", "用途": "照片沒拍到的那一面（後腦、背面）的外形", "路線": "網格路", "預設": false, "旗標": "--with-models",

@@ -3,8 +3,10 @@
 三種模型輪流上顯卡，一次只有一種在上面，其他的先放在主記憶體：
   1. 去背（matte_net.py 那三個）
   2. Sapiens2 pointmap：一張人像 → 每個像素在相機前面的哪裡（公尺）。專門看人的模型，臉和手比一般的深度模型細
-  3. Qwen-Image-2.1-Turbo：照著參考照片和已經知道的部分，把沒看過的角度畫完。8 步就好，一張約 1 分鐘
-繪圖模型原本要 31 GB，兩個大塊都壓成 int8（每一列各自縮放），再分段上顯卡，最高用到約 10 GB。
+  3. Qwen-Image-2.1（原版）：照著參考照片和已經知道的部分，把沒看過的角度畫完。畫 40 步，皮膚和髮絲比 8 步的 Turbo 細
+繪圖模型原本要 31 GB，兩個大塊都壓成 int8（每一列各自縮放），再分段上顯卡，最高用到約 8 GB。
+顯卡上空的地方不夠（別的程式開著），放不下的那幾層就留在主記憶體，算到了才搬上去：慢一點，不會停下來等。
+一張要多久看主記憶體：空的有 9 GB 以上，提示詞和參考圖那一段只算一次（Kept），約 2 分鐘；不夠就每一步重算，約 4.5 分鐘（2026-12-26 實測）。
 模型都是 safetensors、不帶程式碼、固定版本、執行時不連網路。
 """
 from __future__ import annotations
@@ -16,6 +18,7 @@ import math
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
@@ -31,13 +34,42 @@ MEAN, STD = np.array([.485, .456, .406], np.float32), np.array([.229, .224, .225
 CELL = 16             # 繪圖模型一格是 16×16 個像素：畫面大小要是它的倍數，「釘住」也是一格一格算
 OVER = 24             # 解碼時相鄰兩塊重疊幾格，中間慢慢換過去，看不到接縫
 ONCE = 1_000_000      # 解碼一次最多幾個像素。再多顯存就要 10 GB 以上
-DEVICE = "cuda"       # draw() 在哪裡算。測試時換成 cpu 對答案
+READ, PAINT = 5500, 3500      # 放權重的時候，顯卡上至少留這麼多 MiB 給計算用：讀提示詞（四張參考圖）、畫圖。2026-12-26 量的是 4,500 和 2,900
+STEPS = 40            # 原版繪圖模型畫幾步（官方建議）。Turbo 的 8 步寫在它自己的 model_index.json
+SPARE = 5             # 主記憶體至少留這麼多 GB 給別的程式
+DEVICE = "cuda"       # draw() 和 paint() 在哪裡算。測試時換成 cpu 對答案
+AFTER = 240           # 一張畫好以後，去背、量位置、接上去最多要幾秒
+
+
+class Later(Exception):
+    """這次借顯卡的時間不夠再畫一張。畫好的都記下來了，下一次借到再接著畫。"""
+
+
+def patient(work, clean, say, wait: float = 20):
+    """記憶體不夠不要整件停掉：放掉暫存、等一下再試，最多三次。別的程式一時佔走的，過一會就會還。work(第幾次，從 0 開始)。"""
+    for n in range(3):
+        try:
+            return work(n)
+        except (RuntimeError, MemoryError) as e:                      # 顯卡和主記憶體不夠，PyTorch 各有各的說法，都有 memory 這個字
+            if n == 2 or not (isinstance(e, MemoryError) or "memory" in str(e)):
+                raise
+            why = (str(e).splitlines() or [""])[0]
+        say(f"記憶體不夠（{why}）。放掉暫存，{wait:.0f} 秒後再試一次")
+        clean()
+        time.sleep(wait)
 
 
 def _free() -> None:
     import torch
     gc.collect()
     torch.cuda.empty_cache()
+
+
+def _left() -> float:
+    """還能用多少 MiB 顯存：空著的，加上 PyTorch 先佔著、但還沒用到的；不超過借來的那麼多（run.py 用 OMNIS_GPU_MIB 說借了多少，其中 600 是 CUDA 自己要用的）。"""
+    import torch
+    used = torch.cuda.memory_allocated()
+    return min(torch.cuda.mem_get_info()[0] + torch.cuda.memory_reserved() - used, (float(os.environ.get("OMNIS_GPU_MIB") or 1e6) - 600) * 2 ** 20 - used) / 2 ** 20
 
 
 def _int8():
@@ -63,9 +95,31 @@ def _int8():
             self.register_buffer("w", torch.cat(w))
             self.register_buffer("k", torch.cat(k).to(kind))
 
+        def lift(self, room):
+            """搬上顯卡；顯卡上會剩不到 room（MiB）就留在（或搬回）主記憶體。"""
+            to = "cuda" if _left() - (0 if self.w.is_cuda else self.w.numel() / 2 ** 20) > room else "cpu"
+            self.w, self.k = self.w.to(to), self.k.to(to)
+            if self.bias is not None:
+                self.bias.data = self.bias.data.cuda()
+
         def forward(self, x):
-            return F.linear(x, self.w.to(kind) * self.k, self.bias)
+            return F.linear(x, self.w.to(x.device).to(kind) * self.k.to(x.device), self.bias)
     return Small
+
+
+def _up(net, room: float) -> None:
+    """整個模型搬上顯卡，放不下的留在主記憶體。"""
+    for m in net.modules():
+        if hasattr(m, "lift"):
+            m.lift(room)
+        else:
+            m._apply(lambda t: t.cuda(), recurse=False)
+
+
+def _share(net) -> float:
+    """有幾成的權重在顯卡上。"""
+    every = [m.w for m in net.modules() if hasattr(m, "lift")]
+    return sum(w.numel() for w in every if w.is_cuda) / max(1, sum(w.numel() for w in every))
 
 
 def _tensors(f: str, want):
@@ -90,9 +144,9 @@ def _tensors(f: str, want):
             yield name, torch.frombuffer(buf, dtype=kinds[a["dtype"]]).reshape(a["shape"])
 
 
-def _load(make, files: list[str], small, stay=(), skip=()):
+def _load(make, files: list[str], small, room: float, stay=(), skip=()):
     """建一個空的模型，權重一個一個從檔案直接放上顯卡，small(名稱) 說要壓的就壓成 int8。主記憶體不用先裝下整個模型。
-    stay 是留在主記憶體的查表（一次只查幾個字，不值得佔 1.2 GB 顯存），查完才搬上去。skip 是用不到、不用讀的部分。"""
+    room 是顯卡上要留多少 MiB 給計算用，放不下的權重留在主記憶體。stay 是留在主記憶體的查表（一次只查幾個字，不值得佔 1.2 GB 顯存），查完才搬上去。skip 是用不到、不用讀的部分。"""
     import torch
     import torch.nn as nn
     from accelerate import init_empty_weights
@@ -114,26 +168,43 @@ def _load(make, files: list[str], small, stay=(), skip=()):
                 mods[name].register_forward_hook(lambda m, x, y: y.cuda())
             elif name in packed and leaf == "weight":
                 packed[name].put(t.cuda())
+                packed[name].lift(room)
             else:
                 mods[name]._parameters[leaf] = nn.Parameter(t.cuda().to(torch.bfloat16), requires_grad=False)
     for m in net.modules():
         for k, b in list(m._buffers.items()):
-            if b is not None and b.device.type != "cuda":
+            if b is not None and b.device.type != "cuda" and not hasattr(m, "lift"):
                 m._buffers[k] = b.cuda()
     return net.eval()
 
 
+class Kept:
+    """提示詞和參考圖在某一層的 K、V。它們跟畫到第幾步無關（模型就是這樣訓練的），所以第一步算好留著，後面每一步只算要畫的那張圖，結果一樣。
+    顯卡放不下就放主記憶體，輪到這一層才搬上去。"""
+    def store(self, *kv):
+        self.kv = [t if _left() > PAINT else t.cpu() for t in kv]
+
+    def get(self):
+        return [t.to(DEVICE) for t in self.kv]
+
+
 class Painter:
-    """Qwen-Image-2.1-Turbo。先 read() 一次讀完所有提示詞（文字編碼器只上顯卡這一次），之後每一輪 paint()。"""
+    """Qwen-Image-2.1（原版 40 步，或 Turbo 8 步，看資料夾裡放的是哪一種）。先 read() 一次讀完所有提示詞（文字編碼器只上顯卡這一次），之後每一輪 paint()。"""
 
     def __init__(self, folder: Path, say=print):
         import torch
         from diffusers import AutoencoderKLQwenImage21, FlowMatchEulerDiscreteScheduler, QwenImage21Pipeline
         from transformers import Qwen3VLProcessor
-        self.dir, self.say, self.net = folder, say, None
-        self.sigmas = json.loads((folder / "model_index.json").read_text(encoding="utf-8"))["sample_sigmas"]
+        self.dir, self.say, self.net, self.until, self.took = folder, say, None, math.inf, 0.0          # until：顯卡要還的時刻；took：畫一張最久花了幾秒
+        self.fixed = json.loads((folder / "model_index.json").read_text(encoding="utf-8")).get("sample_sigmas")
+        self.clock = FlowMatchEulerDiscreteScheduler.from_pretrained(folder, subfolder="scheduler", local_files_only=True)
         self.vae = AutoencoderKLQwenImage21.from_pretrained(folder, subfolder="vae", torch_dtype=torch.bfloat16, local_files_only=True, use_safetensors=True).eval()
-        self.pipe = QwenImage21Pipeline(FlowMatchEulerDiscreteScheduler(), self.vae, None, Qwen3VLProcessor.from_pretrained(folder / "processor", local_files_only=True), None, self.sigmas)
+        self.pipe = QwenImage21Pipeline(self.clock, self.vae, None, Qwen3VLProcessor.from_pretrained(folder / "processor", local_files_only=True), None, self.fixed)
+
+    def _hurry(self) -> None:
+        """還來不來得及再畫一張。"""
+        if time.monotonic() + 1.2 * self.took + AFTER > self.until:
+            raise Later
 
     @staticmethod
     def size(im: Image.Image, side: int) -> tuple[int, int]:
@@ -167,7 +238,7 @@ class Painter:
             self.net = self.net.cpu() if (spare_memory_gb() or 0) > 14 else None
         _free()
         return _load(lambda: Qwen3VLForConditionalGeneration._from_config(AutoConfig.from_pretrained(self.dir / "text_encoder", local_files_only=True)), self._texts(),
-                     lambda n: ".blocks." in n or ".layers." in n or n == "lm_head", stay=("model.language_model.embed_tokens",), skip=skip)
+                     lambda n: ".blocks." in n or ".layers." in n or n == "lm_head", READ, stay=("model.language_model.embed_tokens",), skip=skip)
 
     def tell(self, items: list[tuple[str, Image.Image]], choices: str) -> np.ndarray:
         """看圖回答選擇題：[(題目, 圖)] → 每一題選每個字母的機率（一題一列）。"""
@@ -195,8 +266,12 @@ class Painter:
 
     def read(self, items: list[tuple[str, list[Image.Image], int]]) -> list[dict]:
         """[(提示詞, 參考圖, 參考圖多大)] → 每一件的特徵，交給 paint()。"""
+        return patient(lambda n: self._read(items), _free, self.say)
+
+    def _read(self, items: list[tuple[str, list[Image.Image], int]]) -> list[dict]:
         import torch
         import torch.nn as nn
+        self._hurry()
         began = time.monotonic()
         done, known = [], {}
         for _, ims, side in items:                                    # 同一張參考圖只編碼一次
@@ -223,42 +298,85 @@ class Painter:
         self.say(f"讀完 {len(items)} 段提示詞（{time.monotonic() - began:.0f} 秒）")
         return done
 
+    def levels(self, n: int) -> list[float]:
+        """畫面有 n 格時，每一步從多少雜訊開始（1 是全部雜訊），最後是 0。跟官方流程的算法一樣。"""
+        from diffusers.pipelines.qwenimage21.pipeline_qwenimage21 import calculate_shift
+        c = self.clock.config
+        self.clock.set_timesteps(sigmas=self.fixed or np.linspace(1, 1 / STEPS, STEPS), mu=calculate_shift(n, c.base_image_seq_len, c.max_image_seq_len, c.base_shift, c.max_shift))
+        return self.clock.sigmas.tolist()
+
+    def _kept(self, mask):
+        """每一層一個 Kept。兩邊的記憶體加起來都裝不下就不留：每一步從頭算，慢很多，畫出來一樣。mask 是提示詞裡哪些位置是圖（一個位置是 2×2 格）。"""
+        c, n = self.net.config, mask.numel() + 3 * int(mask.sum())
+        need = n * c.num_layers * c.num_attention_heads * c.attention_head_dim * 4 / 2 ** 20                    # K 和 V，一個數字兩個位元組
+        if max(0.0, _left() - PAINT) + max(0.0, (spare_memory_gb() or 0) - SPARE) * 1024 < need:
+            return None
+        rows = [Kept() for _ in range(c.num_layers)]
+        return SimpleNamespace(get_layer=rows.__getitem__)
+
     def paint(self, jobs: list[dict]) -> list[np.ndarray]:
         """jobs：[{"read": read() 的一件, "w", "h", "seed", "base": 底圖 (h,w,3) 或沒有, "free": 哪些像素要自己畫（其他的釘在底圖上）,
-        "skip": 跳過前面幾步，從底圖加雜訊開始（跳越多越照著底圖的構圖）, "loose": 最後幾步不釘，讓它把接縫修順}]。回傳每一張 (h, w, 3)，0 到 1。"""
+        "loose": 雜訊降到這麼少以後就不釘，讓它把接縫修順（0 是釘到底）, "kept": 畫好記在哪個檔，已經有就不重畫}]。回傳每一張 (h, w, 3)，0 到 1。"""
         import torch
         from diffusers import QwenImage21Transformer2DModel as Net
         kind, ready = torch.bfloat16, []
+        out = [torch.from_numpy(np.load(j["kept"])).to(DEVICE, kind) if j.get("kept") and Path(j["kept"]).exists() else None for j in jobs]
+        if all(x is not None for x in out):
+            return self._show(out, jobs)
         for j in jobs:
             base = None if j.get("base") is None else self._encode(_image(j["base"]), j["w"], j["h"])
-            free = None if base is None else torch.from_numpy(cells(j["free"]).astype(np.float32)).flatten()[None, :, None].cuda().to(kind)
+            free = None if base is None else torch.from_numpy(cells(j["free"]).astype(np.float32)).flatten()[None, :, None].to(DEVICE, kind)
             ready.append((base, free))
         self.vae.cpu()
         _free()
         if self.net is None:
             began = time.monotonic()
-            self.net = _load(lambda: Net.from_config(Net.load_config(self.dir / "transformer")), sorted(glob.glob(str(self.dir / "transformer" / "*.safetensors"))), lambda n: "transformer_blocks." in n)
-            self.say(f"繪圖模型載好了（{time.monotonic() - began:.0f} 秒）")
+            self.net = _load(lambda: Net.from_config(Net.load_config(self.dir / "transformer")), sorted(glob.glob(str(self.dir / "transformer" / "*.safetensors"))), lambda n: "transformer_blocks." in n, PAINT)
+            on = _share(self.net)
+            self.say(f"繪圖模型載好了（{time.monotonic() - began:.0f} 秒" + ("）" if on > .999 else f"；顯存不夠，{on:.0%} 放在顯卡上，其他的輪到才搬）"))
         else:
-            self.net.cuda()
-        out = []
-        with torch.inference_mode():
-            for j, (base, free) in zip(jobs, ready):
-                r, w, h = j["read"], j["w"] // CELL, j["h"] // CELL
-                shapes, mask = [[*r["shapes"], (1, h, w)]], torch.cat([r["mask"], r["mask"].new_ones(1, w * h // 4)], 1)
-                refs = torch.cat(r["refs"], 1).to(kind) if r["refs"] else None
-                noise = torch.randn((1, w * h, 64), generator=torch.Generator("cpu").manual_seed(j["seed"])).cuda().to(kind)
-                steps, skip = [*self.sigmas, 0.0], 0 if base is None else j.get("skip", 0)
-                x, last = noise if not skip else (1 - steps[skip]) * base + steps[skip] * noise, len(self.sigmas) - j.get("loose", 0)
-                for n, (a, b) in enumerate(zip(steps[skip:-1], steps[skip + 1:]), skip):
-                    v = self.net(hidden_states=x if refs is None else torch.cat([refs, x], 1), timestep=torch.tensor([a], device="cuda", dtype=kind), encoder_hidden_states=r["words"],
-                                 encoder_hidden_states_mask=None, img_shapes=shapes, img_mask=mask, kv_cache=None, kv_cache_mode=None, return_dict=False)[0][:, -w * h:]
-                    x = (x.float() + (b - a) * v.float()).to(kind)
-                    if base is not None and n < last:                 # 已經知道的地方：每一步都換回底圖加上這一步該有的雜訊
-                        x = free * x + (1 - free) * ((1 - b) * base + b * noise)
-                out.append(x)
+            _up(self.net, PAINT)
+        for i, (j, (base, free)) in enumerate(zip(jobs, ready)):
+            if out[i] is not None:
+                continue
+            self._hurry()
+            began = time.monotonic()
+            x = out[i] = patient(lambda n: self._draw(j, base, free, n), self._down, self.say)                       # noqa: B023
+            if j.get("kept"):
+                with open(f"{j['kept']}.new", "wb") as f:
+                    np.save(f, x.float().cpu().numpy())
+                os.replace(f"{j['kept']}.new", j["kept"])
+            self.took = max(self.took, time.monotonic() - began)
+            _free()
         self.net = self.net.cpu() if (spare_memory_gb() or 0) > 14 else None
         _free()
+        return self._show(out, jobs)
+
+    def _down(self) -> None:
+        """繪圖模型先整個搬回主記憶體。"""
+        self.net.cpu()
+        _free()
+
+    def _draw(self, j: dict, base, free, again: int):
+        """畫一張。again 是第幾次重試：重試的時候顯卡上少放一點權重，也不留暫存，慢但是省。"""
+        import torch
+        kind, r, w, h = torch.bfloat16, j["read"], j["w"] // CELL, j["h"] // CELL
+        if again:
+            _up(self.net, PAINT + 1500 * again)
+        shapes, mask = [[*r["shapes"], (1, h, w)]], torch.cat([r["mask"], r["mask"].new_ones(1, w * h // 4)], 1)
+        with torch.inference_mode():
+            refs = torch.cat(r["refs"], 1).to(kind) if r["refs"] else None
+            noise = torch.randn((1, w * h, 64), generator=torch.Generator("cpu").manual_seed(j["seed"])).to(DEVICE, kind)
+            x, steps, kept = noise, self.levels(w * h), None if again else self._kept(r["mask"])
+            for n, (a, b) in enumerate(zip(steps[:-1], steps[1:])):
+                v = self.net(hidden_states=x if refs is None else torch.cat([refs, x], 1), timestep=torch.tensor([a], device=DEVICE, dtype=kind), encoder_hidden_states=r["words"],
+                             encoder_hidden_states_mask=None, img_shapes=shapes, img_mask=mask, kv_cache=kept, kv_cache_mode=None if kept is None else "cached" if n else "extract", return_dict=False)[0][:, -w * h:]
+                x = (x.float() + (b - a) * v.float()).to(kind)
+                if base is not None and b >= j.get("loose", 0):       # 已經知道的地方：每一步都換回底圖加上這一步該有的雜訊
+                    x = free * x + (1 - free) * ((1 - b) * base + b * noise)
+        return x
+
+    def _show(self, out: list, jobs: list[dict]) -> list[np.ndarray]:
         done = [self._decode(x, j["w"], j["h"]) for x, j in zip(out, jobs)]
         self.vae.cpu()
         _free()
@@ -273,7 +391,7 @@ class Painter:
         tall, n, short = h >= w, max(h, w) // CELL, min(h, w)
         total, weight = np.zeros((h, w, 3), np.float32), np.zeros((max(h, w),), np.float32)
         with torch.inference_mode():
-            for a, b in _cuts(n, max(OVER * 2, ONCE // short // CELL)):
+            for a, b in _cuts(n, max(OVER * 2, (ONCE if _left() > 9500 else ONCE // 2) // short // CELL)):          # 顯存不夠寬就切小一點
                 part = z[:, :, :, a:b] if tall else z[:, :, :, :, a:b]
                 y = self.vae.decode(part.contiguous(), return_dict=False)[0][0, :3, 0].float().clamp(-1, 1).add(1).div(2).permute(1, 2, 0).cpu().numpy()
                 _free()
@@ -412,7 +530,7 @@ class Card:
     whole = staticmethod(lambda a: a.long())
     find = staticmethod(lambda m: _torch().nonzero(m)[:, 0])
     zeros = staticmethod(lambda n: _torch().zeros(n, device=DEVICE))
-    where, clip, cat, roll = (staticmethod(lambda *a, _k=k: getattr(_torch(), _k)(*a)) for k in ("where", "clip", "cat", "roll"))
+    where, clip, cat, stack, roll = (staticmethod(lambda *a, _k=k: getattr(_torch(), _k)(*a)) for k in ("where", "clip", "cat", "stack", "roll"))
     ONCE = 6_000_000
 
 
@@ -426,8 +544,8 @@ class Nets:
     draw = staticmethod(draw)
     skin = staticmethod(lambda views, cell, box=None: Skin(views, cell, box, Card))
 
-    def __init__(self, matte: Path, places: Path, painter: Path, say=print):
-        self.matte, self.places, self.say = matte, places, say
+    def __init__(self, matte: Path, places: Path, painter: Path, say=print, until: float = math.inf):
+        self.matte, self.places, self.say, self.until = matte, places, say, until
         self._place, self._paint, self._painter = None, None, painter
 
     def cut(self, ims: list[Image.Image], boxes: list | None = None) -> list[np.ndarray | None]:
@@ -446,6 +564,7 @@ class Nets:
     def painter(self) -> Painter:
         if self._paint is None:
             self._paint = Painter(self._painter, self.say)
+            self._paint.until = self.until
         return self._paint
 
     def tell(self, items, choices):

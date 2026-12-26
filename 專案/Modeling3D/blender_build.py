@@ -227,6 +227,7 @@ class Shutter:
         L.look(self.sc, self.engine, BACK_SAMPLES if person is False else self.samples)
         if person:
             self.sc.view_settings.view_transform = "Raw"         # 每個點已經換成螢幕數值，輸出時不能再轉一次
+            self.sc.cycles.use_denoising = False                 # 高斯點本來就沒什麼雜點，去雜訊只會抹掉細紋理
         self.person.visible_camera, self.sc.render.film_transparent = person is not False, bool(person)
         for o in self.others:
             o.is_holdout = bool(person)
@@ -312,7 +313,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--subject")
     ap.add_argument("--render", action="store_true")
-    ap.add_argument("--engine", default="BLENDER_EEVEE")       # 試跑時 EEVEE 算高斯潑濺比 Cycles 接近訓練工具的樣子
+    ap.add_argument("--engine", default="CYCLES")              # 2026-12-26 比過：耳朵、脖子、髮絲 EEVEE 是糊的，Cycles 跟照片一樣清楚
     ap.add_argument("--samples", type=int, default=128)
     ap.add_argument("--width", type=int, default=960)
     ap.add_argument("--aspect", type=float, default=1.5, help="畫面的寬除以高。橫的 3:2 是 1.5，直的 3:4 是 0.75")

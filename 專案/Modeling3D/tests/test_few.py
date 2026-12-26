@@ -1,6 +1,8 @@
 """補角度（few.py、few_geo.py）：一到十九張照片變成一圈畫面。幾何用三顆橢球拼的假人測，每個角度該看到什麼都能直接算出正確答案。
 會用到顯卡的模型（量位置、畫圖、去背）都換成假的，不需要 PyTorch、模型檔或真的照片。"""
 import math
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +16,8 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import locate
 
 if np is not None:
     import colmap_io as C
@@ -286,6 +290,181 @@ class Joining(unittest.TestCase):
 
 
 @unittest.skipIf(np is None, "缺 numpy")
+class Outline(unittest.TestCase):
+    """合成的皮從照片那裡看過去，要跟照片裡的人一樣寬。照片只有一張，補出來的有十幾張，不能照人數多的。"""
+    OTHERS = 45, -45, 90, -90, 135, -135, 180
+
+    def skin(self, photo, others, extra=(), cell=.009):
+        """photo、others：照片裡的人、補出來那幾張裡的人（BALLS 那種格式）。"""
+        with mock.patch.dict(globals(), BALLS=photo):
+            front = view(0)
+        with mock.patch.dict(globals(), BALLS=others):
+            made = [view(az) for az in self.OTHERS]
+        made = [G.View(v.cam, v.depth, v.ok, v.image, v.alpha, v.name, .8) for v in made]
+        return G.Skin([front, *extra, *made], cell), front
+
+    def off(self, skin, v):
+        """皮的輪廓離照片的輪廓幾個像素：（中間值, 95% 的都在這以內）。"""
+        q, _ = G.rim(skin.depth(v.cam)[1].astype(np.float32))
+        near = np.abs(G.margin(v.alpha, 30))[q[:, 1].astype(int), q[:, 0].astype(int)]
+        return float(np.median(near)), float(np.percentile(near, 95))
+
+    def test_a_thinner_or_fatter_crowd_does_not_change_the_photo_side(self):
+        for k in (.88, 1.12):
+            other = [(c, (r[0] * k, r[1], r[2])) for c, r in BALLS]
+            half, most = self.off(*self.skin(BALLS, other))
+            self.assertLess(half, .8, k)
+            self.assertLess(most, 1.6, k)
+
+    def test_what_was_already_right_stays_as_it_was(self):
+        """本來就對的，推了也不能變形：每個角度的深度都跟正確答案一樣。"""
+        skin, front = self.skin(BALLS, BALLS)
+        for az in (0, 60, 90, 180):
+            cam = ring(az)
+            z, on = skin.depth(cam)
+            _, want, has = sight(cam)
+            inner = G.shrink(on & has, 4)
+            self.assertLess(float(np.percentile(np.abs(z - want)[inner], 95)), .008, az)
+
+    def test_a_finger_only_the_photo_shows_is_kept(self):
+        """補出來的每一張都少了一根細細的東西，照片裡有：皮上要有，而且在照片量到的深度。"""
+        stick = ((.12, -.62, .0), (.10, .02, .02))
+        skin, front = self.skin([*BALLS, stick], BALLS, cell=.006)
+        z, on = skin.depth(front.cam)
+        x, y, _ = front.cam.see(np.array([.17, -.62, -.02]))
+        at = np.s_[int(y) - 2:int(y) + 3, int(x) - 8:int(x) + 5]
+        self.assertGreater(float(on[at].mean()), .9)
+        self.assertLess(float(np.abs(z[at][on[at]] - front.depth[at][on[at]]).max()), .02)
+        self.assertLess(self.off(skin, front)[1], 1.6)
+
+    def test_a_second_photo_that_stops_at_the_waist_does_not_cut_the_body(self):
+        """第二張照片只拍到腰：腰以下它沒看到，不是說那裡沒有人。"""
+        side, line = view(90), 190
+        below = np.arange(side.cam.h)[:, None] >= line
+        half = G.View(side.cam, side.depth, side.ok & ~below, side.image, side.alpha * ~below, "半身", blind=below & np.ones_like(side.ok))
+        skin, front = self.skin(BALLS, BALLS, [half])
+        z, on = skin.depth(ring(0))
+        inner = G.shrink(sight(ring(0))[2], 3)
+        self.assertGreater(float(on[inner].mean()), .995)
+
+
+@unittest.skipIf(np is None, "缺 numpy")
+class Honest(unittest.TestCase):
+    """照片拍得到的地方，成品要跟照片一樣；繪圖模型只准補照片看不到的細節。"""
+
+    def test_from_the_photos_own_place_everything_is_the_photos_colour(self):
+        """其他角度畫出來的顏色不一樣：從照片那裡看過去，連斜斜看到的邊緣都要是照片的顏色。"""
+        front, cam = view(0), ring(0)
+        other = [G.View(v.cam, v.depth, v.ok, 1 - v.image, v.alpha, v.name, .8) for v in (view(a) for a in (45, -45, 90, -90, 180))]
+        with mock.patch.object(G, "FINE", 1):
+            skin = G.Skin([front, *other], .009)
+            got = G.photo(skin, [[front], other], cam)
+            away = G.photo(skin, [[front], other], ring(40))
+        inner = G.shrink(front.alpha > .5, 1)
+        self.assertLess(float(np.percentile(np.abs(got - front.image)[inner].max(-1), 99)), .03)
+        want, _, on = sight(ring(40))
+        self.assertGreater(float((np.abs(away - want)[G.shrink(on, 3)].max(-1) > .1).mean()), .1)          # 轉開以後，照片斜斜看到的那幾條就不用照片的
+        near = lambda v, cam: float(G.beside(v, cam, np.array([MIDDLE]))[0])          # noqa: E731
+        self.assertEqual([near(front, ring(a)) for a in (0, 3, 20)], [1, 1, 0])
+        self.assertTrue(0 < near(front, ring(8)) < 1)
+        self.assertEqual(near(other[0], other[0].cam), 0)                                                    # 補出來的圖沒有這個待遇
+
+    def test_what_the_photo_saw_at_a_slant_is_not_stretched_over_the_side(self):
+        """照片斜斜拍到的地方，轉到側面看會被拉長好幾倍，變成一片糊的：不能當成看清楚了，要留給繪圖模型畫。沒拉長的照樣算照片的。"""
+        front, cam = view(0), ring(90)
+        _, _, sure, has = G.Skin([front, *(G.View(v.cam, v.depth, v.ok, v.image, v.alpha, v.name, .8) for v in (view(a) for a in (90, -90, 180)))], .009).draw([front], cam)
+        _, z, on = sight(cam)
+        p, n = cam.lift(z), G.normals(cam.lift(z), cam.eye)[0]
+        square = lambda eye: np.abs((n * (eye - p)).sum(-1)) / np.maximum(np.linalg.norm(eye - p, axis=-1), 1e-6)          # noqa: E731
+        long, clean = square(cam.eye) / np.maximum(square(front.cam.eye), 1e-3), G.shrink(on, 3) & (p[..., 2] < -.01)
+        pulled = clean & (long > 1.8) & (long < 2.6)                                               # 這一段最看得出來：拉得更長的，照片自己就已經不信了
+        self.assertGreater(int(pulled.sum()), 300)
+        self.assertLess(float((has & (sure > .1))[pulled].mean()), .12)
+        self.assertGreater(float((has & (sure > .3))[clean & (long < 1.1) & (square(front.cam.eye) > .5)].mean()), .7)
+        with mock.patch.object(G, "STRETCH", (1e3, 2e3)):                                          # 不管拉長的話，同一塊會有一大片被當成看清楚了
+            _, _, sure, has = G.Skin([front, *(G.View(v.cam, v.depth, v.ok, v.image, v.alpha, v.name, .8) for v in (view(a) for a in (90, -90, 180)))], .009).draw([front], cam)
+        self.assertGreater(float((has & (sure > .1))[pulled].mean()), .2)
+
+    def faces(self, n=320):
+        """（真的樣子, 畫出來的樣子）：畫出來的眼睛往外挪了 4 個像素、整張亮一點，但是有很細的紋路。"""
+        y, x = np.mgrid[:n, :n].astype(np.float32)
+        spot = lambda a, b, r: np.exp(-((x - a) ** 2 + (y - b) ** 2) / (2 * r * r))          # noqa: E731
+        face = lambda d: .6 - .4 * spot(110 - d, 130, 9) - .4 * spot(210 + d, 130, 9) - .3 * spot(160, 230, 22) + .05 * np.sin(x / 11) * np.sin(y / 13)          # noqa: E731
+        fine = .06 * np.sin(x * 1.4) * np.sin(y * 1.3)
+        return tuple(np.repeat(np.clip(a, 0, 1)[..., None], 3, -1).astype(np.float32) for a in (face(0), face(4) * .9 + .1 + fine))
+
+    def test_small_shifts_are_found_and_flat_places_stay(self):
+        true, made = self.faces()
+        area = np.ones(true.shape[:2], np.float32)
+        f = G.drawn_to(G.blur(made, 2), G.blur(true, 1), area, 12)
+        self.assertLess(abs(float(f[130, 110, 0]) + 4), 1.2)
+        self.assertLess(abs(float(f[130, 210, 0]) - 4), 1.2)
+        self.assertEqual(float(np.abs(G.drawn_to(true, true, area, 12)).max()), 0)
+        area[:, :160] = 0
+        self.assertLess(float(np.abs(G.drawn_to(G.blur(made, 2), G.blur(true, 1), area, 12)[:, :120]).max()), .05)
+
+    def test_what_the_photo_shows_is_put_back_and_the_finer_detail_stays(self):
+        true, made = self.faces()
+        n, look = len(true), G.enlarge(G.enlarge(G.blur(true, 1.6), 80, 80), 320, 320)                       # 照片的一個像素是近照的 4 個像素
+        clear = np.ones((n, n), np.float32)
+        clear[:, 270:] = 0                                                                                     # 右邊那一條照片沒拍到
+        job = {"true": (look, clear, 4.0), "cam": G.Cam(np.eye(3), (0, 0, 0), 2000, n, n), "depth": np.ones((n, n), np.float32), "solid": np.ones((n, n), bool)}
+        got, _, how = few.honest(job, made, np.ones((n, n), np.float32))
+        seen = np.s_[20:300, 20:250]
+        before, after = (float(np.abs(G.blur(a, 2) - look)[seen].mean()) for a in (made, got))
+        self.assertGreater(before, .03)
+        self.assertLess(after, .006)
+        eye = np.s_[118:142, 98:122]
+        self.assertLess(float(np.abs(G.blur(got, 2) - look)[eye].max()), .05)                                 # 眼睛回到照片的位置，沒有兩個影子
+        rough = lambda a: float((a - G.blur(a, 2))[seen].std())          # noqa: E731
+        self.assertGreater(rough(got), .8 * rough(made))
+        self.assertLess(float(np.abs(got - made)[:, 290:].max()), .02)
+        self.assertTrue(how["顏色_階"][0] > 5 and how["挪_毫米"][1] > .8, how)
+        on = np.zeros((n, n), np.float32)
+        on[:, 60:240] = 1                                                                                      # 人只有中間那一塊，外面是灰的背景；照片那邊外面什麼都沒有（黑的）
+        got, _, _ = few.honest({**job, "true": (look * on[..., None], clear * on, 4.0)}, made * on[..., None] + .5 * (1 - on[..., None]), on)
+        self.assertLess(float(np.abs(G.blur(got, 2) - look)[60:260, 66:234].mean()), .01)
+        self.assertLess(float(np.abs(got - .5)[:, :60].max()), .02)                                           # 背景沒有沾到人，也沒有多一條黑線
+        self.assertLess(abs(float((got - look)[60:260, 60:63].mean())), .02)
+        far = np.roll(on, 5, 1)                                                                                # 整個人被畫偏了 5 個像素：內容推回去，輪廓也要跟著推，不然邊緣會露出一條背景（這裡是白的）
+        got, seen, _ = few.honest({**job, "true": (look * on[..., None], clear * on, 4.0)}, np.roll(made, 5, 1) * far[..., None] + 1 - far[..., None], far)
+        self.assertLess(float(got[60:260][seen[60:260] > .9].max()), .85)
+        self.assertGreater(float((seen[60:260, 150:] > .5).sum(1).mean()), 80)
+        self.assertEqual(few.honest({**job, "true": None}, made, clear), (made, clear, None))
+        self.assertIsNone(few.honest({**job, "true": (look, clear * 0, 4.0)}, made, clear)[2])
+
+    def test_background_colour_leaves_the_hair_and_the_strands_stay(self):
+        """草地前面的髮絲：外緣半透明的那一圈，綠色要拿掉，一根一根的紋路要留著。知道答案的合成圖。"""
+        y, x = np.mgrid[:400, :300].astype(np.float32)
+        hair = np.clip(.18 + (.08 * np.sin(x + 6 * np.sin(y / 40)) + .05 * np.sin(x * .37 + y / 25))[..., None] * np.array([1, .8, .7], np.float32), 0, 1)
+        alpha = np.clip(1.4 - np.abs(x - 150) / 90 + .25 * np.sin(x * 1.7 + y / 9), 0, 1)
+        grass = np.stack([.2 + y / 2000, .35 + x / 1500, .1 + 0 * x], -1)
+        photo = hair * alpha[..., None] + grass * (1 - alpha[..., None])
+        got, rim = G.tidy(photo, alpha), (alpha > .4) & (alpha < .97)
+        off = lambda a: float(np.abs(G.blur((a - hair) * rim[..., None], 4) / np.maximum(G.blur(rim.astype(np.float32), 4), .05)[..., None])[rim].mean() * 255)          # noqa: E731
+        self.assertGreater(off(photo), 10)
+        self.assertLess(off(got), 2)
+        p, q = ((a - G.blur(a, 3))[rim].ravel() for a in (hair, got))
+        self.assertGreater(float(p @ q / (p @ p)), .8)
+        self.assertLess(float((q - p).std() * 255), 3)
+        np.testing.assert_array_equal(got[alpha > .998], photo[alpha > .998].astype(np.float32))              # 整個是人的地方一個像素都不改
+        np.testing.assert_array_equal(G.tidy(got, alpha * 0), got)                                             # 沒有人就照原樣
+
+    def test_the_outline_seen_from_the_side_is_left_to_the_painter(self):
+        """側臉的輪廓在照片裡很清楚，貼到側面的位置卻是靠估出來的深度，會把嘴唇切平：那一條不換成照片的。從照片自己那裡看，邊緣也算照片的。"""
+        front = view(0)
+        skin = G.Skin([front, *(G.View(v.cam, v.depth, v.ok, v.image, v.alpha, v.name, .8) for v in (view(a) for a in (90, -90, 180)))], .009)
+        for cam, least, most, inner in ((ring(90), 0, .25, 0), (ring(45), 0, .4, .4), (front.cam, .75, 1, .75)):
+            j = few.half_done(skin, [front], [[front]], cam, 0, 0, .5, [], "頭", [front])
+            clear, on = j["true"][1], j["solid"]
+            seen = skin.draw([front], cam)[2] > .5
+            rim = on & ~G.shrink(on, 3) & seen                                                                # 照片拍得很清楚、又在這個角度的輪廓上
+            self.assertGreater(int(rim.sum()), 100)
+            self.assertTrue(least <= float(clear[rim].mean()) <= most, float(clear[rim].mean()))
+            self.assertGreater(float(clear[G.shrink(on, 6) & seen].mean()), inner)                            # 斜前方：裡面那一大片照樣換回照片的
+
+
+@unittest.skipIf(np is None, "缺 numpy")
 class Placing(unittest.TestCase):
     """一張照片是從哪裡拍的。"""
 
@@ -395,7 +574,7 @@ class Placing(unittest.TestCase):
 class Toy:
     """假的模型：去背看顏色，深度和畫圖直接算出正確答案。"""
     draw = staticmethod(G.draw) if np is not None else None
-    skin = staticmethod(lambda views, cell, box=None: G.Skin(views, 3 * cell, box))          # 假人沒有細節，格子大一點就快很多
+    skin = staticmethod(lambda views, cell, box=None: G.Skin(views, 5 * cell, box))          # 假人沒有細節，格子大一點就快很多
 
     def __init__(self, photos):
         self.cams, self.order, self.at = dict(photos), [], {}
@@ -454,13 +633,14 @@ class Whole(unittest.TestCase):
             cam = ring(az, el, 480)
             shots[f"p{i:02d}.png"] = (Image.fromarray((sight(cam)[0] * 255 + .5).astype(np.uint8)), cam)
         nets, said, real = Toy({im.tobytes(): c for im, c in shots.values()}), [], few.half_done
-        self.jobs = []
+        self.jobs, self.cams = [], {}
 
         def spy(skin, views, layers, cam, *k):
             # 對好的 3D 跟假人的座標差一個小小的移動和比例，用第一張照片的相機換回來
             j = real(skin, views, layers, cam, *k)
             nets.at[id(j["base"])] = back(cam, a, shots[a.used[0][0]][1]), j["base"]
             self.jobs.append((j["name"], float((~j["free"] & j["solid"]).sum() / j["solid"].sum())))
+            self.cams[j["name"]] = cam
             return j
         photos = [(n, im) for n, (im, _) in shots.items()] + list(extra)
         a = few.Around(photos, nets, say=said.append)
@@ -479,9 +659,11 @@ class Whole(unittest.TestCase):
         a, shots, said = self.run_it((0, 6), nearer=NEARER + CLOTHES, then=one_more)
         self.assertEqual([u[0] for u in a.used], ["p00.png"])
         self.assertTrue(any("靠近再畫：上身，背面；下身，背面" in t for t in said), said)
-        self.assertEqual({k: len(v) for k, v in a.near.items()}, {"頭": 4, "上身": 1, "下身": 1})
+        self.assertEqual({k: len(v) for k, v in a.near.items()}, {"頭": 3, "上身": 1, "下身": 1})      # 正面照片自己就夠清楚，不用畫
         pinned = {name: much for name, much in self.jobs if name.startswith("頭")}
-        self.assertEqual([k.replace("-", "+") for k in pinned], ["頭+000_+00", "頭+180_+00", "頭+000_+50", "頭+090_+00"])
+        self.assertEqual([k.replace("-", "+") for k in list(pinned)[1:]], ["頭+180_+00", "頭+000_+50", "頭+090_+00"])
+        self.assertLess(np.linalg.norm(self.cams[list(pinned)[0]].eye - a.views[0].cam.eye), .001)  # 頭的正面站在照片原本拍的地方，等於照片放大
+        self.assertEqual(len(a.mine([("頭", 90, 0), ("頭", 0, 50), ("上身", 0, 0), ("下身", 180, 0)])), 1)       # 離照片太遠的不換；一張照片在每一段只換一個
         self.assertEqual(list(pinned.values())[1], 0)                                              # 背面沒有照片拍到，第一輪整張重畫
         self.assertGreater(min(list(pinned.values())[2:]), .1)                                     # 第二輪接著第一輪：畫過的釘住，不會一張有耳朵、一張沒有
         self.assertEqual((many, len(a.missed), a.missed[0]["where"]), ([len(a.views), 0], 1, "左後方 135 度"))
@@ -516,7 +698,11 @@ class Whole(unittest.TestCase):
 
     def test_a_side_photo_and_a_back_photo_are_placed_and_a_photo_of_nobody_is_not(self):
         empty = Image.new("RGB", (64, 64), "white")
-        a, shots, said = self.run_it((180, 0), (10, 4), (95, 0), extra=[("p03.png", empty)])
+        with mock.patch.object(few, "FINER", 99):                                                # 當成照片都不夠細：近照每一張都要畫，畫完換回照片的樣子
+            a, shots, said = self.run_it((180, 0), (10, 4), (95, 0), extra=[("p03.png", empty)])
+        self.assertEqual(len(a.near["頭"]), 4)
+        self.assertTrue(any(b["where"].startswith("頭，左前方 1") for b in a.beauty), a.beauty)      # 頭的正面站在那張照片拍的地方，左前方 10 度
+        self.assertTrue(any("已經換回照片的" in t for t in said), said)
         self.assertEqual(a.used[0][0], "p01.png")                                               # 最正面的當主要那一張，不是第一張
         self.assertEqual({u[0] for u in a.used}, {"p00.png", "p01.png", "p02.png"})
         self.assertEqual(a.unused, [("p03.png", "照片裡找不到人")])
@@ -572,6 +758,167 @@ def back(cam, a, true):
     _, z, on = sight(G.Cam(true.R, true.eye, v.cam.f, v.cam.w, v.cam.h, v.cam.cx, v.cam.cy))
     s, Q = float(np.median((z / v.depth)[on & v.ok])), true.R.T @ mine.R
     return G.Cam(cam.R @ Q.T, true.eye + s * Q @ (cam.eye - mine.eye), cam.f, cam.w, cam.h, cam.cx, cam.cy)
+
+
+TINY = r"""
+import os, sys, tempfile, time, types
+import numpy as np, torch
+torch.bfloat16 = torch.float32                                       # 對答案要準，不要被四捨五入蓋掉
+sys.path.insert(0, sys.argv[1])
+import few_net as N
+from diffusers import FlowMatchEulerDiscreteScheduler as Clock, QwenImage21Transformer2DModel as Net
+N.DEVICE, N.STEPS, N._up, N._free, N._left = "cpu", 6, lambda net, room: None, lambda: None, lambda: 0
+torch.manual_seed(0)
+net, modes = Net(attention_head_dim=16, axes_dims_rope=[4, 6, 6], context_in_dim=32, in_channels=64, num_attention_heads=2, num_layers=2, out_channels=64, patch_size=1, mlp_ratio=3, causal_condition=True).eval(), []
+run = net.forward
+net.forward = lambda **k: modes.append(k["kv_cache_mode"]) or run(**k)
+p = object.__new__(N.Painter)
+p.vae, p.say, p.fixed, p.until, p.took = types.SimpleNamespace(cpu=lambda: None), print, None, float("inf"), 0.0
+p.clock = Clock(shift_terminal=.02, use_dynamic_shifting=True, base_shift=.5, max_shift=.9, base_image_seq_len=256, max_image_seq_len=8192)
+base = torch.randn(1, 24, 64)
+p._encode, p._decode = lambda im, w, h: base, lambda x, w, h: x.numpy()
+free = np.zeros((64, 96), bool); free[:, 48:] = True                 # 右半邊自己畫，左半邊釘在底圖上
+mask = torch.tensor([[0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0]], dtype=torch.bool)
+def go(gb, words, **more):
+    p.net, N.spare_memory_gb = net, lambda: gb
+    modes.clear()
+    return p.paint([{"read": {"words": words, "mask": mask, "shapes": [(1, 4, 4), (1, 4, 4)], "refs": [refs[:, :16], refs[:, 16:]]}, "w": 96, "h": 64, "seed": 3, **more}])[0], list(modes)
+refs, words, other = torch.randn(1, 32, 64), torch.randn(1, 12, 32), torch.randn(1, 12, 32)
+(kept, a), (every, b) = go(99, words), go(0, words)
+assert a == ["extract"] + ["cached"] * 5 and b == [None] * 6, (a, b)
+assert np.abs(kept - every).max() < 1e-4 < 1e-3 < np.abs(kept - go(99, other)[0]).max()
+left = np.arange(24).reshape(4, 6)[:, :3].ravel(); right = np.setdiff1d(np.arange(24), left)
+told = {"base": np.zeros((64, 96, 3), np.float32), "free": free}
+held, loose = go(99, words, **told)[0], go(99, words, **told, loose=.7)[0]
+gap = lambda x, at: np.abs(x - base.numpy())[0, at].max()
+assert gap(held, left) < 1e-5 < .1 < gap(held, right) and gap(loose, left) > .01, (gap(held, left), gap(held, right), gap(loose, left))
+with tempfile.TemporaryDirectory() as d:                             # 畫好的記下來：第二次不用模型也拿得到同一張；時間不夠就不開始畫
+    f = os.path.join(d, "a.npy")
+    one, two = go(99, words, kept=f), go(99, words, kept=f)
+    assert len(one[1]) == 6 and two[1] == [] and np.array_equal(one[0], two[0]) and p.took > 0, (one[1], two[1])
+    p.until = time.monotonic() + 10
+    assert np.array_equal(go(99, words, kept=f)[0], one[0])
+    try:
+        go(99, words, kept=f + "b")
+        raise SystemExit("時間不夠還是畫了")
+    except N.Later:
+        assert os.listdir(d) == ["a.npy"]
+    p.until = float("inf")
+s = p.levels(4624)
+assert len(s) == 7 and s[0] == 1 and abs(s[-2] - .02) < 1e-6 and s[-1] == 0 and all(x > y for x, y in zip(s, s[1:])), s
+p.clock, p.fixed = Clock(), [1.0, .9, .4]
+assert np.allclose(p.levels(4624), [1, .9, .4, 0]), p.levels(4624)
+print("ok")
+"""
+
+
+class Standing:
+    """假的相機架：只記得自己是哪一段的。"""
+    def head(self, views):
+        return "頭", len(views)
+
+    def band(self, views, lo, hi):
+        return lo, len(views)
+
+
+class Halfway(unittest.TestCase):
+    """顯卡一次最多借一小時：做不完先停，下一次接著做。"""
+    def test_it_goes_on_from_the_step_where_it_stopped(self):
+        from few_net import Later
+        did, stop = [], None
+
+        class Quick(few.Around):
+            def look(self):
+                did.append("看")
+                self.shots = [{"az": 10.0, "cut": False}]
+
+            def start(self):
+                did.append("起")
+                self.rough, self.views, self.stand = ["粗"], ["照片"], Standing()
+
+            def turn(self, todo):
+                if len(did) == stop:
+                    raise Later
+                did.append([k[:3] for k in todo])
+                (self.near.setdefault(todo[0][0], []) if todo[0][0] else self.views).append(len(did))
+
+            def mine(self, spots):
+                return {}
+        whole = Quick([], None, say=lambda t: None).go()
+        steps, know = list(did), lambda a: (a.views, a.near, a.close, a.done)                      # noqa: E731
+        self.assertEqual(len(steps), 2 + len(few.ROUNDS) + len(few.NEARER))
+        for at in range(2, len(steps)):
+            with tempfile.TemporaryDirectory() as d:
+                did.clear()
+                stop = at
+                self.assertRaises(Later, Quick([], None, say=lambda t: None, kept=Path(d)).go)
+                self.assertEqual(did, steps[:at])
+                said, stop = [], None
+                b = Quick([], None, say=said.append, kept=Path(d)).go()
+                self.assertEqual((did, know(b)), (steps, know(whole)), at)                          # 每一步只做一次，知道的東西跟一次做完一樣
+                self.assertIn(f"進度 {at + 1}/", said[1])                                              # 網頁上的進度從停下來的那一步接著算
+
+    def test_a_picture_that_was_already_painted_is_not_read_again(self):
+        asked, painted = [], []
+        nets = mock.Mock(read=lambda items: asked.append(list(items)) or [f"讀了{t}" for t in items], paint=lambda jobs: painted.append(jobs) or [None] * len(jobs))
+        with tempfile.TemporaryDirectory() as d:
+            a = few.Around([], nets, kept=Path(d))
+            jobs = [{"text": "甲", "name": "+045_+00", "w": 16, "h": 32}, {"text": "乙", "name": "-045_+00", "w": 16, "h": 32}]
+            a.slot("+045_+00", 1).write_bytes(b"")
+            a.paint(jobs, 1)
+            self.assertEqual((asked, [j.get("read") for j in painted[0]]), ([["乙"]], [None, "讀了乙"]))
+            a.paint(jobs, 2)                                                                       # 畫錯了換一個種子：沒讀過的才補讀
+            self.assertEqual((asked[1:], [j["read"] for j in painted[1]], painted[1][0]["kept"].name), ([["甲"]], ["讀了甲", "讀了乙"], "+045_+00_2.npy"))
+
+    def test_another_photo_or_setting_starts_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            photo = Path(d) / "p00.png"
+            photo.write_bytes(b"1")
+            shelf = lambda *k: few.shelf(Path(d), [photo], *k)                                     # noqa: E731
+            (shelf(1, "全身") / "state.pkl").write_bytes(b"x")
+            self.assertTrue((shelf(1, "全身") / "state.pkl").exists())
+            self.assertFalse((shelf(2, "全身") / "state.pkl").exists())
+            (shelf(2, "全身") / "state.pkl").write_bytes(b"x")
+            photo.write_bytes(b"2")
+            self.assertFalse((shelf(2, "全身") / "state.pkl").exists())
+
+
+class Paint(unittest.TestCase):
+    @unittest.skipUnless(locate.torch_python(), "這台沒有 PyTorch")
+    def test_keeping_the_prompt_changes_nothing_and_the_photo_stays_pinned(self):
+        """真的 PyTorch、很小的假模型：提示詞只算一次跟每一步都算，畫出來一樣；釘住的地方不變；步數照模型自己的規定。"""
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PYTHON", "OMNIS"))}
+        done = subprocess.run([locate.torch_python(), "-X", "utf8", "-c", TINY, str(Path(few.__file__).parent)], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+        self.assertEqual((done.returncode, done.stdout.strip()[-2:]), (0, "ok"), done.stderr[-1500:])
+
+
+
+@unittest.skipIf(np is None, "缺 numpy")
+class Memory(unittest.TestCase):
+    """畫到一半記憶體不夠：放掉暫存再試，不是整件停掉。"""
+
+    def go(self, *errors):
+        import few_net as N
+        left, tries, said, cleaned = list(errors), [], [], []
+
+        def work(n):
+            tries.append(n)
+            if left:
+                raise left.pop(0)
+            return "畫好了"
+        with mock.patch.object(N.time, "sleep"):
+            return N.patient(work, lambda: cleaned.append(1), said.append), tries, said, len(cleaned)
+
+    def test_short_of_memory_waits_and_tries_again(self):
+        got, tries, said, cleaned = self.go(RuntimeError("CUDA error: out of memory\nmore"), MemoryError())
+        self.assertEqual((got, tries, cleaned), ("畫好了", [0, 1, 2], 2))
+        self.assertIn("CUDA error: out of memory", said[0])
+
+    def test_three_times_is_enough_and_other_errors_stop_at_once(self):
+        with self.assertRaisesRegex(RuntimeError, "not enough memory"):
+            self.go(*[RuntimeError("DefaultCPUAllocator: not enough memory")] * 3)
+        with self.assertRaisesRegex(RuntimeError, "size mismatch"):
+            self.go(RuntimeError("size mismatch"))
 
 
 if __name__ == "__main__":

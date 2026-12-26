@@ -255,7 +255,7 @@ def _figure(s: dict, r: dict) -> str:
 
 
 def _steps(rep: dict) -> str:
-    names = ["補角度", "畫面", "角度", "曝光", "去背", "錨點", "訓練", "裁切", "分段", "比分", "算圖", "疊圖"]
+    names = ["補角度", "網格", "畫面", "角度", "曝光", "去背", "錨點", "訓練", "裁切", "分段", "比分", "算圖", "疊圖"]
     rows = "".join(f'<tr><td class="n">{_e(n)}</td><td class="mono">{_e(json.dumps(rep[n], ensure_ascii=False))}</td></tr>' for n in names if rep.get(n) is not None)
     return (f'<details class="card"><summary>每一步的數字<small>查問題的時候再打開</small></summary>'
             f'<div class="scroll"><table><tr><th>步驟</th><th>記下來的</th></tr>{rows}</table></div></details>') if rows else ""

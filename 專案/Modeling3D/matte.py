@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ComputeQueue"))
 import gpu_guard  # noqa: E402
 import locate  # noqa: E402
 
-NEED_MIB = 6000        # matte_net.py 要借多少。2026-12-25 實測自己用 5,730（一塊 1024×1024、半精度），50 張 60 到 80 秒
+NEED_MIB = 7500        # matte_net.py 要借多少。2026-12-26 換成大的那一組：PyTorch 配置到 6,250（一塊 1024×1024、半精度），一張 1.1 秒；CUDA 自己另外要 600
 NO_PYTHON = 5         # 結束碼：這台沒有跑得動 .safetensors 模型的 Python
 
 

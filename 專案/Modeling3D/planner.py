@@ -156,7 +156,7 @@ def layout(result: dict) -> dict:
     return {"boxes": result["boxes"], "camera": result["camera"], "backdrop": s["backdrop"], "light": s["light"]}
 
 
-def build(result: dict, out: Path, blender: str, subject: str | None = None, render: bool = False, engine: str = "BLENDER_EEVEE", turntable: int = 0, width: int = 960,
+def build(result: dict, out: Path, blender: str, subject: str | None = None, render: bool = False, engine: str = "CYCLES", turntable: int = 0, width: int = 960,
           turn_width: int = 640, aspect: float = 1.5, samples: int = 128, session=None, save_blend: bool = True) -> dict:
     """在 Blender 裡擺出來，量回真正的位置再檢查一次。session 是開著視窗的那個 Blender（blender_live.Session）；不給就不開視窗跑。"""
     out.mkdir(parents=True, exist_ok=True)

@@ -285,6 +285,46 @@ class InBlender(unittest.TestCase):
                 self.assertAlmostEqual(measured[b["name"]]["min"][k], b["min"][k], delta=0.02, msg=b["name"])
                 self.assertAlmostEqual(measured[b["name"]]["max"][k], b["max"][k], delta=0.02, msg=b["name"])
 
+    def test_the_mesh_person_seen_from_the_photo_camera_is_the_photo(self):
+        """網格、貼圖、光、相機一路換算到 Blender，再從照片的相機算出來：站在同一個位置，照著照片修幾輪以後顏色也一樣。左右、上下、前後弄反一個都對不上。"""
+        import numpy as np
+        import blender_live as L
+        import few_geo as G
+        import hair
+        import mesh as M
+        import relight
+        import tune
+        from PIL import Image
+        from test_few import view
+        shots = [view(a) for a in (0, 90, 180, -90)]
+        for v in shots[1:]:
+            v.rank = .8
+        tall = [v.cam.lift(v.depth)[..., 1] for v in shots]
+        zones = {v.name: np.where(~v.ok, 255, np.where(y < -.62, 1, np.where(y < -.2, 0, 3))).astype(np.uint8) for v, y in zip(shots, tall)}      # 頭頂是頭髮，往下是臉，再往下是衣服
+        lamp, solid = .1 + 1.2 * np.exp(-((relight.around(24) - (.5, -.6, -.62)) ** 2).sum(1) / .5), G.Skin(shots, .012)                              # 右上前方一大片光
+        for v in shots:                                             # 有真的光影的照片：每一種東西本來的顏色 × 那一點照到多少光
+            p, k = v.cam.lift(v.depth)[v.ok].astype(np.float32), zones[v.name][v.ok]
+            own = np.array([(.5, .33, .25), (.08, .05, .04), (0, 0, 0), (.03, .05, .12)])[k] * (1 + .25 * np.sin(60 * p[:, 1:2]))
+            v.image[v.ok] = tune.screen(own * (relight.sky(solid, p, v.normal[v.ok].astype(np.float32)) @ lamp / 3)[:, None])
+        with tempfile.TemporaryDirectory() as d:
+            d, cam = Path(d), shots[0].cam
+            (d / "mesh").mkdir()
+            M.write(G.Skin(shots, .012), shots, [[shots[0]], shots[1:]], [shots[0]], {}, zones, 512, d / "mesh", lambda t: None)
+            hair.main(["--mesh", str(d / "mesh" / "person.npz"), "--out", str(d / "mesh" / "hair.npz"), "--many", "300"])
+            M.negatives([(Image.fromarray((shots[0].image * 255 + .5).astype(np.uint8)), shots[0].alpha, cam)], d / "mesh" / "photos")
+            L.run_script(os.environ["OMNIS_BLENDER"], "blender_person", ["--mesh", d / "mesh", "--out", d / "out", "--spin", "90", "--samples", 32, "--max-side", 360, "--rounds", 3])
+            got, side = (np.asarray(Image.open(d / "out" / n).convert("RGBA"), float) / 255 for n in ("photo_00.png", "spin_+090.png"))
+            rounds = json.loads((d / "out" / "person.json").read_text(encoding="utf-8"))["每一輪差幾階"]
+            self.assertTrue((d / "out" / "person.blend").stat().st_size > 100_000)
+        on, want = got[..., 3] > .5, shots[0].alpha > .5
+        self.assertEqual(on.shape, want.shape)
+        self.assertGreater((on & want).sum() / (on | want).sum(), .95)
+        for wide, limit in ((np.abs(tall[0] + .4) < .15, .012), (tall[0] > -.1, .012), (tall[0] < -.66, .03)):       # 臉、衣服、頭髮
+            self.assertLess(np.median(np.abs(got[..., :3] - shots[0].image).max(-1)[want & wide]), limit)
+        self.assertEqual(len(rounds), 4)                            # 修之前，和三輪各量一次
+        self.assertLess(rounds[-1]["臉"], rounds[0]["臉"] / 2)
+        self.assertGreater((side[..., 3] > .5).sum(), 2000)
+
     def layers(self, path: Path) -> None:
         """兩團半透明的灰色，一前一後（前面深、後面淺）。疊起來該是多少可以用手算：(0.5×0.2 + 0.5×0.5×0.8) ÷ 0.75 = 0.4，不透明度 0.75。"""
         import numpy as np

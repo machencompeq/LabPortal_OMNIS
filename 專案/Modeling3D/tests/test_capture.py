@@ -507,7 +507,7 @@ class Run(unittest.TestCase):
         self.assertEqual(rep["畫面"]["留下"], 72)
         self.assertEqual((rep["角度"]["算得出位置"], rep["角度"]["最大缺口"]), (72, 15))
         self.assertEqual((rep["曝光"]["做"], "共同點" in rep["曝光"]["說明"]), (False, True))      # 假的校正結果沒有共同點：說明原因，照樣往下走
-        self.assertEqual(rep["訓練"], {"步數": 10000, "解析度": 1080, "點數上限": 1000000, "小塊": 72, "分鐘": 20.0, "顯存最高_MiB": 13000, "降級": []})   # 兩段的時間加起來，顯存取最高
+        self.assertEqual(rep["訓練"], {"步數": 30000, "解析度": 1080, "點數上限": 1000000, "小塊": 72, "分鐘": 20.0, "顯存最高_MiB": 13000, "降級": []})   # 兩段的時間加起來，顯存取最高
         self.assertEqual(rep["比分"], {"張數": 9, "平均_dB": 99.0, "最差_dB": 99.0})
         self.assertGreater(rep["裁切"]["留下"], 1900)
         # COLMAP：用處理器、照片模式、同一台相機；校正時用畫面最多的那一組
@@ -708,6 +708,27 @@ class Run(unittest.TestCase):
         # 從錨點重做：不會加兩次
         code, _ = self.go("--sparse", str(self.d / "相機"), "--anchor", str(self.d / "真照片.png"), "--anchor-weight", "3", "--redo", "錨點", src="生成")
         self.assertEqual((code, len(C.read_images(sp)), len(list((w / "train" / "images").glob("anchor_*.png")))), (0, 28, 4))
+
+    def test_the_background_colour_on_the_photos_edge_is_taken_off(self):
+        """草地前面拍的人，邊緣那一圈沾到綠色：拿去訓練的那一份換成裡面的顏色，透明度和裡面都不動，驗收用的原本那一份不改。"""
+        y, x = np.mgrid[:400, :300]
+        far = np.hypot(x - 150, y - 200) - 90
+        alpha, skin, grass = np.clip(.5 - far / 4, 0, 1), np.array([200, 150, 130.]), np.array([20, 120, 20.])
+        rgb = skin * alpha[..., None] + grass * (1 - alpha[..., None])
+        a = np.dstack([rgb, alpha * 255]).round().astype(np.uint8)
+        cut, clean = self.d / "cut", self.d / "clean"
+        cut.mkdir()
+        Image.fromarray(a).save(cut / "anchor.png")
+        Image.fromarray(a[..., :3]).save(cut / "anchor1.png")                                     # 沒有透明度的（去背沒做成）照原樣
+        self.assertEqual(U.clean_edges(cut, clean), clean)
+        got = np.asarray(Image.open(clean / "anchor.png")).astype(int)
+        seen = alpha > .05
+        self.assertGreater(int(np.abs(a[..., :3].astype(int) - skin)[seen].max()), 100)
+        self.assertLessEqual(int(np.abs(got[..., :3] - skin)[seen].max()), 6)
+        np.testing.assert_array_equal(got[..., 3], a[..., 3])
+        np.testing.assert_array_equal(got[alpha == 1][:, :3], a[alpha == 1][:, :3])
+        np.testing.assert_array_equal(np.asarray(Image.open(clean / "anchor1.png")), a[..., :3])
+        np.testing.assert_array_equal(np.asarray(Image.open(cut / "anchor.png")), a)
 
     def test_the_photo_is_matched_to_the_frame_it_looks_like(self):
         ring = self.generated()

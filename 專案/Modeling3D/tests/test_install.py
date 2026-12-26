@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -188,6 +189,17 @@ class Fetch(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("sha256 對不上", said)
 
+    def test_a_new_version_of_the_same_size_replaces_the_download_and_leaves_the_old_install_alone(self):
+        """原版和快速版的繪圖模型，檔名和大小一模一樣，內容不同：要重抓，不能拿上一版的來用，也不能說官方的檔案壞了。"""
+        old, new = b"A" * 2000, b"B" * 2000
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            self.go(home, [item(old)], old)
+            before = Path(locate.tool("tool", home))
+            code, said = self.go(home, [item(new, 版本="2.0")], new)
+            self.assertEqual(code, 0, said)
+            self.assertEqual((before.read_bytes(), Path(locate.tool("tool", home)).read_bytes()), (old, new))
+
     def test_optional_items_need_their_flag_and_unknown_names_are_refused(self):
         data = b"x" * 100
         items = [item(data), item(data, 名稱="mp-face", 預設=False, 旗標="--with-points", 執行檔="f.task"),
@@ -278,6 +290,65 @@ class Fetch(unittest.TestCase):
             self.assertEqual(code, 0, said)
             self.assertEqual(seen, [f["網址"] for f in t["檔案"][2:]])               # 前兩個好的留著，只補後面兩個
 
+    def old_format(self, body: bytes, clean: bytes, **more) -> tuple[dict, str]:
+        """官方只有 .bin 的一項：下載原檔、洗好才裝。"""
+        url = f"https://huggingface.co/someone/cut/resolve/{'b' * 40}/pytorch_model.bin"
+        f = {"放在": "cut/model.safetensors", "大小": len(clean), "sha256": hashlib.sha256(clean).hexdigest(), "轉檔": {"網址": url, "大小": len(body), "sha256": hashlib.sha256(body).hexdigest(), **more}}
+        return {"名稱": "matte", "顯示": "去背模型", "版本": "2026-12-26", "預設": True, "大小": len(clean), "解壓縮": False, "執行檔": f["放在"], "檔案": [f]}, url
+
+    def test_an_old_format_model_is_washed_first_and_the_original_is_not_kept(self):
+        raw, clean = b"OLD!" * 300, b"new!" * 200
+        with tempfile.TemporaryDirectory() as d:
+            home, script = Path(d) / "h", Path(d) / "wash.py"
+            script.write_text("import sys\nd = open(sys.argv[1], 'rb').read()\nassert d == b'OLD!' * 300\nopen(sys.argv[2], 'wb').write(b'new!' * 200)\n", encoding="utf-8")
+            with mock.patch.object(I, "WASH", script), mock.patch.object(locate, "torch_python", lambda: sys.executable):
+                t, url = self.old_format(raw, clean)
+                code, said = self.go_several(home, t, {url: raw}, [])
+                self.assertEqual(code, 0, said)
+                self.assertEqual(Path(locate.tool("matte", home)).read_bytes(), clean)
+                self.assertEqual(sorted(p.name for p in home.rglob("*") if p.is_file()), ["installed.json", "model.safetensors", "model.safetensors"])       # 原檔沒有留在任何地方
+                t, url = self.old_format(raw, clean, sha256="0" * 64)                 # 原檔被換過：不會拿去讀
+                code, said = self.go_several(Path(d) / "h2", t, {url: raw}, [])
+                self.assertEqual(code, 1)
+                self.assertIn("sha256 對不上", said)
+                t, url = self.old_format(raw, b"else" * 200)                          # 洗出來的跟清單記的不一樣：不收
+                code, said = self.go_several(Path(d) / "h3", t, {url: raw}, [])
+                self.assertEqual(code, 1)
+                self.assertIn("sha256 對不上", said)
+                self.assertFalse((Path(d) / "h3" / "tools").exists())
+                script.write_text("raise SystemExit('檔案裡有不是數字的東西，不轉')", encoding="utf-8")
+                t, url = self.old_format(raw, clean)
+                code, said = self.go_several(Path(d) / "h4", t, {url: raw}, [])
+                self.assertEqual(code, 1)
+                self.assertIn("轉格式沒有成功：檔案裡有不是數字的東西，不轉", said)
+            with mock.patch.object(locate, "torch_python", lambda: None):
+                code, said = self.go_several(Path(d) / "h5", t, {url: raw}, [])
+                self.assertEqual(code, 1)
+                self.assertIn("要有 PyTorch", said)
+
+    @unittest.skipUnless(locate.torch_python(), "這台沒有 PyTorch")
+    def test_washing_reads_numbers_only_and_never_runs_what_is_inside(self):
+        """真的 PyTorch：普通的權重轉出來一模一樣；夾帶程式的檔案不會被執行，也轉不出東西。"""
+        make = """
+import os, sys, torch
+class Bad:
+    def __reduce__(self): return os.mkdir, (sys.argv[3],)
+torch.save({"a.weight": torch.arange(6.).reshape(2, 3).T, "b": torch.ones(4, dtype=torch.int64)}, sys.argv[1])
+torch.save({"a.weight": torch.ones(2), "x": Bad()}, sys.argv[2])
+"""
+        read = "import sys, torch; from safetensors.torch import load_file; r = load_file(sys.argv[1]); assert torch.equal(r['a.weight'], torch.arange(6.).reshape(2, 3).T) and r['b'].tolist() == [1] * 4"
+        with tempfile.TemporaryDirectory() as d:
+            good, bad, ran, out = (str(Path(d) / n) for n in ("good.bin", "bad.bin", "ran", "out.safetensors"))
+            py = [locate.torch_python(), "-I", "-X", "utf8"]
+            subprocess.run([*py, "-c", make, good, bad, ran], check=True, capture_output=True)
+            done = subprocess.run([*py, str(I.WASH), good, out], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            subprocess.run([*py, "-c", read, out], check=True, capture_output=True)
+            done = subprocess.run([*py, str(I.WASH), bad, out + "2"], capture_output=True, text=True, encoding="utf-8")
+            self.assertNotEqual(done.returncode, 0)
+            self.assertFalse(Path(ran).exists())
+            self.assertFalse(Path(out + "2").exists())
+
     def test_the_real_list_is_well_formed(self):
         names = set()
         for t in I.manifest():
@@ -289,7 +360,13 @@ class Fetch(unittest.TestCase):
             self.assertIn(t["執行檔"], [f["放在"] for f in files], t["名稱"])
             self.assertEqual(len({f["放在"] for f in files}), len(files), t["名稱"])
             for f in files:
-                host = I.urlparse(f["網址"])
+                raw = f.get("轉檔")
+                if raw:                                                               # 官方只有舊格式：原檔和洗好的都要有固定的檢查碼
+                    self.assertTrue(raw["sha256"] and f["sha256"] and raw["大小"] > 0, t["名稱"])
+                    self.assertTrue(f["放在"].endswith(".safetensors"), t["名稱"])
+                else:
+                    self.assertFalse(I.urlparse(f["網址"]).path.lower().endswith((".pt", ".pth", ".ckpt", ".pkl", ".bin", ".py")), t["名稱"])
+                host = I.urlparse((raw or f)["網址"])
                 self.assertEqual(host.scheme, "https", t["名稱"])
                 self.assertIn(host.hostname, I.HOSTS, t["名稱"])
                 self.assertGreater(f["大小"], 0)

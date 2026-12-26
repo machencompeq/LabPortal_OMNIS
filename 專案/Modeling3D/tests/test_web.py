@@ -24,7 +24,7 @@ from pathlib import Path
 a = sys.argv[1:]
 w = Path(a[a.index("--out") + 1]); w.mkdir(parents=True, exist_ok=True)
 (w.parent / "argv.json").write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
-steps = ["補角度", "挑畫面", "相機位置", "去背", "錨點", "訓練", "裁切", "分段", "比分", "算圖", "疊圖", "成果頁"]
+steps = ["補角度", "網格", "挑畫面", "相機位置", "去背", "錨點", "訓練", "裁切", "分段", "比分", "算圖", "疊圖", "成果頁"]
 n = w / "run.json"
 s = json.loads(n.read_text(encoding="utf-8")) if n.exists() else {"done": [], "report": {}}
 photos = list(Path(a[0]).iterdir())
@@ -318,7 +318,7 @@ class Work(Site):
         for flag, v in (("--body", "半身"), ("--height-m", "0.62"), ("--steps", "20000"), ("--input", "繞拍"), ("--blender-mode", "background")):
             self.assertEqual(a[a.index(flag) + 1], v)
         self.assertEqual(Path(a[0]).name, "input")
-        self.assertEqual([s["state"] for s in j["steps"]].count("done") + [s["state"] for s in j["steps"]].count("skip"), 12)
+        self.assertEqual([s["state"] for s in j["steps"]].count("done") + [s["state"] for s in j["steps"]].count("skip"), len(W.STEPS))
         self.assertEqual(self.ask("GET", f"/m3d/files/{jid}/out/render/turn/turn_000.jpg", raw=True), (200, b"\xff\xd8turn"))
 
     def test_a_job_that_is_being_saved_right_now_is_read_a_moment_later(self):
@@ -510,7 +510,7 @@ class Bring(Site):
     def test_everything_on_the_result_pages_comes_from_the_files(self):
         jid = W.bring(self.d / "data", self.d / "跑好的", "人像：畢業照")
         j = self.ask("GET", f"/m3d/api/jobs/{jid}")[1]
-        self.assertEqual((j["name"], j["state"], j["count"], j["body"], j["at"]), ("人像：畢業照", "done", 99, "半身", 12))
+        self.assertEqual((j["name"], j["state"], j["count"], j["body"], j["at"]), ("人像：畢業照", "done", 99, "半身", len(W.STEPS)))
         self.assertEqual(j["views"], [{"name": "半身", "folder": "turn", "shots": ["turn_000.jpg", "turn_001.jpg"], "small": False}, {"name": "臉", "folder": "turn_face", "shots": ["turn_000.jpg"], "small": True}])
         self.assertEqual(self.ask("GET", f"/m3d/files/{jid}/out/render/turn_face/s/turn_000.jpg", raw=True)[0], 200)      # 轉的時候用的小張
         self.assertEqual(j["overlays"][0]["rows"][0]["沒過"], ["顏色一般差 3.05 階"])
@@ -559,7 +559,7 @@ class Bring(Site):
 
 
 class Words(unittest.TestCase):
-    """十二步每一步顯示的字：都從流程的紀錄來，沒有的不編。"""
+    """每一步顯示的字：都從流程的紀錄來，沒有的不編。"""
 
     def test_the_steps_shown_before_anything_is_known_are_the_real_default(self):
         import run
@@ -643,12 +643,12 @@ class Words(unittest.TestCase):
 
     def test_an_overlay_that_did_not_pass_is_marked(self):
         rows = W.describe(self.REPORT, W.STEPS, "")
-        self.assertEqual((rows[10]["state"], rows[11]["state"]), ("fail", "done"))
+        self.assertEqual((rows[11]["state"], rows[12]["state"]), ("fail", "done"))
         rows = W.describe({"疊圖": {"張數": 8, "過關": 8}}, W.STEPS, "")
-        self.assertEqual(rows[10]["state"], "done")
+        self.assertEqual(rows[11]["state"], "done")
 
     def test_steps_not_reached_stay_empty(self):
-        rows = W.describe({}, ["補角度"], "挑畫面")
+        rows = W.describe({}, ["補角度"], "網格")
         self.assertEqual([r["state"] for r in rows[:3]], ["done", "now", ""])
         self.assertEqual(rows[5]["text"], "")
 
@@ -658,7 +658,7 @@ class Words(unittest.TestCase):
         self.assertEqual(said({"頭": {"做": False, "說明": "拍到整個頭的畫面只有 6 張，至少要 20 張"}}), "頭沒有另外做：拍到整個頭的畫面只有 6 張，至少要 20 張")
         self.assertEqual(said({"頭": {"做": True, "說明": "x", "接回去": {}}, "胸肩": {"做": True}, "大腿": {"做": False}}), "頭另外訓練一個細的，接回身體。胸肩做了細節模型。大腿近拍不夠，沒做")
         rows = W.describe({"分段": "沒有做（只拍半身）"}, W.STEPS, "")
-        self.assertEqual(rows[7]["state"], "skip")
+        self.assertEqual(rows[8]["state"], "skip")
 
     def test_same_steps_as_the_pipeline(self):
         import run

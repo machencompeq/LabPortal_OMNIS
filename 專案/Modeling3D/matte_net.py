@@ -232,6 +232,11 @@ def load(folder: Path, device: str):
     return Steps()
 
 
+def _torch_peak() -> float:
+    import torch
+    return torch.cuda.max_memory_reserved() / 2 ** 20
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -246,7 +251,7 @@ def main(argv=None) -> int:
     steps = load(Path(a.models), a.device)
     print(f"去背的模型載好了（{time.monotonic() - began:.0f} 秒）", flush=True)
     got = run(Path(a.src), Path(a.dst), steps, a.side, lambda t: print(t, flush=True))
-    print(f"去背 {got['張數']} 張，人大約佔畫面的 {got['人佔畫面'] * 100:.0f}%")
+    print(f"去背 {got['張數']} 張，人大約佔畫面的 {got['人佔畫面'] * 100:.0f}%" + ("" if a.device == "cpu" else f"，顯存最多用到 {_torch_peak():,.0f} MiB"))
     if got["沒認出人"]:
         print(f"有 {len(got['沒認出人'])} 張沒認出人，照原樣留著：" + "、".join(got["沒認出人"][:5]) + ("…" if len(got["沒認出人"]) > 5 else ""))
     return 0

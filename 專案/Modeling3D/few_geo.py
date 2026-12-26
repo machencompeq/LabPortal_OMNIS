@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import copy
 import math
 
 import numpy as np
@@ -139,10 +140,11 @@ class View:
 
     depth、ok 是 cam 那個大小；image（0 到 1）和 alpha（人的透明度）可以比較大，長寬比要一樣。
     trust 是每個像素可信幾成：正對鏡頭的地方高，斜的地方低，前後斷開的邊緣和 ok 以外是 0。rank 是整張圖的份量，照片 1，補出來的低一點。
+    blind 是照片的邊界外面、人在那一邊被切掉的地方（跟 cam 一樣大）：那裡是「沒拍到」，不是「沒有人」。整個人都拍到的是 None。
     """
 
-    def __init__(self, cam: Cam, depth: np.ndarray, ok: np.ndarray, image: np.ndarray, alpha: np.ndarray, name: str = "", rank: float = 1.0):
-        self.cam, self.name, self.rank = cam, name, rank
+    def __init__(self, cam: Cam, depth: np.ndarray, ok: np.ndarray, image: np.ndarray, alpha: np.ndarray, name: str = "", rank: float = 1.0, blind: np.ndarray | None = None):
+        self.cam, self.name, self.rank, self.blind = cam, name, rank, blind
         self.depth, self.image, self.alpha = depth.astype(np.float32), image.astype(np.float32), alpha.astype(np.float32)
         far, close = np.where(ok, self.depth, -1e9), np.where(ok, self.depth, 1e9)
         gap = pool(far, 1) - pool(close, 1, np.minimum)
@@ -187,6 +189,18 @@ def normals(p: np.ndarray, eye: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 NEAR = 0.012          # 跟最前面那一層差不到這麼多公尺的都算同一層，照可信程度平均
+
+
+SAME_WAY = 4.0, 12.0   # 從真照片旁邊幾度以內看，整個人都用照片的顏色；過了第二個數字就照平常的算法
+
+
+def beside(v: View, cam: Cam, p, lib=None):
+    """空間中的每一點 p，從 cam 看的方向跟這張真照片拍它的方向一不一樣：1 是同一個方向，慢慢降到 0。補出來的圖一律是 0。"""
+    if v.rank < 1:
+        return 0 * p[:, 0]
+    L, (near, far) = lib or Numpy, (math.cos(math.radians(k)) for k in SAME_WAY)
+    a, b = L_eye(L, v.cam) - p, L_eye(L, cam) - p
+    return L.clip(((a * b).sum(1) / ((a * a).sum(1) * (b * b).sum(1)) ** .5 - far) / (near - far), 0, 1)
 
 
 def spacing(v: View, cam: Cam) -> int:
@@ -351,6 +365,8 @@ def carve(rough: list[View], sure: list[View], slack: float = 0.008) -> None:
             a, b = y[on].astype(int), x[on].astype(int)
             bad = np.zeros(len(i), bool)
             bad[on] = air[(y[on] * s).astype(int), (x[on] * s).astype(int)] | (u.ok[a, b] & (z[on] < u.depth[a, b] - slack))
+            if u.blind is not None:
+                bad[on] &= ~u.blind[a, b]
             keep = np.ones_like(v.trust)
             keep[i[bad], j[bad]] = 0
             v.less(keep)
@@ -375,7 +391,7 @@ def moved(v: View, Q, t, s: float = 1.0, rank: float | None = None, name: str | 
     """整張圖連同相機搬家：先放大 s 倍、轉 Q、再移 t。"""
     c, Q = v.cam, np.asarray(Q, float)
     cam = Cam(c.R @ Q.T, s * Q @ c.eye + np.asarray(t, float), c.f, c.w, c.h, c.cx, c.cy)
-    return View(cam, v.depth * s, v.ok, v.image, v.alpha, name or v.name, v.rank if rank is None else rank)
+    return View(cam, v.depth * s, v.ok, v.image, v.alpha, name or v.name, v.rank if rank is None else rank, v.blind)
 
 
 def spots(v: View) -> np.ndarray:
@@ -429,7 +445,7 @@ def slope(gap: np.ndarray, y: tuple[float, float]) -> float:
 def bent(v: View, f) -> View:
     """每個像素的深度照它在空間的高度加上 f(高度)，最多 15 公分。"""
     h = v.cam.lift(v.depth)[..., 1]
-    return View(v.cam, v.depth + np.clip(f(h), -.15, .15).astype(np.float32), v.ok, v.image, v.alpha, v.name, v.rank)
+    return View(v.cam, v.depth + np.clip(f(h), -.15, .15).astype(np.float32), v.ok, v.image, v.alpha, v.name, v.rank, v.blind)
 
 
 SOLE = 0.045          # 鞋底往上這麼高以內，深度照「踩在地上」修
@@ -439,7 +455,7 @@ STICK = 0.008         # 腳突出側面圖的輪廓這麼多公尺以內，不�
 
 def _deeper(v: View, more: np.ndarray) -> View:
     """每個像素往後推 more 公尺，其他都不變。"""
-    n = View(v.cam, v.depth + more.astype(np.float32), v.ok, v.image, v.alpha, v.name, v.rank)
+    n = View(v.cam, v.depth + more.astype(np.float32), v.ok, v.image, v.alpha, v.name, v.rank, v.blind)
     n.less(v.share)
     return n
 
@@ -492,19 +508,39 @@ def _within(v: View, sides: list[View], on: np.ndarray, most: float = 0.08) -> V
     return _deeper(v, np.where(v.ok, blur(more, 2) / np.maximum(blur(v.ok.astype(np.float32), 2), 1e-3), 0))
 
 
-def tidy(image: np.ndarray, alpha: np.ndarray, r: int = 2) -> np.ndarray:
-    """人的邊緣沾到背景顏色的那幾個像素，換成裡面一點的顏色。不換的話，轉到別的角度就會看到一圈草地的綠色。"""
-    solid = shrink(alpha > .97, r)
-    rim = (pool(alpha, r) > .02) & ~solid
-    if not solid.any() or not rim.any():
+def tidy(image: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+    """人自己的顏色。人的邊緣混到背景：照片 = 透明度 × 人 +（1 − 透明度）× 背景。拆成兩份只留人的，不然轉到別的角度就會看到一圈草地的綠色。
+
+    一個像素拆不出兩個顏色，所以要求旁邊的像素差不多：先在很小的圖上拆，再一層一層放大（Germer 等人 2020 的多層次做法）。
+    背景綁得比人緊：背景多半是糊的，髮絲有紋路。兩邊綁一樣緊的話，髮絲的紋路只剩六成（合成的髮絲量的，現在是 88%）；再鬆紋路會多一點，但去背不準的地方會變成一條黃邊。
+    頭髮外緣是半透明的，整圈換成「裡面的平均色」的話髮絲就全沒了（2026-12-26 看到的），所以一定要用拆的。
+    """
+    image, alpha = image.astype(np.float32), alpha.astype(np.float32)
+    if not (alpha > .5).any():
         return image
-    out, todo, have, color = image.copy(), rim.copy(), solid.astype(np.float32), image * solid[..., None]
-    for s in (1.5, 4.0, 10.0):                                 # 先用很近的，太細的髮絲旁邊沒有「裡面」，再往外找
-        k = blur(have, s)
-        near = todo & (k > .02)
-        out[near] = blur(color, s)[near] / k[near][:, None]
-        todo &= ~near
-    return out
+    levels, both = [np.dstack([image, alpha])], None
+    while max(levels[-1].shape[:2]) > 2:                               # 一半一半縮小
+        a = levels[-1]
+        a = np.pad(a, ((0, a.shape[0] % 2), (0, a.shape[1] % 2), (0, 0)), mode="edge")
+        levels.append((a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4)
+    for a in levels[::-1]:
+        (H, W), see, a = a.shape[:2], a[..., :3], a[..., 3]
+        both = np.ascontiguousarray([see, see] if both is None else [enlarge(k, H, W) for k in both])      # 人的、背景的。要連續的記憶體，下面的 flat 才是同一份
+        at = np.arange(H * W)
+        if max(H, W) > 32:
+            for k, sure in zip(both, (a > .998, a < .002)):
+                k[sure] = see[sure]
+            at = np.flatnonzero((a <= .998) & (a >= .002))            # 只有混在一起的那一圈要算
+        y, x, a, see, flat = at // W, at % W, a.reshape(-1), see.reshape(-1, 3)[at], both.reshape(2, -1, 3)
+        beside = [np.clip(y + dy, 0, H - 1) * W + np.clip(x + dx, 0, W - 1) for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1))]
+        gap = [np.abs(a[at] - a[k]) for k in beside]                   # 透明度變得越快的地方，顏色越要跟旁邊一樣
+        ties, a = ([.01 + .1 * k for k in gap], [.01 + k for k in gap]), a[at]
+        A, C, D = a * a + sum(ties[0]), a * (1 - a), (1 - a) ** 2 + sum(ties[1])
+        A, C, D = (k[:, None] / (A * D - C * C)[:, None] for k in (A, C, D))
+        for _ in range(3 if max(H, W) > 32 else 10):
+            f, b = (p[:, None] * see + sum(t[:, None] * k[q] for t, q in zip(tie, beside)) for p, k, tie in zip((a, 1 - a), flat, ties))
+            flat[0][at], flat[1][at] = np.clip(D * f - C * b, 0, 1), np.clip(A * b - C * f, 0, 1)
+    return both[0]
 
 
 def nudge(p: np.ndarray, q: np.ndarray, n: np.ndarray, w: np.ndarray, loose=(1, 1, 1, 1, 1, 1, 1)) -> tuple[np.ndarray, np.ndarray, float]:
@@ -557,6 +593,50 @@ def shifted(a: np.ndarray, g: float, dx: float, dy: float, at: tuple[float, floa
     return one(a) if a.ndim == 2 else np.clip(np.stack([one(a[..., k]) for k in range(a.shape[2])], -1), 0, 1)
 
 
+def carried(a: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """圖 a 在（橫 x、直 y）那些位置的顏色，單位是像素，整數是像素中心。用旁邊 16 格算（Catmull-Rom），挪半格也不會糊掉。"""
+    h, w = a.shape[:2]
+    j, i = np.floor(x), np.floor(y)
+    s, t = (x - j).astype(np.float32), (y - i).astype(np.float32)
+    part = lambda t: (((2 - t) * t - 1) * t / 2, ((3 * t - 5) * t * t + 2) / 2, ((4 - 3 * t) * t + 1) * t / 2, (t - 1) * t * t / 2)          # noqa: E731
+    across, down, out = part(s), part(t), 0
+    for m in range(4):
+        row, line = np.clip(i + m - 1, 0, h - 1).astype(int), 0
+        for n in range(4):
+            line = line + a[row, np.clip(j + n - 1, 0, w - 1).astype(int)] * across[n][..., None]
+        out = out + line * down[m][..., None]
+    return out.astype(np.float32)
+
+
+def drawn_to(a: np.ndarray, b: np.ndarray, area: np.ndarray, most: float) -> np.ndarray:
+    """圖 a 的每個像素要去哪裡拿，才會跟圖 b 對齊：（h, w, 2）橫、直各差幾個像素，最多 most。area（0 到 1）以外的不看，慢慢變成 0。
+
+    只找小小的、連續的挪動：眼睛被畫大一點、嘴角高一點。先在縮小的圖上找，再看清楚的。
+    """
+    h, w = area.shape
+    f = None
+    for small in (8, 4, 2):
+        H, W = h // small, w // small
+        less = lambda m: m[:H * small, :W * small].reshape(H, small, W, small, -1).mean((1, 3))          # noqa: E731
+        p, q, k = blur(less(a), .8), blur(less(b), .8), less(area.astype(np.float32))[..., 0]
+        f = np.zeros((H, W, 2), np.float32) if f is None else enlarge(f, H, W) * 2
+        y, x = np.mgrid[:H, :W].astype(np.float32)
+        for _ in range(4):
+            now = carried(p, x + f[..., 0], y + f[..., 1])
+            dy, dx = np.gradient(now, axis=(0, 1))
+            off = q - now
+            m = k / (1 + (np.abs(off).sum(-1) / .3) ** 2)
+            A = blur(np.stack([(u * v).sum(-1) * m for u, v in ((dx, dx), (dx, dy), (dy, dy), (dx, off), (dy, off))], -1), 4)
+            a11, a12, a22, b1, b2 = np.moveaxis(A, -1, 0)
+            firm = 1e-4 + .02 * (a11 + a22)                                                         # 沒有紋路的地方看不出來挪了多少，就不挪
+            much = (a11 + firm) * (a22 + firm) - a12 * a12
+            step = np.stack([(a22 + firm) * b1 - a12 * b2, (a11 + firm) * b2 - a12 * b1], -1) / much[..., None]
+            f = blur(f + np.clip(step, -1, 1), 1.5)
+            far = np.linalg.norm(f, axis=-1, keepdims=True)
+            f *= np.minimum(1, most / small / np.maximum(far, 1e-6))
+    return enlarge(f, h, w) * 2 * np.clip(blur(area.astype(np.float32), 4), 0, 1)[..., None]
+
+
 class Numpy:
     """Skin 用的計算工具。few_net.Card 是顯卡上的同一組，算法只寫一份。"""
     put = staticmethod(lambda a: np.ascontiguousarray(a, np.float32))
@@ -576,9 +656,20 @@ CRISP = 16            # 細節（毛孔、髮絲、布紋）照「有多正」�
 BROAD = 8             # 幾個像素以上的明暗算大片的顏色，照 SHARP 平均；比這細的是細節，照 CRISP
 WEAK = 1e-4           # 每一張都看得很斜的地方（頭頂、肩膀上面），還是用看得最不斜的那張，份量只有這麼多，有別張看得正就輪不到它
 LEAST = 0.01          # 沒有一張圖看得到的格子才輪到的份量
+STRETCH = 1.3, 1.8    # 斜斜拍到的一小塊，轉過來正著看會被拉長，變成一片糊的。拉長在第一個倍數以內照樣信，到第二個就完全不信
+KEEP = 0.3, 0.4       # 做貼圖的時候，照片裡斜到第二個數字以內（餘弦）的都用照片的，比第一個還斜就換別張。中間慢慢換
 SLIP = 0.006          # 皮上的一點比某張圖看到的皮還遠這麼多公尺，就是在那張圖裡被擋住了
 THICK = 0.012         # 公尺。離表面這麼深的格子算「厚的地方」：軀幹、手臂、手掌
 HOLD = 0.3            # 公尺。從厚的地方沿著裡面走，這麼遠以內走得到的都留：手指、馬尾、帽簷。飄在旁邊的碎片又薄又不相連，走不到
+WIDEST = 0.03         # 公尺。皮的輪廓跟真照片差在這麼多以內就推過去；差更多的是兩樣東西（手放的位置不一樣），不推
+FADES = 0.06          # 公尺。離輪廓這麼遠以後就不推了
+EVEN = 0.008          # 公尺。沿著輪廓這麼遠以內的推得差不多，皮才不會一格一格的
+
+
+def around(views: list[View]) -> tuple[np.ndarray, np.ndarray]:
+    """裝得下整個人的盒子：（低的角, 高的角）。"""
+    p = np.concatenate([spots(v)[::7] for v in views])
+    return np.percentile(p, .1, axis=0) - .03, np.percentile(p, 99.9, axis=0) + .03
 
 
 class Skin:
@@ -586,33 +677,34 @@ class Skin:
 
     每張圖自己量的深度都差一兩公分，直接疊在一起，頭髮前後兩片會接不起來、衣服下擺會缺一角。所以把空間切成小格，每一格問每一張圖「你看到的表面在我前面還是後面、差多遠」，
     照可信程度平均，平均是 0 的地方就是皮。畫面上沒有人的地方，視線穿過的格子都算外面；每一張都被擋住的格子算裡面，所以皮一定是封閉的，不會有洞。
+    照人數平均，真照片會輸：它只有一張，補出來的有十幾張。所以平均完，再照真照片的輪廓改一次（_follow）。
     顏色不這樣平均：從皮上的一點回去看每一張圖，看得越正的份量越大。
     """
 
     def __init__(self, views: list[View], cell: float, box=None, lib=Numpy):
         self.cell, self.lib, self.known, self.last = cell, lib, {}, (None, None)
-        if box is None:
-            p = np.concatenate([spots(v)[::7] for v in views])
-            box = np.percentile(p, .1, axis=0) - .03, np.percentile(p, 99.9, axis=0) + .03
+        box = around(views) if box is None else box
         self.lo = np.asarray(box[0], float)
         self.n = tuple(int(k) for k in np.ceil((np.asarray(box[1], float) - self.lo) / cell))
         self.far = self._attached(self._smooth(self._fuse(views))).reshape(-1)
+        real = [v for v in views if v.rank >= 1]
+        for v in real[:0:-1]:                                          # 第一張是主要的，最後改，改完就跟它一模一樣；其他張的姿勢可能差一點，只准推一點點
+            self._follow(v, False)
+        if real:
+            self._follow(real[0], True)
 
     def _fuse(self, views: list[View]):
         """每一格離皮多遠：以 REACH 格為 1，外面是正的，裡面是負的。"""
         L, (nx, ny, nz), reach = self.lib, self.n, REACH * self.cell
         X, Y, Z = (L.put(self.lo[k] + (np.arange(m) + .5) * self.cell) for k, m in enumerate(self.n))
-        flat = [(v.cam, v.rank ** SHARP, *(L.put(a) for a in (v.depth, np.maximum(v.trust ** SHARP, GRAZE * v.rank ** SHARP * v.ok * v.share), np.where(v.ok, np.maximum(v.facing, .25), 0), beyond(v, math.ceil(1.5 * reach * v.cam.f / float(np.median(v.depth[v.ok]))))))) for v in views]
+        flat = [(v.cam, v.rank ** SHARP, None if v.blind is None else L.put(v.blind), *(L.put(a) for a in (v.depth, np.maximum(v.trust ** SHARP, GRAZE * v.rank ** SHARP * v.ok * v.share), np.where(v.ok, np.maximum(v.facing, .25), 0), beyond(v, math.ceil(1.5 * reach * v.cam.f / float(np.median(v.depth[v.ok]))))))) for v in views]
         out, wide = L.zeros(self.n), max(1, L.ONCE // (ny * nz))
         for a in range(0, nx, wide):
             total, much, hull = 0, 0, -9 + 0 * (X[a:a + wide, None, None] + Y[None, :, None] + Z[None, None])
-            for cam, rank, depth, trust, facing, gap in flat:
-                R, t = cam.R, -cam.R @ cam.eye
-                x, y, z = (float(R[k, 0]) * X[a:a + wide, None, None] + float(R[k, 1]) * Y[None, :, None] + float(R[k, 2]) * Z[None, None] + float(t[k]) for k in range(3))
-                deep = L.clip(z, .05, None)
-                u, w = cam.f * x / deep + cam.cx, cam.f * y / deep + cam.cy
-                on = (z > .05) & (u >= 0) & (u < cam.w) & (w >= 0) & (w < cam.h)
+            for cam, rank, blind, depth, trust, facing, gap in flat:
+                u, w, z, deep, on = _onto(cam, X[a:a + wide, None, None], Y[None, :, None], Z[None, None], L)
                 i, j = L.whole(L.clip(w, 0, cam.h - 1)), L.whole(L.clip(u, 0, cam.w - 1))
+                on = on if blind is None else on & (blind[i, j] < .5)
                 k, face, off = trust[i, j], facing[i, j], L.clip(gap[i, j] * deep / cam.f / reach, -1, 1)
                 d = (depth[i, j] - z) * face / reach                                                    # 正的：這一格在表面前面
                 far = L.clip(d, -1, 1)
@@ -635,12 +727,100 @@ class Skin:
 
     def _attached(self, a):
         """只留跟身體連在一起的。各張圖的輪廓對不齊的時候，邊緣會多出一顆一顆飄在旁邊的碎片。"""
-        inside, kept = a < 0, a < -min(.95, THICK / (REACH * self.cell))
+        inside, kept, many = a < 0, a < -min(.95, THICK / (REACH * self.cell)), -1
         for _ in range(math.ceil(HOLD / self.cell)):
             for axis in range(3):
                 kept = kept | self.lib.roll(kept, 1, axis) | self.lib.roll(kept, -1, axis)
             kept = kept & inside
+            many, was = int(kept.sum()), many
+            if many == was:                                            # 走到底了
+                break
         return self.lib.where(inside & ~kept, .25, a)
+
+    def _follow(self, v: View, exact: bool) -> None:
+        """從真照片那裡看過去，皮的輪廓要跟照片裡的人一樣。
+
+        沿著照片的畫面把皮往外推或往內收，前後不動，所以從側面看還是原來的樣子。exact（主要那一張）時推兩次，第二次更細，
+        再補上照片裡有、皮上沒有的（手指），最後把多出來的削掉。只改輪廓；裡面的深度照原來的。
+        """
+        k = int(np.clip(v.alpha.shape[0] // v.cam.h, 1, 2))
+        cam, m = v.cam.scaled(k), float(np.median(v.depth[v.ok])) / v.cam.f / k                         # m：一個像素幾公尺
+        alpha = enlarge(v.alpha, cam.h, cam.w)
+        blind = None if v.blind is None else np.repeat(np.repeat(v.blind, k, 0), k, 1)
+        p, n = rim(alpha, blind)
+        for wide in (EVEN, EVEN / 2) if exact else (EVEN,):
+            q, o = rim(self.depth(cam)[1].astype(np.float32))
+            if not len(p) or not len(q):
+                return
+            off, ok = meet(p, n, q, o, (WIDEST if exact else WIDEST / 3) / m)
+            off, ok = even(p, n, off, ok, wide / m)
+            if ok.any():
+                self._shift(cam, *drift(p[ok], n[ok] * off[ok, None], cam.h, cam.w, max(2, round(.006 / m)), FADES / m))
+        if exact:
+            self._regrow(v)
+            self._trim(cam, margin(alpha if blind is None else np.maximum(alpha, blind), math.ceil(1.5 * REACH * self.cell / m)), blind)
+            self.far = self._attached(self.far.reshape(self.n)).reshape(-1)
+
+    def _cells(self, cam: Cam):
+        """一批一批給：（這一批是哪幾格, 畫面上的橫、直, 多遠）。只給在 cam 畫面裡的格子。"""
+        L, (nx, ny, nz) = self.lib, self.n
+        X, Y, Z = (L.put(self.lo[k] + (np.arange(m) + .5) * self.cell) for k, m in enumerate(self.n))
+        wide = max(1, L.ONCE // (ny * nz))
+        for a in range(0, nx, wide):
+            u, w, z, _, on = _onto(cam, X[a:a + wide, None, None], Y[None, :, None], Z[None, None], L)
+            at = L.find(on.reshape(-1))
+            yield at + a * ny * nz, u.reshape(-1)[at], w.reshape(-1)[at], z.reshape(-1)[at]
+
+    def _shift(self, cam: Cam, field: np.ndarray, small: int) -> None:
+        """整張皮沿著 cam 的畫面挪：field 是每一格（small 個像素見方）新的位置要去哪裡拿（橫、直，像素）。"""
+        L, (_, ny, nz), out = self.lib, self.n, self.far + 0
+        field, across, down, lo = L.put(field), L.put(cam.R[0]), L.put(cam.R[1]), L.put(self.lo)
+        moves = L.put(pool(np.abs(L.get(field)).sum(-1), 1))
+        for at, u, w, z in self._cells(cam):
+            go = L.find(moves[L.whole(w / small), L.whole(u / small)] * z / cam.f > .02 * self.cell)
+            at, d, z = at[go], _at(L, field, u[go] / small, w[go] / small), z[go, None] / cam.f
+            p = L.stack([at // (ny * nz), at // nz % ny, at % nz], 1) * self.cell + (lo + self.cell / 2)
+            if len(at):
+                out[at] = self.value(p + d[:, :1] * z * across + d[:, 1:] * z * down)
+        self.far = out
+
+    def _regrow(self, v: View) -> None:
+        """照片裡有、皮上沒有的：補出來的每一張都少了那根手指，平均完就不見了。照照片量到的深度補回去，厚度當成跟寬度一樣。"""
+        z, has = self.depth(v.cam)
+        on, h, w = enlarge(v.alpha, v.cam.h, v.cam.w) > .5, v.cam.h, v.cam.w
+        lost = shrink(on, 1) & v.ok & ~has
+        p = (v.cam.lift(v.depth) - self.lo) / self.cell
+        lost &= ((p > REACH) & (p < np.array(self.n) - REACH)).all(-1)                                  # 只合一段的時候，盒子外面的不關它的事
+        if lost.sum() < 4:
+            return
+        L, small, both = self.lib, 4, has & v.ok
+        less = lambda a: a[: h // small * small, : w // small * small].reshape(h // small, small, w // small, small).mean((1, 3))          # noqa: E731
+        much = less(both.astype(np.float32))
+        gap = spread(np.divide(less(np.where(both, z - v.depth, 0)), much, out=np.zeros_like(much), where=much > 0), much > .5)                 # 照片量到的跟皮差一點，接的地方要連得起來
+        front = v.depth + np.clip(enlarge(gap, h, w), -.03, .03)
+        side = margin(enlarge(v.alpha, h, w), 12)
+        thick = np.clip(2 * pool(np.maximum(-side, 0), 4) * v.depth / v.cam.f, .006, WIDEST)
+        near, front, thick, side = (L.put(a) for a in (pool(lost, 2), front, thick, side))
+        for at, x, y, z in self._cells(v.cam):
+            i, j = L.whole(y), L.whole(x)
+            go = L.find(near[i, j] > .5)
+            at, x, y, z, i, j = (k[go] for k in (at, x, y, z, i, j))
+            deep = abs(z - front[i, j] - thick[i, j] / 2) - thick[i, j] / 2
+            out = _at(L, side, x, y) * z / v.cam.f
+            new = L.clip(L.where(deep > out, deep, out) / (REACH * self.cell), -1, 1)
+            self.far[at] = L.where(new < self.far[at], new, self.far[at])
+
+    def _trim(self, cam: Cam, side: np.ndarray, blind) -> None:
+        """照片的輪廓外面不留東西。side：每個像素離輪廓幾個像素，外面是正的。"""
+        L = self.lib
+        side, blind = L.put(side), None if blind is None else L.put(blind)
+        for at, x, y, z in self._cells(cam):
+            go = L.find(self.far[at] < 1)
+            at, x, y, z = at[go], x[go], y[go], z[go]
+            new = L.clip(_at(L, side, x, y) * z / cam.f / (REACH * self.cell), -1, 1)
+            if blind is not None:
+                new = L.where(blind[L.whole(y), L.whole(x)] > .5, -1 + 0 * new, new)
+            self.far[at] = L.where(new > self.far[at], new, self.far[at])
 
     def value(self, p):
         """空間的一點離皮多遠：旁邊八格照距離平均。"""
@@ -689,10 +869,17 @@ class Skin:
         return self._flat(cam, self._cast(cam))
 
     def _look(self, cam: Cam):
-        """跟 _cast 一樣；同一台相機連著問第二次，不用重算。"""
+        """（跟 _cast 一樣的, 碰到的每一點有多正對這台相機）。同一台相機連著問第二次，不用重算。"""
         if self.last[0] is not cam:
-            self.last = cam, self._cast(cam)
-        return self.last[1]
+            hits = self._cast(cam)
+            self.last = cam, hits, None if hits is None else self._square(cam, hits[2])
+        return self.last[1:]
+
+    def _square(self, cam: Cam, p):
+        """皮上的每一點有多正對 cam（1 是正對、0 是完全側面）。"""
+        L, to = self.lib, L_eye(self.lib, cam) - p
+        n = [self.value(p + L.put(k)) - self.value(p - L.put(k)) for k in np.eye(3) * 2 * self.cell]
+        return L.clip(abs(sum(a * to[:, k] for k, a in enumerate(n))) / ((sum(a * a for a in n) * (to * to).sum(1)) ** .5 + 1e-9), 0, 1)
 
     def _flat(self, cam, hits):
         z, on = np.zeros(cam.w * cam.h, np.float32), np.zeros(cam.w * cam.h, bool)
@@ -705,17 +892,18 @@ class Skin:
         """這張圖的每個像素都放到皮上：顏色不變，深度換成皮的。"""
         if id(v) not in self.known:
             z, on = self.depth(v.cam)
-            w = View(v.cam, z, on & (enlarge(v.alpha, v.cam.h, v.cam.w) > .5), v.image, v.alpha, v.name, v.rank)
+            w = View(v.cam, z, on & (enlarge(v.alpha, v.cam.h, v.cam.w) > .5), v.image, v.alpha, v.name, v.rank, v.blind)
             w.less(v.share)
             weak = np.clip((w.facing - .05) / .6, 0, 1) * w.ok * v.rank * v.share
             L = self.lib
-            self.known[id(v)] = v, w, tuple(L.put(a) for a in (np.where(on, z, 0), w.trust, weak, np.clip(w.facing, 0, 1))), [(v.image, v.alpha)], {}
+            z = np.where(on, z, 0)
+            self.known[id(v)] = v, w, tuple(L.put(a) for a in (np.where(on, z, pool(z, 2)), w.trust, weak, np.clip(w.facing, 0, 1))), [(v.image, v.alpha)], {}          # 輪廓外面兩格也給深度，不然最邊緣那一圈會被當成擋住了
         return self.known[id(v)][1]
 
-    def _picture(self, v: View, cam: Cam):
-        """這張圖的顏色，分成（全部, 大片的）兩份。它比新的畫面細很多時，先把旁邊幾個像素平均起來縮小，不然會跳著取樣，畫面上都是雜點。"""
+    def _picture(self, v: View, per: float):
+        """這張圖的顏色，分成（全部, 大片的）兩份。它比新的畫面（一公尺 per 個像素）細很多時，先把旁邊幾個像素平均起來縮小，不然會跳著取樣，畫面上都是雜點。"""
         sizes, ready = self.known[id(v)][3:]
-        dense = (v.cam.f * v.image.shape[0] / v.cam.h / np.linalg.norm(v.cam.eye - _middle(v))) / (cam.f / np.linalg.norm(cam.eye - _middle(v)))
+        dense = v.cam.f * v.image.shape[0] / v.cam.h / np.linalg.norm(v.cam.eye - _middle(v)) / per
         for _ in range(max(0, math.floor(math.log2(max(dense, 1e-3)) + .2)) + 1 - len(sizes)):
             h, w = (k // 2 * 2 for k in sizes[-1][1].shape)
             sizes.append(tuple((a[0:h:2, 0:w:2] + a[1:h:2, 0:w:2] + a[0:h:2, 1:w:2] + a[1:h:2, 1:w:2]) / 4 for a in sizes[-1]))
@@ -729,31 +917,58 @@ class Skin:
 
     def draw(self, views: list[View], cam: Cam) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """從新的相機看這張皮，顏色從 views 來：（顏色, 深度, 可信幾成, 有沒有顏色）。用法跟上面的 draw 一樣。"""
-        L, hits, n = self.lib, self._look(cam), cam.w * cam.h
+        L, (hits, square), n = self.lib, self._look(cam), cam.w * cam.h
         color, sure, has = np.zeros((n, 3), np.float32), np.zeros(n, np.float32), np.zeros(n, bool)
         if hits is not None and views:
-            pix, _, p = hits
-            total, much, best = 0 * p, 0 * p[:, 0], 0 * p[:, 0]
-            fine, most = 0 * p, 0 * p[:, 0]
-            for v in views:
-                self.wear(v)
-                c, (see, trust, weak, front), (image, soft) = v.cam, self.known[id(v)][2], self._picture(v, cam)
-                q = (p - L_eye(L, c)) @ L.put(c.R.T)
-                deep = L.clip(q[:, 2], .05, None)
-                x, y = c.f * q[:, 0] / deep + c.cx, c.f * q[:, 1] / deep + c.cy
-                on = (q[:, 2] > .05) & (x >= 0) & (x < c.w) & (y >= 0) & (y < c.h)
-                on = on & (q[:, 2] < _at(L, see, x, y) + SLIP)
-                t = _at(L, trust, x, y) * on
-                w = t ** SHARP + WEAK * (_at(L, weak, x, y) * on) ** SHARP
-                at = x * image.shape[1] / c.w, y * image.shape[0] / c.h
-                low, k = _at(L, soft, *at), w * _at(L, front, x, y) ** CRISP
-                total, much, best = total + w[:, None] * low, much + w, L.where(t > best, t, best)
-                fine, most = fine + k[:, None] * (_at(L, image, *at) - low), most + k
-            at, good = L.get(pix), L.get(much > 1e-9)
-            color[at], sure[at], has[at] = L.get(total / L.clip(much, 1e-9, None)[:, None] + fine / L.clip(most, 1e-30, None)[:, None]), L.get(best), good
+            at = L.get(hits[0])
+            color[at], sure[at], has[at] = (L.get(a) for a in self._mix(views, hits[2], square, cam=cam))
         z, _ = self._flat(cam, hits)
         size = cam.h, cam.w
         return color.reshape(*size, 3), z, (sure * has).reshape(size), has.reshape(size)
+
+    def dress(self, v: View, image: np.ndarray) -> View:
+        """同一張圖換一種顏色（例如每個像素朝哪裡）。看得到皮的哪裡都一樣，不用重算。"""
+        self.wear(v)
+        w = copy.copy(v)
+        w.image = image.astype(np.float32)
+        self.known[id(w)] = w, *self.known[id(v)][1:3], [(w.image, w.alpha)], {}
+        return w
+
+    def shade(self, views: list[View], p: np.ndarray, n: np.ndarray, per: float, old: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """皮上隨便一點 p（那裡朝 n）是什麼顏色：（顏色, 可信幾成, 有沒有圖看得到）。做貼圖用：沒有相機，當成每一點都正正地看，per 是貼圖一公尺幾格。
+        old：p 是從皮上的哪一點推出去的。有沒有被擋住照那一點算，不然推進去深一點的鼻孔就會被當成擋住了。"""
+        L, out = self.lib, []
+        for a in range(0, len(p), L.ONCE):
+            q, m, o = (None if k is None else L.put(k[a:a + L.ONCE]) for k in (p, n, old))
+            out.append([L.get(k) for k in self._mix(views, q, 1, n=m, per=per, old=o)])
+        return tuple(np.concatenate(k) for k in zip(*out))
+
+    def _mix(self, views, p, square, cam=None, n=None, per=0.0, old=None):
+        """皮上的點 p 是什麼顏色：（顏色, 可信幾成, 有沒有圖看得到）。square：每一點有多正對要看的方向。"""
+        L, total, much, best, fine, most = self.lib, 0 * p, 0 * p[:, 0], 0 * p[:, 0], 0 * p, 0 * p[:, 0]
+        for v in views:
+            self.wear(v)
+            c, (see, trust, weak, front) = v.cam, self.known[id(v)][2]
+            image, soft = self._picture(v, cam.f / np.linalg.norm(cam.eye - _middle(v)) if cam else per)
+            x, y, z, _, on = _onto(c, p[:, 0], p[:, 1], p[:, 2], L)
+            i, j, k, *_ = (x, y, z) if old is None else _onto(c, old[:, 0], old[:, 1], old[:, 2], L)
+            on = on & (k < _at(L, see, i, j) + SLIP)
+            if cam:
+                at, same = _at(L, front, x, y), beside(v, cam, p, L)   # 從照片自己那裡看：斜斜看到的邊緣也用照片的，不用別張猜的
+            else:
+                to = L_eye(L, c) - p
+                at = (to * n).sum(1) / (to * to).sum(1) ** .5
+                on, at = on & (at > 0), L.clip(at, 0, 1)               # 背對這張圖的不算：耳朵後面離前面只有幾公釐，光看深度分不出來
+                same = L.clip((at - KEEP[0]) / (KEEP[1] - KEEP[0]), 0, 1) * (v.rank >= 1)
+            t, same = _at(L, trust, x, y) * on * L.clip((STRETCH[1] - square / (at + 1e-3)) / (STRETCH[1] - STRETCH[0]), 0, 1), same * on
+            t = L.where(t > same, t, same)
+            w = t ** SHARP + WEAK * (_at(L, weak, x, y) * on) ** SHARP
+            k = w * at ** CRISP
+            at = x * image.shape[1] / c.w, y * image.shape[0] / c.h
+            low = _at(L, soft, *at)
+            total, much, best = total + w[:, None] * low, much + w, L.where(t > best, t, best)
+            fine, most = fine + k[:, None] * (_at(L, image, *at) - low), most + k
+        return total / L.clip(much, 1e-9, None)[:, None] + fine / L.clip(most, 1e-30, None)[:, None], best, much > 1e-9
 
 
 SAME = 0.2            # 接縫兩邊的顏色差在這麼多以內，當成同一樣東西
@@ -836,6 +1051,15 @@ def L_eye(L, cam: Cam):
     return L.put(cam.eye)
 
 
+def _onto(cam: Cam, X, Y, Z, L):
+    """空間的格子落在畫面的哪裡：（橫, 直, 多遠, 不會是 0 的多遠, 在不在畫面裡）。"""
+    R, t = cam.R, -cam.R @ cam.eye
+    x, y, z = (float(R[k, 0]) * X + float(R[k, 1]) * Y + float(R[k, 2]) * Z + float(t[k]) for k in range(3))
+    deep = L.clip(z, .05, None)
+    u, w = cam.f * x / deep + cam.cx, cam.f * y / deep + cam.cy
+    return u, w, z, deep, (z > .05) & (u >= 0) & (u < cam.w) & (w >= 0) & (w < cam.h)
+
+
 def _at(L, a, x, y):
     """畫面上（橫 x、直 y）那一點的值，旁邊四格照距離平均。"""
     h, w = a.shape[:2]
@@ -849,10 +1073,78 @@ def _at(L, a, x, y):
 
 def beyond(v: View, most: int) -> np.ndarray:
     """每個像素離人的輪廓幾個像素：外面是正的，裡面是負的，最多數到 most。"""
-    on = enlarge(v.alpha, v.cam.h, v.cam.w) > .5
+    return margin(enlarge(v.alpha, v.cam.h, v.cam.w), most)
+
+
+def margin(a: np.ndarray, most: int) -> np.ndarray:
+    """每個像素離輪廓（a 是 0 到 1 的圖，線在一半的地方）幾個像素：外面是正的，裡面是負的，最多數到 most。貼著線的那一圈，準到不到一個像素。"""
+    on = a > .5
     out, big, small = np.where(on, .5, -.5).astype(np.float32), on, on
     for _ in range(most):
         out += ~big
         out -= small
         big, small = pool(big, 1), shrink(small, 1)
-    return out
+    return np.where(pool(on, 1) & ~shrink(on, 1), .5 - a, out).astype(np.float32)
+
+
+def rim(a: np.ndarray, blind: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """輪廓線（a 是 0 到 1 的圖，線在一半的地方）一點一點在哪裡、那裡朝外是哪個方向：兩個都是（橫, 直），單位是像素。blind 旁邊的不算：那是照片的邊界，不是人的。"""
+    points, (dy, dx) = [], np.gradient(blur(a, 2))
+    for axis in (0, 1):
+        x = np.moveaxis(a, axis, 0)
+        i, j = np.nonzero((x[1:] > .5) != (x[:-1] > .5))
+        at = i + .5 + (.5 - x[i, j]) / (x[i + 1, j] - x[i, j])
+        points.append(np.stack((j + .5, at) if axis == 0 else (at, j + .5), 1))
+    p = np.concatenate(points).astype(np.float32)
+    i, j = np.minimum(p[:, 1].astype(int), a.shape[0] - 1), np.minimum(p[:, 0].astype(int), a.shape[1] - 1)
+    n = -np.stack([dx[i, j], dy[i, j]], 1)
+    size = np.linalg.norm(n, axis=1)
+    keep = size > 1e-4
+    if blind is not None:
+        keep &= ~pool(blind, 3)[i, j]
+    return p[keep], (n[keep] / size[keep, None]).astype(np.float32)
+
+
+def _near(p: np.ndarray, q: np.ndarray, far: float, once: int = 256):
+    """p 的點分成一批一批，每一批配上高度差不多的 q：（p 的哪幾個, q 的哪幾個）。離超過 far 的一定不在裡面。"""
+    a, b = np.argsort(p[:, 1]), np.argsort(q[:, 1])
+    high = q[b, 1]
+    for part in np.array_split(a, max(1, len(a) // once)):
+        i, j = np.searchsorted(high, (p[part, 1].min() - far, p[part, 1].max() + far))
+        if len(part) and j > i:
+            yield part, b[i:j]
+
+
+def meet(p: np.ndarray, n: np.ndarray, q: np.ndarray, o: np.ndarray, far: float) -> tuple[np.ndarray, np.ndarray]:
+    """p 這條線上的每一點，離 q 那條線幾個像素（沿著朝外的方向 n，在外面是正的）：（多遠, 有沒有找到）。
+
+    兩邊朝外的方向（n、o）差不多的才算同一條邊，不然左腿的內側會配到右腿的內側。
+    """
+    out, ok = np.zeros(len(p), np.float32), np.zeros(len(p), bool)
+    for i, j in _near(p, q, far):
+        d = q[j][None] - p[i][:, None]
+        much = (d * d).sum(-1) + 1e9 * (n[i] @ o[j].T < .5)
+        k, row = much.argmin(1), np.arange(len(i))
+        ok[i], out[i] = much[row, k] < far * far, (d[row, k] * n[i]).sum(-1)
+    return out, ok
+
+
+def even(p: np.ndarray, n: np.ndarray, off: np.ndarray, ok: np.ndarray, wide: float) -> tuple[np.ndarray, np.ndarray]:
+    """每一點要推多遠，跟同一條邊上 wide 個像素左右的鄰居平均。沒找到的，鄰居有找到就跟著鄰居。"""
+    out, much, q, o, far = np.zeros(len(p), np.float32), np.zeros(len(p), np.float32), p[ok], n[ok], off[ok]
+    for i, j in _near(p, q, 3 * wide) if len(q) else ():
+        d = q[j][None] - p[i][:, None]
+        w = np.exp(-.5 * (d * d).sum(-1) / wide ** 2) * (n[i] @ o[j].T > .5)
+        much[i] = w.sum(1)
+        out[i] = (w * far[j][None]).sum(1) / np.maximum(much[i], 1e-6)
+    return out, much > 1
+
+
+def drift(p: np.ndarray, d: np.ndarray, h: int, w: int, small: int, fades: float) -> tuple[np.ndarray, int]:
+    """輪廓上每一點 p 要挪 d，順順地分到整個 h×w 的畫面：離輪廓 fades 個像素以外不動。在 small 分之一的圖上算，回傳（圖, small）。"""
+    H, W = -(-h // small), -(-w // small)
+    at = (p[:, 1] // small).astype(int) * W + (p[:, 0] // small).astype(int)
+    much = np.bincount(at, minlength=H * W).reshape(H, W)
+    known = much > 0
+    fixed = known | ~pool(known, max(1, round(fades / small)))
+    return np.stack([spread(np.bincount(at, d[:, k], H * W).reshape(H, W) / np.maximum(much, 1), fixed) for k in (0, 1)], -1), small

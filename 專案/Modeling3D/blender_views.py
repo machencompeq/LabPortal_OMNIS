@@ -70,7 +70,7 @@ def main(argv=None):
     ap.add_argument("--names", required=True, help="要算哪幾張，逗號分開（相機檔裡的檔名）")
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-side", type=int, default=1600, help="算圖長邊上限；照片比這個大就等比例縮小")
-    ap.add_argument("--engine", default="BLENDER_EEVEE")
+    ap.add_argument("--engine", default="CYCLES")
     ap.add_argument("--samples", type=int, default=128)
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if argv is None else argv)
     out = Path(a.out)
@@ -96,6 +96,7 @@ def main(argv=None):
         print(said)
     if paints:
         sc.view_settings.view_transform = "Raw"                 # 每個點已經換成螢幕數值，輸出時不能再轉一次
+        sc.cycles.use_denoising = False                         # 高斯點本來就沒什麼雜點，去雜訊只會抹掉細紋理
     sc.render.film_transparent = True
     sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "PNG", "RGBA"
     L.show(sc)

@@ -42,7 +42,7 @@ except ImportError:                                  # 在外面（流程這一�
     bpy = None
 
 HERE = Path(__file__).resolve().parent
-SCRIPTS = ("blender_build", "blender_views", "blender_kit")     # 開著的 Blender 只肯跑這幾支，都在這個資料夾裡
+SCRIPTS = ("blender_build", "blender_views", "blender_person", "blender_kit")     # 開著的 Blender 只肯跑這幾支，都在這個資料夾裡
 CLEAR = "clear"                                      # 內建的工作：把場景清空、把顯存還回去
 QUIT = "quit"                                        # 內建的工作：把這個 Blender 關掉（它佔的顯存全部還回去）
 BUILTIN = (CLEAR, QUIT)
@@ -86,7 +86,7 @@ def look(sc, engine: str, samples: int) -> str:
     said = ""
     sc.render.engine = engine
     if engine == "CYCLES":
-        sc.cycles.samples = samples
+        sc.cycles.samples, sc.cycles.use_denoising = samples, True          # 有燈光的場景要去雜訊；只算高斯點的那幾處自己關掉
         said = "Cycles 算圖用：" + cycles_on_gpu(sc)
     else:
         sc.eevee.taa_render_samples = samples

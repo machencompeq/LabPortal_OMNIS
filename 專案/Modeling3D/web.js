@@ -179,7 +179,7 @@
   }
   function flow(kind, full, n) {
     const photo = kind === "照片";
-    return [["補角度", photo ? "請生成工具從 " + n + " 張照片補出 " + (N.adv.gen_views || 48) + " 張環繞畫面，頭再靠近補 " + Math.floor((N.adv.gen_views || 48) * 3 / 4) + " 張。借顯卡約 " + Math.round((N.adv.gen_vram || GEN_MIB) / 1024) + " GB" : "", "來源本身就繞了一圈"], ["挑畫面", kind === "影片" ? "從影片挑出最清楚的 " + (full ? 240 : 120) + " 張" : photo ? "補出來的畫面全部照用" : "拿掉晃到和失焦的"],
+    return [["補角度", photo ? "請生成工具從 " + n + " 張照片補出 " + (N.adv.gen_views || 48) + " 張環繞畫面，頭再靠近補 " + Math.floor((N.adv.gen_views || 48) * 3 / 4) + " 張。借顯卡約 " + Math.round((N.adv.gen_vram || GEN_MIB) / 1024) + " GB" : "", "來源本身就繞了一圈"], ["網格", photo ? "整個人做成一張網格，長出髮絲，放進 Blender，照著照片把顏色修到一樣" : "", "繞拍還沒有接這一段"], ["挑畫面", kind === "影片" ? "從影片挑出最清楚的 " + (full ? 240 : 120) + " 張" : photo ? "補出來的畫面全部照用" : "拿掉晃到和失焦的"],
       ["相機位置", photo ? "用生成工具給的相機，檢查繞一圈有沒有缺口" : "算出每一張是從哪裡拍的，檢查繞一圈有沒有缺口"], ["去背", matte ? "只留下人" : "", "還沒裝去背模型，背景在「裁切」那一步拿掉"], ["錨點", photo ? "每張真照片對到同一個取景的那一格，當成份量最重的畫面" : "", "沒有另外給真照片"],
       ["訓練", "從最高解析度開始，顯存不夠就自己降一級。一輪最多借顯卡 55 分鐘"], ["裁切", "把背景和地板的點拿掉"], ["分段", N.adv.no_parts ? "" : "頭用原本的解析度另外訓練一個細的，再接回身體" + (full && !photo ? "。胸肩、腰腹、大腿、小腿和腳：近拍有 20 張以上的那幾段，也各訓練一個" : ""), "你選了只做一個模型"],
       ["比分", "留著沒拿去訓練的畫面，跟模型算的比相似度"], ["算圖", "特寫一張；" + (full ? "全身、上半身、臉" : "半身、臉") + "各轉一圈"], ["疊圖", photo ? "模型從拍照的那台相機再算一次，疊回 " + n + " 張真照片量誤差" : "繞一圈平均挑 8 張，模型從同一台相機再算一次，疊回去量誤差"], ["成果頁", "一頁看完：拖著轉 360 度、特寫、疊圖"]];
@@ -198,7 +198,7 @@
       (photo ? FLD("真照片學幾份", INP("anchor_weight", "7"), "另外多放 1 份留著比分") : "") + (s.kind === "影片" ? FLD("影片挑幾張畫面", INP("want", "自動：全身 240、半身 120")) : "") + FLD(full ? "頭和各段的細節模型訓練幾步" : "頭的模型訓練幾步", INP("part_steps", "自動")) + "</div>" +
       '<div class="grid g2">' + CK("parts", full ? "頭和各段另外訓練細節模型" : "頭另外訓練一個細的模型，再接回身體", !N.adv.no_parts, "關掉比較快，但是臉近看會糊") + CK("many_cameras", "照片是用不同鏡頭或倍率拍的", N.adv.many_cameras, "1 倍、2 倍、直拍、橫拍平常會自己分開。轉傳過、拍攝資訊不見的照片才要勾") + "</div>" +
       (photo ? '<h3>補角度</h3><div class="grid g3">' + FLD("生成工具", '<select class="sel"><option>用裝好的那一個</option><option disabled>指定檔案（要在實驗室電腦上用指令開）</option></select>') + FLD("補幾張環繞畫面", INP("gen_views", "48")) + FLD("最多做幾分鐘", INP("gen_minutes", "55"), "借顯卡一輪最多 55 分鐘") + FLD("借多少顯存（MiB）", INP("gen_vram", GEN_MIB), "量過的：最高用到這麼多") + "</div>" : "") +
-      '<h3>算圖與驗收</h3><div class="grid g3">' + FLD("Blender", SEG("live", [["live", "開著視窗"], ["background", "不開視窗"]], N.live, "Blender 開不開視窗"), "開著視窗，在實驗室電腦前看得到模型被擺出來", "div") + FLD("算法", SEL("engine", [["", "EEVEE"], ["cycles", "Cycles"]])) + FLD("每張取樣幾次", INP("samples", "256"), "越多越乾淨、越慢") +
+      '<h3>算圖與驗收</h3><div class="grid g3">' + FLD("Blender", SEG("live", [["live", "開著視窗"], ["background", "不開視窗"]], N.live, "Blender 開不開視窗"), "開著視窗，在實驗室電腦前看得到模型被擺出來", "div") + FLD("算法", SEL("engine", [["", "Cycles：比較準"], ["eevee", "EEVEE：比較快"]])) + FLD("每張取樣幾次", INP("samples", "128"), "越多越乾淨、越慢") +
       FLD("360 度轉盤每圈幾張", SEL("turntable", [["", "72"], [24, "24"], [48, "48"], [120, "120"]]), "越多轉起來越順") + FLD("轉盤圖寬（像素）", INP("turn_width", "1200")) + FLD("特寫寬（像素）", INP("width", "1600")) + (photo ? "" : FLD("拿幾張來疊圖驗收", INP("views", "8"), "繞一圈平均挑")) + FLD("疊圖時算圖的長邊上限（像素）", INP("overlay_side", "1600")) + "</div>" +
       '<div class="grid g2">' + CK("keep_open", "做完後模型留在 Blender 視窗裡", N.adv.keep_open, "可以自己轉著看。會一直佔著顯存，別人要用顯卡前要關掉") + CK("strict", "疊圖沒有全部過關就算失敗", N.adv.strict, "排程要靠結束碼判斷成不成功時打開") + "</div>" +
       '<h3>卡住的時候</h3><div class="grid g3">' + FLD("找誰處理", SEL("director", [["", "只寫交接單"], ["local", "地端模型從固定選單挑一個動作"]])) + FLD("顯卡被佔用時最多等幾秒", INP("wait", "900")) + "</div>" + '<div class="grid g2">' + CK("force", "拍攝檢查沒過也跑下去", N.adv.force, "") + "</div></details>";
@@ -309,10 +309,14 @@
       act.map(a => '<button class="btn sm" data-act="' + a[1] + '">' + a[0] + "</button>").join("") + '</div><div class="fld" style="margin:14px 0 0"><span>從這一步開始重做</span><div class="row2"><select class="sel" id="redo" style="flex:1" aria-label="從這一步開始重做">' + j.steps.map(s => "<option" + (s.name === redoAt ? " selected" : "") + ">" + s.name + "</option>").join("") + '</select><button class="btn" data-act="redo">重做</button></div></div>') + "</div>";
   }
   function drawnCard(j) {                      // 內容可能在去背時被拿掉、或被繪圖模型改掉：並排給人自己看，流程不檢查也不補救
-    const g = j.report["補角度"] || {}, miss = g["沒畫成"] || [], pic = g["並排"] && file(j.id, g["並排"]) + "?v=" + Math.round(j.began || 0);
-    if (!pic && !miss.length) return "";
-    return '<div class="card"><h2>模型畫了什麼</h2>' + (pic ? '<a class="m3-sheet" href="' + pic + '" target="_blank" rel="noopener"><img src="' + pic + '" alt="左起：你的照片、去背以後剩下的、模型照著畫的正面、左側、背面、右側" loading="lazy"></a><p class="muted" style="margin:10px 0 0">左起：你的照片、去背以後剩下的、模型照著畫的正面、左側、背面、右側。去背拿掉的東西，成品不會有。正面跟照片不一樣的地方，就是被模型改掉的；照片沒拍到的那幾面也可能少了東西。點圖可以放大。</p>' : "") +
-      (miss.length ? '<ul class="miss" style="margin-top:10px">' + miss.map(m => "<li>" + pill("沒畫成", "bad") + '<div class="g"><b>' + esc(m["哪裡"]) + '</b><span class="muted">' + esc(m["原因"]) + "</span></div></li>").join("") + '</ul><p class="muted" style="margin:10px 0 0">沒畫成的角度先用四面圖墊著，會比較糊。</p>' : "") + "</div>";
+    const g = j.report["補角度"] || {}, miss = g["沒畫成"] || [], soft = g["美化量"] || [], at = f => f && file(j.id, f) + "?v=" + Math.round(j.began || 0), pic = at(g["並排"]), near = at(g["美化並排"]);
+    const sheet = (src, alt) => '<a class="m3-sheet" href="' + src + '" target="_blank" rel="noopener"><img src="' + src + '" alt="' + alt + '" loading="lazy"></a>', note = t => '<p class="muted" style="margin:10px 0 0">' + t + "</p>";
+    if (!pic && !miss.length && !near && !soft.length) return "";
+    return '<div class="card"><h2>模型畫了什麼</h2>' + (pic ? sheet(pic, "左起：你的照片、去背以後剩下的、模型照著畫的正面、左側、背面、右側") + note("左起：你的照片、去背以後剩下的、模型照著畫的正面、左側、背面、右側。去背拿掉的東西，成品不會有。正面跟照片不一樣的地方，就是被模型改掉的；照片沒拍到的那幾面也可能少了東西。點圖可以放大。") : "") +
+      (miss.length ? '<ul class="miss" style="margin-top:10px">' + miss.map(m => "<li>" + pill("沒畫成", "bad") + '<div class="g"><b>' + esc(m["哪裡"]) + '</b><span class="muted">' + esc(m["原因"]) + "</span></div></li>").join("") + "</ul>" + note("沒畫成的角度先用四面圖墊著，會比較糊。") : "") +
+      (near || soft.length ? '<h3 style="margin:16px 0 8px">模型美化了多少</h3>' + (near ? sheet(near, "每一列左起：你的照片、模型畫的、改掉的地方、換回照片以後") + note("每一列左起：你的照片、模型畫的、改掉的地方（越亮改越多）、換回照片以後。") : "") +
+        (soft.length ? '<ul class="miss" style="margin-top:10px">' + soft.map(s => '<li><div class="g"><b>' + esc(s["哪裡"]) + '</b><span class="muted">五官挪了 ' + s["挪_毫米"][0] + " 公釐，最多 " + s["挪_毫米"][1] + " 公釐；顏色差 " + s["顏色_階"][0] + " 階，最多 " + s["顏色_階"][1] + " 階</span></div></li>").join("") + "</ul>" : "") +
+        note("照片拍得到的地方都換回照片了，模型只留下比照片一個像素更細的紋理。") : "") + "</div>";
   }
   const early = j => j.state === "running" && j.live >= j.began;      // 還在算圖，但即時看的小檔已經好了：不用等到最後才看得到
   function jobPage(j) {
@@ -469,6 +473,13 @@
 
   // ── 驗收並排 ───────────────────────────────────────────
   let look = 0;
+  const parts = r => {                         // 臉、頭髮、手、衣服各自差多少。整張的數字看不出是哪一塊沒做好
+    const zone = r["分區"] || {}, spot = r["其他的點"] || {}, far = m => !m ? "—" : m["中位數_公釐"] != null ? m["中位數_公釐"].toFixed(2) + " 公釐" : m["中位數_px"].toFixed(2) + " 像素";
+    const all = [...new Set([...Object.keys(zone), ...Object.keys(spot)])].filter(k => zone[k] || spot[k]), of = (z, a, b) => z && z[a] && z[a][b] != null ? z[a][b] : null;
+    return !all.length ? "" : '<table class="table" style="margin-top:14px"><thead><tr><th>分開看</th><th class="num">顏色差</th><th class="num">細節留住</th><th class="num">關節點差多少</th></tr></thead><tbody>' + all.map(k => {
+      const c = of(zone[k], "顏色", "中位數_階"), d = of(zone[k], "細節", "細節保留率");
+      return "<tr><td>" + esc(k) + '</td><td class="num">' + (c == null ? "—" : c.toFixed(2) + " 階") + '</td><td class="num">' + (d == null ? "—" : Math.round(100 * d) + "%") + '</td><td class="num">' + far(spot[k]) + "</td></tr>"; }).join("") + "</tbody></table>";
+  };
   function checkPage(j) {
     const rows = j.overlays.flatMap(g => g.rows.map(r => ({ g, r }))), ov = j.overlay && typeof j.overlay === "object" ? j.overlay : null, rep = j.report, sc = rep["比分"] || {}, tr = rep["訓練"] || {}, ang = rep["角度"] || {}, pic = rep["畫面"] || {};
     if (look >= rows.length) look = 0;
@@ -480,7 +491,7 @@
       const r = cur.r, o = r["輪廓"] || {}, c = r["顏色"] || {}, d = r["細節"] || {}, f = r["特徵點"] || r["臉"] || {}, base = "overlay/" + cur.g.id + "/", mm = f["中位數_公釐"] != null;
       sheet = '<div class="m3-4up">' + [["照片", "photo"], ["模型算的", "render"], ["疊在一起", "blend"], ["差在哪：顏色越深差越多", "diff"]].map(x => { const u = r["圖"] && r["圖"][x[1]] ? file(j.id, base + r["圖"][x[1]]) : ""; return "<figure>" + (u ? '<a href="' + u + '" target="_blank" rel="noopener"><i class="whole" role="img" aria-label="' + x[0] + '" style="background-image:url(\'' + u + "')\"></i></a>" : '<i role="img" aria-label="沒有圖"></i>') + "<figcaption>" + x[0] + "</figcaption></figure>"; }).join("") + "</div>";
       table = '<table class="table"><thead><tr><th>要量的</th><th class="num">這次量到</th><th>結果</th><th>過關門檻</th><th></th></tr></thead><tbody>' + line("整張偏了多少", "0.5 像素以內", num(r["位移量_px"], " 像素", 2), /偏|位移/) + line("邊緣差多少", "一般 1.0 像素、最差的 5% 在 3.0 像素以內", o["中位數_px"] == null ? "" : num(o["中位數_px"], "", 2) + "、" + num(o["九成五_px"], " 像素", 2), /外框/) + line("顏色差多少", "一般 3 階以內（一階是 0 到 255 的 1）", num(c["中位數_階"], " 階", 2), /顏色/) +
-        line("細節留住多少", "照片的 70% 以上", d["細節保留率"] == null ? "" : Math.round(100 * d["細節保留率"]) + "%", /細節/) + line("臉上的點差多少", mm || f["中位數_px"] == null ? "一般 0.7 公釐、最差的 5% 在 1.75 公釐以內" : "一般 1.0、最差的 5% 在 2.5 像素以內", mm ? num(f["中位數_公釐"], "、", 2) + num(f["九成五_公釐"], " 公釐", 2) : f["中位數_px"] == null ? "" : num(f["中位數_px"], "、", 2) + num(f["九成五_px"], " 像素", 2), /臉|特徵/) + '</tbody></table><p class="muted" style="margin:10px 0 0">臉上的點要裝特徵點模型才量得到。</p>';
+        line("細節留住多少", "照片的 70% 以上", d["細節保留率"] == null ? "" : Math.round(100 * d["細節保留率"]) + "%", /細節/) + line("臉上的點差多少", mm || f["中位數_px"] == null ? "一般 0.7 公釐、最差的 5% 在 1.75 公釐以內" : "一般 1.0、最差的 5% 在 2.5 像素以內", mm ? num(f["中位數_公釐"], "、", 2) + num(f["九成五_公釐"], " 公釐", 2) : f["中位數_px"] == null ? "" : num(f["中位數_px"], "、", 2) + num(f["九成五_px"], " 像素", 2), /臉|特徵/) + '</tbody></table>' + (f["中位數_px"] == null ? '<p class="muted" style="margin:10px 0 0">臉上的點要裝看人的模型才量得到。</p>' : "") + parts(r);
     }
     const n = j.count || pic["留下"], later = [["訓練時顯存最高用多少", tr["顯存最高_MiB"] ? (tr["顯存最高_MiB"] / 1024).toFixed(1) + " GB" : "", "低於 15 GB", tr["顯存最高_MiB"] < 15 * 1024, "整張卡一起算，含別的程式"], ["訓練多久", tr["分鐘"] ? tr["分鐘"] + " 分鐘" : "", "一輪借用的 55 分鐘以內", tr["分鐘"] <= 55, tr["步數"] ? tr["步數"].toLocaleString() + " 步，解析度 " + tr["解析度"] : ""], ["真人照片的疊圖", ov ? ov["過關"] + " / " + ov["張數"] + " 張" : "", "上面五項都過", ov && ov["過關"] === ov["張數"], ""]];
     draw("check", '<div class="a-head" style="flex-wrap:wrap"><h1>驗收：' + esc(j.name) + " 第 " + j.version + ' 版</h1><span class="sp"></span><button class="btn" disabled title="尚未接線">設為正式版</button><button class="btn" disabled title="尚未接線">要重拍</button>' + (ov && ov["過關"] < ov["張數"] ? '<a class="btn primary" href="#/job/' + j.id + '">看怎麼修</a>' : '<a class="btn primary" href="#/one/' + j.id + '">看模型</a>') + "</div>" +
@@ -540,7 +551,7 @@
     redo: () => start({ redo: $("redo").value }, "排進去了，從「" + $("redo").value + "」重做"),
     lower: () => { const now = ((J.report["訓練"] || {})["解析度"]) || (J.training || {}).resolution || J.settings.max_resolution || 3840, r = LADDER.find(x => x < now); if (!r) return say("已經是最低的解析度了"); return start({ redo: "訓練", settings: { max_resolution: r } }, "排進去了，解析度降到 " + r + "，從訓練重做"); },
     face: () => L && L.frame("臉"), whole: () => L && L.frame("全身"), plain: () => L && L.reset(), shoot: () => L && shoot(),
-    longer: () => { const n = Math.min(100000, Math.round(((J.report["訓練"] || {})["步數"] || J.settings.steps || 10000) * 1.5)); return start({ redo: "訓練", settings: { steps: n } }, "排進去了，改成 " + n.toLocaleString() + " 步，從訓練重做"); }
+    longer: () => { const n = Math.min(100000, Math.round(((J.report["訓練"] || {})["步數"] || J.settings.steps || 30000) * 1.5)); return start({ redo: "訓練", settings: { steps: n } }, "排進去了，改成 " + n.toLocaleString() + " 步，從訓練重做"); }
   };
   let more = false;
   document.addEventListener("click", async e => {

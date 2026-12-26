@@ -39,8 +39,8 @@ import locate  # noqa: E402
 
 HOST, PORT = "127.0.0.1", 11439        # 只聽本機。外面一律從通道進來
 BASE = "/m3d"
-STEPS = ["補角度", "挑畫面", "相機位置", "去背", "錨點", "訓練", "裁切", "分段", "比分", "算圖", "疊圖", "成果頁"]     # 跟 run.py 同名、同順序（測試會對）
-TRAIN_STEPS = 10_000          # 流程還沒決定要練幾步時先顯示這個，跟 run.py 的 FEWEST 一樣
+STEPS = ["補角度", "網格", "挑畫面", "相機位置", "去背", "錨點", "訓練", "裁切", "分段", "比分", "算圖", "疊圖", "成果頁"]     # 跟 run.py 同名、同順序（測試會對）
+TRAIN_STEPS = 30_000          # 流程還沒決定要練幾步時先顯示這個，跟 run.py 的 FEWEST 一樣
 PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
 VIDEOS = (".mp4", ".mov", ".m4v")
 PHOTO_MAX, VIDEO_MAX, FILES_MAX = 60 << 20, 1000 << 20, 400          # 一張照片、一支影片最大多大；一次最多幾張
@@ -209,6 +209,11 @@ def _say(name: str, r: dict) -> tuple[str, str]:
     v = r.get({"挑畫面": "畫面", "相機位置": "角度"}.get(name, name))
     if name == "補角度":
         return (f"{v['照片']} 張照片補出 {v['補了幾張']} 張環繞畫面" + (f"。沒畫成的角度：{'、'.join(m['哪裡'] for m in v['沒畫成'])}" if v.get("沒畫成") else ""), "") if isinstance(v, dict) else ("這次不用：來源本身就繞了一圈", "skip") if v else ("", "")
+    if name == "網格":
+        if not isinstance(v, dict):
+            return ("這次沒有這一步", "skip") if v is None else (v if v.startswith("沒有") else "這次不用：繞拍還沒有接這一段", "skip")
+        last = (v.get("每一輪差幾階") or [{}])[-1]
+        return "整個人一張網格，頭髮是一根一根的" + ("，放進 Blender" if v.get("Blender 檔") else "") + ("。照著照片修過顏色，還差 " + "、".join(f"{k} {n:g} 階" for k, n in last.items()) if last else ""), ""
     if name == "錨點" and not v:
         return "這次不用：沒有另外給真照片", "skip"
     if name == "分段" and isinstance(v, str):
@@ -507,7 +512,7 @@ class App:
         state, noted = {"done": [], "report": {}}, 0.0
         with contextlib.suppress(OSError, ValueError):
             state, noted = json.loads((w / "run.json").read_text(encoding="utf-8")), (w / "run.json").stat().st_mtime
-        done, rep = [n for n in STEPS if n in state.get("done", [])], state.get("report") or {}
+        done, rep = [n for n in STEPS if n in state.get("done", []) or j["state"] == "done"], state.get("report") or {}      # 做完的那一件，流程後來才加的步驟也算過了
         if j["state"] == "running" and j.get("from") in STEPS and noted < j["began"]:      # 從中間重做、還沒做完第一步：紀錄還是上一次的
             done = [n for n in done if STEPS.index(n) < STEPS.index(j["from"])]
         nxt = next((n for n in STEPS if n not in done), "")
@@ -589,7 +594,7 @@ class App:
             given = {f["file"]: f["name"] for f in j["files"]}
             for r in json.loads((w / "check.json").read_text(encoding="utf-8")).get("量測", []):
                 out["names"][Path(r["file"]).stem] = given.get(r["from"], r["from"]) if isinstance(r["from"], str) else f"第 {r['from']:.1f} 秒"
-        for label, p in (("模型（.ply）", "subject.ply"), ("特寫算圖", "render/close/render.png"), ("成果頁", "成果.html")):
+        for label, p in (("Blender 檔（.blend）", "person/person.blend"), ("模型（.ply）", "subject.ply"), ("特寫算圖", "render/close/render.png"), ("成果頁", "成果.html")):
             f = w / "out" / p
             if f.is_file():
                 out["downloads"].append({"name": label, "path": p, "bytes": f.stat().st_size})
@@ -763,8 +768,8 @@ class Handler(BaseHTTPRequestHandler):
             page = f.suffix == ".html"
             fixed = p[2:4] == ["out", "live"] and "?v=" in self.path                             # 即時看的小檔有 30 MB，網址帶著版本，同一版不用再抓
             h = {"Cache-Control": "private, no-cache" if page else "private, max-age=31536000, immutable" if fixed else "private, max-age=3600", "Content-Security-Policy": CSP_RESULT if page else CSP}
-            if f.suffix == ".ply":
-                h["Content-Disposition"] = "attachment; filename*=UTF-8''" + urllib.parse.quote(app.load(p[1])["name"] + ".ply")
+            if f.suffix in (".ply", ".blend"):
+                h["Content-Disposition"] = "attachment; filename*=UTF-8''" + urllib.parse.quote(app.load(p[1])["name"] + f.suffix)
             return self.send_file(f, "text/html; charset=utf-8" if page else mimetypes.guess_type(f.name)[0] or "application/octet-stream", h)
         if p[:2] == ["api", "jobs"]:
             if len(p) == 2 and m == "GET":

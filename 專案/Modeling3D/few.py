@@ -11,14 +11,19 @@
   6. 全部接好以後，從一圈的角度畫出要拿去訓練的畫面（整個人一圈、頭的近照一圈），連同相機寫成 COLMAP 的格式
 第 4 步是「修」不是「畫」：憑空畫的話，它會照抄四面圖的側臉，同一張畫面出現兩張臉（2026-12-25 試過）。
 已經知道的地方從頭到尾是同一份，所以每個角度看到的是同一個人，不是每張各畫各的。
+顯卡一次最多借一小時，畫不完就先還：每做完一步、每畫好一張都記在 <輸出資料夾>/kept/，回 75；run.py 再借一次、用同樣的參數再叫一次，從那裡接著做。
 幾何在 few_geo.py（只用 numpy），模型在 few_net.py（要顯卡）。
 """
 from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import math
+import os
+import pickle
+import shutil
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -36,7 +41,7 @@ RANK = 0.8            # 補出來的畫面的份量（照片是 1）
 ROUGH = 0.3           # 粗的 3D 的份量
 ENDS = (.02, 99.98)   # 頭頂和腳底：由上往下數的第幾個百分位。取太裡面（.5），頭寬的側面和頭窄的正面會差 1.5 公分
 HIDE = 0.06           # 粗的 3D 比已經知道的還要前面這麼多公尺，就當成擋住了：那裡看到的不是該看到的
-LOOSE = 2             # 最後幾步不釘，讓繪圖模型把接縫和破邊修順
+LOOSE = 0.7           # 雜訊剩這麼多以後就不釘，讓繪圖模型把接縫和破邊修順（原版 40 步裡的後 21 步，Turbo 8 步裡的後 2 步）
 TRIES = 3             # 一個角度最多畫幾次
 FOLLOW = (0.75, 0.10) # 畫好的要跟底圖對得上：輪廓重疊至少幾成、頭部顏色最多差多少。2026-12-25 量的：畫對的是 0.81 以上（底圖有破洞，不會到 1）、0.05 以下；背後畫成正面的那一張是 0.81、0.20，所以主要看顏色
 SIZES = ((768, 1536), (768, 1408), (832, 1376), (896, 1344), (896, 1280), (960, 1280), (1024, 1152), (1088, 1088), (1152, 1024), (1152, 896), (1280, 960), (1280, 896), (1344, 896))
@@ -50,8 +55,11 @@ NEARER = ((("頭", 0, 0), ("頭", 180, 0)), (("頭", 90, 0), ("頭", -90, 0)), (
 # 近照也是一輪接一輪：各畫各的，耳朵一張露出來、一張被頭髮蓋住。頭從上面看的那兩張是為了頭頂，從下面看的那張是為了下巴底下，平著看永遠看不準
 DRESS = ((("上身", 0, 0), ("上身", 180, 0)), (("上身", 90, 0), ("上身", -90, 0), ("下身", 0, 0), ("下身", 180, 0)), (("下身", 90, 0), ("下身", -90, 0)))
 # 衣服的近照，接在頭後面畫：go(nearer=NEARER + DRESS)。程式和測試都好了，還沒在顯卡上整輪看過，所以平常先不畫
+CLOSE_BY = 25         # 照片拍的方向離某一張近照不到這麼多度，那一張就改成站在照片拍的地方
 FINER = 0.5           # 真照片在頭上的像素，有近照的幾成密就算夠細：釘住照片的，不重畫
 BELOW = [(-40, -30.0), (0, -30.0), (40, -30.0)]       # 頭的那一圈最後加這幾張從下面看的，下巴底下才有人教
+AGAIN = 75            # 時間到了、還沒做完的結束碼。run.py 看到它就再借一次顯卡，用同樣的參數再叫一次
+EACH = 6              # 交出去的畫面一張最多要幾秒
 
 SHEET = ("Picture 1 is a real photograph of a person. Make one wide picture that shows exactly the same person four times next to each other at the same size, frozen in exactly the same pose, "
          "like a photographic turnaround sheet: first from the front as in picture 1, second from the person's left side in exact profile, third from behind, fourth from the person's right side in exact profile. "
@@ -136,7 +144,10 @@ def first(photo: Image.Image, alpha: np.ndarray, place: np.ndarray, box: tuple, 
     big = max(1, min(3, round(k)))                                     # 照片比量深度的格子細，顏色就留細一點的
     from few_net import look
     alpha = _crop(alpha, box, w * big, h * big)
-    v = G.View(cam, depth, ok, G.tidy(look(photo, box, w * big, h * big), alpha, big + 1), alpha, "照片", 1.0)
+    blind = np.zeros((h, w), bool)                                    # 人在照片的哪一邊被切掉，那一邊外面就是「沒拍到」，不是「沒有人」
+    for hit, out in ((m[y0], np.s_[:y0]), (m[y1 - 1], np.s_[y1:]), (m[:, x0], np.s_[:, :x0]), (m[:, x1 - 1], np.s_[:, x1:])):
+        blind[out] |= bool((hit > .5).any())
+    v = G.View(cam, depth, ok, G.tidy(look(photo, box, w * big, h * big), alpha), alpha, "照片", 1.0, blind if blind.any() else None)
     v.down = down
     return v
 
@@ -198,7 +209,7 @@ def stand_up(front: G.View, shells: list[G.View], say=print) -> tuple[G.View, di
             more = -math.degrees(math.atan(G.slope(gap, y)))
             down = float(np.clip(down + more, -G.MOST_TILT, G.MOST_TILT))
             c = front.cam
-            front = G.View(G.Cam(G.level(down), c.eye, c.f, c.w, c.h, c.cx, c.cy), front.depth, front.ok, front.image, front.alpha, front.name, front.rank)
+            front = G.View(G.Cam(G.level(down), c.eye, c.f, c.w, c.h, c.cx, c.cy), front.depth, front.ok, front.image, front.alpha, front.name, front.rank, front.blind)
             say(f"照著側面圖扶正 {more:+.1f} 度")
         else:
             say(f"側面圖跟照片的前緣差 {np.nanmedian(np.abs(gap)) * 100:.1f} 公分（最多 {np.nanmax(np.abs(gap)) * 100:.1f}）")
@@ -326,8 +337,15 @@ class Stand:
         self.w, self.h = next((s for s in SIZES if s[0] / s[1] >= side), SIZES[-1])
         self.f, self.middle = .47 * self.h / tan * min(1.0, self.w / self.h / side), np.array([x, m, z])
 
-    def cam(self, az: float, el: float = 0.0) -> G.Cam:
-        return G.orbit(self.middle, self.dist, az, el, self.f, self.w, self.h)
+    def cam(self, az: float, el: float = 0.0, far: float = 0.0) -> G.Cam:
+        """far：站多遠，不給就是平常的距離。站遠了焦距就長一點，人在畫面上一樣大。"""
+        return G.orbit(self.middle, far or self.dist, az, el, self.f * (far or self.dist) / self.dist, self.w, self.h)
+
+    def toward(self, eye) -> tuple[float, float, float]:
+        """eye 在哪個方向、多遠。cam(*toward(eye)) 就站在 eye 那裡，對著這一段的中間。"""
+        d = np.asarray(eye, float) - self.middle
+        far = float(np.linalg.norm(d))
+        return math.degrees(math.atan2(d[0], -d[2])), math.degrees(math.asin(-d[1] / far)), far
 
     def head(self, views: list[G.View]) -> "Stand":
         """換成只拍頭：對著頭的中間繞，離人一樣遠，焦距長一點。"""
@@ -357,22 +375,75 @@ def fine(v: G.View, stand: Stand) -> bool:
     return v.image.shape[0] / v.cam.h * v.cam.f / float(np.median(v.depth[v.ok])) >= FINER * stand.f / stand.dist
 
 
-def half_done(skin: G.Skin, views: list[G.View], layers: list[list[G.View]], cam: G.Cam, az: float, el: float, paper: float = 1.0, sharp: list[G.View] | None = None, part: str = "") -> dict:
+def half_done(skin: G.Skin, views: list[G.View], layers: list[list[G.View]], cam: G.Cam, az: float, el: float, paper: float = 1.0, sharp: list[G.View] | None = None, part: str = "", real: list[G.View] = ()) -> dict:
     """目前的皮轉到新的角度：底圖、哪些像素要畫、皮的深度。views 看得清楚的地方算已經知道；底圖的顏色照 layers 的順序來，沒看過的地方用粗的 3D 墊著。
 
     sharp：畫 part 那一段的近照時，夠清楚的那幾張。形狀照看過的每一張，釘住不重畫的只有 sharp 看得清楚的地方。
+    real：真照片。近照畫好以後要換回照片的樣子（honest），所以把照片從這裡看到什麼一起記下來。
     """
     _, depth, sure, has = skin.draw(views, cam)
     solid = depth > 0
     known = has & (sure > SURE)
     known = G.shrink(G.pool(known, 2), 2) & has                          # 零星的小洞補起來
     known = G.shrink(known, 3)                                           # 邊緣常常沾到背景的顏色，留給繪圖模型重畫
-    known &= G.View(cam, depth, solid, depth, solid).trust > .1           # 從這個角度看是斜的那幾條（側臉的鼻樑、額頭）也留給它畫，不然側臉的線條會歪
+    here = G.View(cam, depth, solid, depth, solid).trust                  # 從這個角度看有多正。斜的那幾條（側臉的鼻樑、額頭）也留給它畫，不然側臉的線條會歪
+    known &= here > .1
     pin = known
     if sharp is not None:
         _, _, sure, has = skin.draw(sharp, cam) if sharp else (0, 0, np.zeros_like(sure), np.zeros_like(has))
         pin = G.shrink(G.shrink(G.pool(has & (sure > SURE), 2), 2) & has, 3) & known
-    return {"cam": cam, "az": az, "el": el, "part": part, "name": part + f"{az:+04.0f}_{el:+03.0f}", "base": G.photo(skin, layers, cam, paper), "free": ~pin, "known": known, "depth": depth, "solid": solid, "paper": paper}
+    true = None
+    if part and real:
+        look, _, clear, _ = skin.draw(real, cam)
+        best = max(real, key=lambda v: float(skin.draw([v], cam)[2].sum())) if len(real) > 1 else real[0]
+        p = cam.lift(np.where(solid, depth, 1)).reshape(-1, 3)            # 側臉的輪廓在照片裡拍得很清楚，貼到側面的位置卻是靠估出來的深度：嘴唇是平的。從照片自己那裡看才沒有這個問題
+        true = look, clear * np.maximum(here, np.max([G.beside(v, cam, p) for v in real], 0).reshape(solid.shape)), grain(best, cam)
+    return {"cam": cam, "az": az, "el": el, "part": part, "name": part + f"{az:+04.0f}_{el:+03.0f}", "base": G.photo(skin, layers, cam, paper), "free": ~pin, "known": known, "depth": depth, "solid": solid, "paper": paper, "true": true}
+
+
+def grain(v: G.View, cam: G.Cam) -> float:
+    """照片 v 的一個像素，在 cam 的畫面上是幾個像素。"""
+    far = float(np.median(v.depth[v.ok]))
+    return (cam.f / float(np.linalg.norm(cam.eye - G._middle(v)))) / (v.image.shape[0] / v.cam.h * v.cam.f / far)
+
+
+MOVED = 0.006         # 公尺。繪圖模型把五官挪開，最多照這麼遠找回來
+
+
+def honest(job: dict, image: np.ndarray, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray, dict | None]:
+    """畫清楚的近照裡，照片本來就看得到的，全部換回照片的；繪圖模型只准補照片看不到的、更細的東西（毛孔、單根的頭髮）。
+
+    繪圖模型會偷偷美化：皮膚亮一點、皺紋淺一點、眼睛大一點，輪廓疊起來看不出來。所以先把挪開的五官推回照片的位置，
+    再把「比照片的一個像素粗」的那一層整個換成照片的。回傳（圖, 透明度, 原本改了多少）；照片沒拍到這一面就照原樣，最後一個是 None。
+    """
+    if job.get("true") is None:
+        return image, alpha, None
+    look, clear, dot = job["true"]
+    real = np.clip((clear - .15) / .35, 0, 1).astype(np.float32)
+    much = real * (alpha > .5)
+    if (much > .5).sum() < .02 * (alpha > .5).sum():
+        return image, alpha, None
+    far, soft = job["cam"].f / float(np.median(job["depth"][job["solid"]])), max(.5, .5 * dot)          # far：一公尺是幾個像素
+    own = (alpha > .5).astype(np.float32)
+    mean = lambda a, s, own: G.blur(a * own[..., None], s) / np.maximum(G.blur(own, s), 1e-3)[..., None]          # noqa: E731    只跟人身上的平均：沾到背景的話，臉的邊緣會多一條黑線
+    rough = mean(image, soft, own)
+    flow = G.drawn_to(rough, look, much, MOVED * far)
+    y, x = np.mgrid[:image.shape[0], :image.shape[1]].astype(np.float32)
+    back, on = G.carried(np.dstack([image, alpha]), x + flow[..., 0], y + flow[..., 1]), much > .5
+    back, alpha = back[..., :3], back[..., 3].clip(0, 1)                                                      # 人的輪廓跟著內容一起挪，不然邊緣會露出一條背景
+    full = (alpha > .95).astype(np.float32)
+    back = np.where(full[..., None] > 0, back, mean(back, 3, full))                                           # 沾到背景的邊緣，拿旁邊人身上的顏色補
+    alpha = np.maximum(alpha, real)                                                                           # 照片看得清楚的地方一定是人，就算它畫窄了
+    own = (alpha > .5).astype(np.float32)
+    off, size = np.abs(rough - look)[on].mean(-1), np.linalg.norm(flow, axis=-1)[on] / far * 1000
+    out = np.where(own[..., None] > 0, back + (look - mean(back, soft, own)) * mean(real[..., None], 3, own) * (clear > 0)[..., None], image)
+    out = np.clip(out, 0, 1)
+    k = 2
+    less = lambda a: a[:a.shape[0] // k * k, :a.shape[1] // k * k].reshape(a.shape[0] // k, k, a.shape[1] // k, k, -1).mean((1, 3))          # noqa: E731
+    gone = np.abs(rough - look).mean(-1, keepdims=True) * much[..., None] * 8                                # 差 32 階就是全紅
+    heat = np.concatenate([np.ones_like(gone), 1 - gone, 1 - gone], -1).clip(0, 1)
+    row = np.concatenate([less(v) for v in (look * much[..., None] + 1 - much[..., None], image, heat, out)], 1)
+    return out, alpha, {"row": row, "挪_毫米": [round(float(np.percentile(size, k)), 2) for k in (50, 95)], "顏色_階": [round(float(np.percentile(off, k)) * 255, 1) for k in (50, 95)], "照片一個像素": round(dot, 2)}
 
 
 def stack(*groups: list[G.View]) -> list[list[G.View]]:
@@ -499,10 +570,12 @@ class Around:
     座標照人來定：0 度是人的正面，不管第一張照片是從哪裡拍的。
     """
 
-    def __init__(self, photos: list[tuple[str, Image.Image]], nets, keep: Path | None = None, seed: int = 1, say=print):
-        self.photos, self.nets, self.keep, self.seed, self.say, self.began = photos, nets, keep, seed, say, time.monotonic()
+    def __init__(self, photos: list[tuple[str, Image.Image]], nets, keep: Path | None = None, seed: int = 1, say=print, kept: Path | None = None):
+        self.photos, self.nets, self.keep, self.seed, self.say, self.began, self.kept = photos, nets, keep, seed, say, time.monotonic(), kept
+        self.done = 0                                                      # 做到第幾步
         self.views, self.near, self.rough, self.stand, self.close, self.used, self.unused, self.missed, self.sheet, self.paper = [], {}, [], None, {}, [], [], [], None, "white"
         self.floor = None                                                  # 腳踩在哪裡：（地面多高, 左右兩張側面圖）。半身照沒有
+        self.beauty = []                                                   # 繪圖模型在照片拍得到的地方偷偷改了多少（honest 換回來之前量的）
 
     def note(self, t: str) -> None:
         self.say(f"[{time.monotonic() - self.began:4.0f} 秒] {t}")
@@ -511,6 +584,24 @@ class Around:
         if self.keep is not None:
             from few_net import _image
             _image(a).save(self.keep / f"{name}.jpg", quality=92)
+
+    def remember(self) -> None:
+        """做完一步就把知道的全部記下來，下一次從這裡接著做。"""
+        if self.kept is not None:
+            with open(self.kept / "state.new", "wb") as f:
+                pickle.dump({k: v for k, v in vars(self).items() if k not in ("photos", "nets", "keep", "say", "began", "kept")}, f, 5)
+            os.replace(self.kept / "state.new", self.kept / "state.pkl")
+
+    def recall(self) -> None:
+        """上一次做到一半：拿回來接著做。"""
+        if self.kept is not None and (self.kept / "state.pkl").exists():
+            with open(self.kept / "state.pkl", "rb") as f:
+                vars(self).update(pickle.load(f))
+            self.say(f"接著上次的第 {self.done} 步往下做")
+
+    def slot(self, name: str, seed: int) -> Path | None:
+        """畫好的一張記在哪裡。"""
+        return None if self.kept is None else self.kept / f"{name}_{seed}.npy"
 
     def _measure(self, ims, alphas) -> list[tuple[tuple, np.ndarray]]:
         """每一張圖裡的人：（方框, 每一格的位置）。背景先換成灰色，不讓它影響深度。"""
@@ -546,7 +637,8 @@ class Around:
         more = [s for s in self.shots[1:] if abs(_turn(s["az"] - main["az"])) > 60][:2]              # 有側面、背面的照片就一起給，那幾面不用猜
         self.paper = paper_for(np.asarray(main["im"], np.float32) / 255, main["alpha"])
         text = SHEET.format(feet=FEET[body], paper=self.paper) + "".join(f" Picture {i} is a photograph of the same person {looks(s['az'], 0)}." for i, s in enumerate(more, 2))
-        sheet = nets.paint([{"read": nets.read([(text, [s["near"] for s in (main, *more)], 1024 if not more else 768)])[0], "w": 2048, "h": 1024, "seed": self.seed}])[0]
+        sheet = {"text": (text, [s["near"] for s in (main, *more)], 1024 if not more else 768), "name": "四面圖", "w": 2048, "h": 1024}
+        sheet = self.paint([sheet], self.seed)[0]
         self.save("四面圖", sheet)
         self.sheet = beside(main, sheet)
         people = figures(sheet)
@@ -554,6 +646,8 @@ class Around:
         if any(m is None for m in alphas):
             raise SystemExit("四面圖裡認不出四個人")
         shells = [first(im, m, p, b, body) for im, m, (b, p) in zip(people, alphas, self._measure(people, alphas))]
+        for v in (main["view"], *shells):                                  # 主要那一張拍到哪裡，成品就做到哪裡：切口外面當成沒有人，下緣才會是整齊的
+            v.blind = None
         self.people = [{"az": float(az), "near": im} for az, im in zip((0, 90, 180, -90), people)]
         front, sides = stand_up(shells[0], shells, self.note)
         if not main["cut"]:
@@ -590,6 +684,15 @@ class Around:
         """顏色照什麼順序來：近照先看，沒拍到的才看整個人的那幾張，最後是粗的。照片在哪一段夠清楚，就排在那一段的近照前面。"""
         return stack(*([v for v in self.real() if fine(v, self.close[k])] + near for k, near in self.near.items()), self.views, self.rough)
 
+    def paint(self, jobs: list[dict], seed: int) -> list[np.ndarray]:
+        """讀提示詞、畫。上次已經畫好的不用再讀、再畫。"""
+        for j in jobs:
+            j["kept"] = self.slot(j["name"], seed)
+        new = [j for j in jobs if "read" not in j and not (j["kept"] and j["kept"].exists())]
+        for j, r in zip(new, self.nets.read([j["text"] for j in new]) if new else ()):
+            j["read"] = r
+        return self.nets.paint([{**{k: j[k] for k in ("read", "base", "free", "kept") if k in j}, "w": j["w"], "h": j["h"], "seed": seed, "loose": LOOSE} for j in jobs])
+
     def turn(self, todo) -> None:
         """補一輪：todo 是（哪一段, 角度, 從多上面看），一起做，都接在已經知道的後面。哪一段是空的就是整個人；有寫就是那一段的近照：整個人那幾張放大是糊的，照著它畫清楚。"""
         from few_net import _image
@@ -598,7 +701,7 @@ class Around:
         for part in dict.fromkeys(k[0] for k in todo):
             stand, skin = self.close[part] if part else self.stand, self.skin(part)
             sharp = [v for v in self.real() if fine(v, stand)] + self.closeups() if part else None
-            for j in [half_done(skin, self.views + self.closeups(), self.layers(), stand.cam(az, el), az, el, paper, sharp, part) for k, az, el in todo if k == part]:
+            for j in [{**half_done(skin, self.views + self.closeups(), self.layers(), stand.cam(az, el, *far), az, el, paper, sharp, part, self.real()), "far": far[0] if far else stand.dist} for k, az, el, *far in todo if k == part]:
                 if part and (~j["free"]).sum() >= .8 * j["solid"].sum():
                     continue                                                                              # 照片自己就夠細的那一面不用畫
                 self.save(f"底_{j['name']}", j["base"])
@@ -613,16 +716,19 @@ class Around:
             del skin                                                                                      # 顯存讓給繪圖模型
         if not jobs:
             return
-        for j, r in zip(jobs, nets.read([(ask(j["az"], j["el"], [looks(az, 0, j["part"] not in CLOTHES) for az, _ in j["refs"]], self.paper, j["part"]), [_image(j["base"]), *(im for _, im in j["refs"])], 800) for j in jobs])):
-            j["read"] = r
+        for j in jobs:
+            j["text"] = ask(j["az"], j["el"], [looks(az, 0, j["part"] not in CLOTHES) for az, _ in j["refs"]], self.paper, j["part"]), [_image(j["base"]), *(im for _, im in j["refs"])], 800
+            j["w"], j["h"] = j["cam"].w, j["cam"].h
         todo = jobs
         for n in range(TRIES):
-            made = nets.paint([{"read": j["read"], "w": j["cam"].w, "h": j["cam"].h, "seed": self.seed + n, "base": j["base"], "free": j["free"], "loose": LOOSE} for j in todo])
+            made = self.paint(todo, self.seed + n)
             for j, a, m in zip(todo, made, nets.cut([_image(a) for a in made], [bounds(j["solid"]) for j in todo])):
                 if m is not None:
                     a, m, j["moved"] = seat(j, a, m)
                 lap, off = (0.0, 1.0) if m is None else follows(j, a, m)
                 if lap >= FOLLOW[0] and off <= FOLLOW[1]:
+                    self.save(f"畫_{j['name']}", a)
+                    a, m, j["beauty"] = honest(j, a, m)
                     j["made"] = a, m
                 else:
                     j["why"] = "畫出來的圖裡找不到人" if m is None else f"人的輪廓只重疊 {lap:.0%}，要 {FOLLOW[0]:.0%} 以上" if lap < FOLLOW[0] else f"{j['part'] or '頭'}的顏色差 {off:.2f}，最多 {FOLLOW[1]:.2f}"
@@ -635,12 +741,15 @@ class Around:
         jobs, new = [j for j in jobs if "made" in j], []
         for j, (b, p) in zip(jobs, self._measure([_image(j["made"][0]) for j in jobs], [j["made"][1] for j in jobs])):
             (a, m) = j["made"]
-            v, off = settle(j, a, m, p, b, self.stand.dist)
+            v, off = settle(j, a, m, p, b, j["far"])
             v = self.grounded(v)
             if j["part"]:
                 G.fade(v, .05)
             new.append(v)
             self.save(f"補_{j['name']}", a)
+            if j["beauty"]:
+                self.beauty.append({"where": where(j["az"], j["part"], j["el"]), "name": j["name"], **j["beauty"]})
+                self.note(f"{where(j['az'], j['part'], j['el'])}原本被改掉：五官挪了 {j['beauty']['挪_毫米'][0]}（最多 {j['beauty']['挪_毫米'][1]}）毫米、顏色差 {j['beauty']['顏色_階'][0]} 階，已經換回照片的")
             self.note(f"{where(j['az'], j['part'], j['el'])}補好了：原本知道 {(j['known'] & (m > .5)).sum() / max(1, (m > .5).sum()):.0%}，" + (f"接上去之前差 {off * 1000:.0f} 毫米" if math.isfinite(off) else "沒有已經知道的地方可以對")
                       + (f"，整個人搬了 {j['moved']:.0f} 個像素" if j["moved"] >= .5 else ""))
         G.carve(new, self.real(), .015)                                                                   # 真照片說那裡沒有東西，補出來的就不能有
@@ -656,23 +765,41 @@ class Around:
         lo, hi = np.array([m[0] - side, m[1] - tall / 2 - .05, m[2] - side]), np.array([m[0] + side, m[1] + tall / 2 + .13, m[2] + side])
         return self.nets.skin(every, max(CELL / 2 if part == "頭" else CELL / 1.5, float((np.prod(hi - lo) / MOST) ** (1 / 3))), (lo, hi))
 
+    def mine(self, spots: list[tuple]) -> dict:
+        """近照裡哪幾張改成站在照片原本拍的地方：{（哪一段, 角度, 往上幾度）: （哪一段, 角度, 往上幾度, 多遠）}。每張照片換掉離它最近的那一個，差太遠就不換。
+
+        站在原本的地方，近照就等於照片放大：沒有視差，五官、髮際、下巴的邊緣直接是照片的。只差十幾度，邊緣就會沾到後面的頭髮和背景。"""
+        way, out = lambda az, el, *_: G.orbit((0, 0, 0), 1, az, el, 1, 1, 1).eye, {}                          # noqa: E731
+        for v in self.real():
+            for part, stand in self.close.items():
+                at = stand.toward(v.cam.eye)
+                near = {k: float(way(*at) @ way(*k[1:])) for k in spots if k[0] == part and k not in out}
+                best = max(near, key=near.get, default=None)
+                if best and near[best] > math.cos(math.radians(CLOSE_BY)):
+                    out[best] = (part, *at)
+        return out
+
     def go(self, rounds=ROUNDS, nearer=NEARER) -> "Around":
-        step = lambda i, t: self.say(f"進度 {i}/{len(rounds) + len(nearer) + 3} {t}")               # noqa: E731    網頁靠這一行知道做到哪裡
-        step(1, "看照片")
-        self.look()
+        def step(i, what, do, *k):
+            if i > self.done:
+                self.say(f"進度 {i}/{len(rounds) + len(nearer) + 3} {what}")                             # 網頁靠這一行知道做到哪裡
+                do(*k)
+                self.done = i
+                self.remember()
+        self.recall()
+        step(1, "看照片", self.look)
         first, parts = self.shots[0]["az"], ("頭",) if self.shots[0]["cut"] else ("頭", *CLOTHES)          # 半身照本來就近，衣服不用再靠近一次
         nearer = [r for r in ([k for k in r if k[0] in parts] for r in nearer) if r]
-        step(2, "畫四面圖，立成粗的 3D")
-        self.start()
+        step(2, "畫四面圖，立成粗的 3D", self.start)
         for i, r in enumerate(rounds, 3):
-            step(i, "補 " + "、".join(f"{az:+.0f}" for az, _ in r) + " 度")
-            self.turn([("", _turn(first + az), el) for az, el in r])
+            step(i, "補 " + "、".join(f"{az:+.0f}" for az, _ in r) + " 度", self.turn, [("", _turn(first + az), el) for az, el in r])
         every = self.rough + self.views
-        self.close = {k: self.stand.head(every) if k == "頭" else self.stand.band(every, *CLOTHES[k]) for k in parts}
+        self.close = self.close or {k: self.stand.head(every) if k == "頭" else self.stand.band(every, *CLOTHES[k]) for k in parts}
+        nearer = [[(k, _turn(first + az), el) for k, az, el in r] for r in nearer]
+        mine = self.mine([k for r in nearer for k in r])
         for i, r in enumerate(nearer, len(rounds) + 3):
-            step(i, "靠近再畫：" + "；".join(where(az, k, el) for k, az, el in r))
-            self.turn([(k, _turn(first + az), el) for k, az, el in r])
-        step(len(rounds) + len(nearer) + 3, "交出環繞畫面")
+            step(i, "靠近再畫：" + "；".join(where(az, k, el) for k, az, el in r), self.turn, [mine.get(k, k) for k in r])
+        self.say(f"進度 {len(rounds) + len(nearer) + 3}/{len(rounds) + len(nearer) + 3} 交出環繞畫面")
         return self
 
     def rings(self, n: int):
@@ -725,7 +852,8 @@ def hand_in(out: Path, a: Around, n: int) -> None:
     """寫出一圈畫面、每張的相機、起始點、照片對到哪一格（只當參考的照片寫明原因，不對到任何一格）。"""
     import colmap_io as C
     from few_net import _image
-    (out / "images").mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(out / "images", ignore_errors=True)                    # 上次交到一半的
+    (out / "images").mkdir(parents=True)
     cams, images, table, stand = {}, [], [{"photo": name, "frame": None, "why": why} for name, why in a.unused], a.stand
 
     def add(name, cam):
@@ -757,8 +885,24 @@ def hand_in(out: Path, a: Around, n: int) -> None:
     C.write_text(out / "sparse" / "0", cams, images, *points)
     (out / "anchors.json").write_text(json.dumps(table, ensure_ascii=False), encoding="utf-8")
     (out / "missed.json").write_text(json.dumps(a.missed, ensure_ascii=False), encoding="utf-8")
+    (out / "beauty.json").write_text(json.dumps([{k: v for k, v in b.items() if k != "row"} for b in a.beauty], ensure_ascii=False), encoding="utf-8")
+    if a.beauty:                                                         # 一列一個角度：照片、它畫的、差在哪（越紅差越多）、換回照片以後
+        _image(np.concatenate([b["row"] for b in a.beauty])).save(out / "beauty.jpg", quality=90)
     if a.sheet is not None:
         _image(a.sheet).save(out / "sheet.jpg", quality=90)
+
+
+def shelf(out: Path, photos: list[Path], *more) -> Path:
+    """做到一半的東西放哪裡。照片、設定、程式有一樣跟上次不同，上次的就不能接，清掉重來。"""
+    h = hashlib.sha256(repr(more).encode())
+    for f in (*photos, *(HERE / n for n in ("few.py", "few_geo.py", "few_net.py", "matte_net.py"))):
+        h.update(f.read_bytes())
+    kept, key = out / "kept", out / "kept" / "key.txt"
+    if not key.exists() or key.read_text(encoding="utf-8") != h.hexdigest():
+        shutil.rmtree(kept, ignore_errors=True)
+        kept.mkdir(parents=True)
+        key.write_text(h.hexdigest(), encoding="utf-8")
+    return kept
 
 
 def main(argv=None) -> int:
@@ -773,20 +917,30 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     import locate
     from transformers.utils import logging
-    from few_net import Nets
+    from few_net import Later, Nets
     logging.disable_progress_bar()
     logging.set_verbosity_error()
     out = Path(a.out)
     (out / "work").mkdir(parents=True, exist_ok=True)
-    photos = [(f.name, Image.open(f).convert("RGB")) for f in sorted(Path(a.photos).glob("*.png"))]
+    files = sorted(Path(a.photos).glob("*.png"))
+    photos = [(f.name, Image.open(f).convert("RGB")) for f in files]
     if not photos:
         raise SystemExit("照片資料夾裡沒有照片")
     say, models = lambda t: print(t, flush=True), Path(locate.tool("few")).parents[1]          # noqa: E731
-    done = Around(photos, Nets(Path(locate.tool("matte")).parents[1], models / "pointmap", models / "painter", say), out / "work", a.seed, say).go()
+    until = time.monotonic() + 60 * float(os.environ.get("OMNIS_M3D_MINUTES") or "inf")
+    try:
+        done = Around(photos, Nets(Path(locate.tool("matte")).parents[1], models / "pointmap", models / "painter", say, until), out / "work", a.seed, say, shelf(out, files, a.seed, a.body, str(models))).go()
+        if time.monotonic() + 1.75 * EACH * a.views > until:           # 整個人一圈，頭再四分之三圈
+            raise Later
+    except Later:
+        say("這次借的時間不夠做完，先把顯卡還回去。做好的都記下來了")
+        return AGAIN
     hand_in(out, done, max(8, a.views))
+    os.replace(done.kept / "state.pkl", out / "model.pkl")             # 每張圖的相機、深度、顏色：mesh.py 做網格要用
     done.note(f"交出 {a.views} 張環繞畫面，{len(done.used)} 張照片放進 3D，{len(done.unused)} 張只當參考")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import few                                                          # 記下來的東西要寫明是 few 的，下一次才認得；直接跑的話這裡叫 __main__
+    raise SystemExit(few.main())
