@@ -122,7 +122,7 @@ class Door(Site):
             self.assertEqual(self.ask(m, p, {} if m == "POST" else None)[0], 401, p)
 
     def test_the_page_itself_opens_so_the_key_can_be_typed(self):
-        for p, kind in (("/m3d/", "text/html"), ("/m3d/web.js", "text/javascript"), ("/m3d/omnis.css", "text/css")):
+        for p, kind in (("/m3d/", "text/html"), ("/m3d/web.js", "text/javascript"), ("/m3d/live.js", "text/javascript"), ("/m3d/omnis.css", "text/css")):
             code, body = self.ask("GET", p, raw=True)
             self.assertEqual(code, 200, p)
             self.assertIn(kind, self.last.getheader("Content-Type"))
@@ -295,7 +295,7 @@ class Upload(Site):
         self.assertEqual((d["few_photos"], d["matte"]), (True, True))
 
     def test_settings_outside_the_menu_are_refused(self):
-        for bad in ({"body": "上半身"}, {"steps": "9; rm"}, {"steps": 10 ** 9}, {"height_m": 30}, {"generator": "C:/evil.exe"}, {"max_resolution": 1234}):
+        for bad in ({"body": "上半身"}, {"steps": "9; rm"}, {"steps": 10 ** 9}, {"height_m": 30}, {"generator": "C:/evil.exe"}, {"max_resolution": 1234}, {"gen_views": 4}, {"gen_minutes": 90}, {"gen_vram": 99_999}):
             code, r = self.ask("POST", "/m3d/api/jobs", {"name": "x", "files": [{"name": "a.jpg", "size": 3}], "settings": bad})
             self.assertEqual(code, 400, bad)
 
@@ -320,6 +320,21 @@ class Work(Site):
         self.assertEqual(Path(a[0]).name, "input")
         self.assertEqual([s["state"] for s in j["steps"]].count("done") + [s["state"] for s in j["steps"]].count("skip"), 12)
         self.assertEqual(self.ask("GET", f"/m3d/files/{jid}/out/render/turn/turn_000.jpg", raw=True), (200, b"\xff\xd8turn"))
+
+    def test_a_job_that_is_being_saved_right_now_is_read_a_moment_later(self):
+        """Windows 上檔案正在換的那一瞬間讀不到。不能回「主機出錯」，清單裡也不能少一件。"""
+        jid, real, left = self.new(3), Path.read_text, []
+
+        def busy(p, *a, **k):
+            if p.name == "job.json" and left:
+                left.pop()
+                raise PermissionError(13, "正在換")
+            return real(p, *a, **k)
+        with mock.patch.object(Path, "read_text", busy):
+            left[:] = [1, 1]
+            self.assertEqual(self.ask("GET", f"/m3d/api/jobs/{jid}")[0], 200)
+            left[:] = [1, 1]
+            self.assertEqual([j["id"] for j in self.app.jobs()], [jid])
 
     def test_defaults_are_the_pipeline_defaults(self):
         jid = self.new(3)
@@ -506,6 +521,21 @@ class Bring(Site):
         self.assertTrue((self.d / "跑好的" / "out" / "export_30000.ply").is_file())                # 原本的不動
         self.assertFalse((self.d / "data" / "jobs" / jid / "work" / "out" / "export_30000.ply").exists())      # 用不到的大檔不抄
 
+    def test_the_model_can_be_turned_live_when_its_small_files_are_there(self):
+        jid = W.bring(self.d / "data", self.d / "跑好的", "人像")
+        self.assertEqual(self.ask("GET", f"/m3d/api/jobs/{jid}")[1]["live"], 0)                  # 舊的工作沒有做過這個
+        o = self.d / "data" / "jobs" / jid / "work" / "out" / "live"
+        o.mkdir()
+        (o / "live.json").write_text("{}", encoding="utf-8")
+        (o / "00.bin").write_bytes(b"x" * 24)
+        os.utime(o / "live.json", (1_800_000_000, 1_800_000_000))
+        self.assertEqual(self.ask("GET", f"/m3d/api/jobs/{jid}")[1]["live"], 1_800_000_000)      # 哪一次做的：接在網址後面，重做過就會抓新的
+        self.assertEqual(self.ask("GET", f"/m3d/files/{jid}/out/live/00.bin?v=1800000000", raw=True), (200, b"x" * 24))
+        self.assertEqual(self.last.getheader("Cache-Control"), "private, max-age=31536000, immutable")      # 30 MB，同一個版本不用再抓一次
+        self.assertEqual(self.last.getheader("Content-Type"), "application/octet-stream")
+        self.ask("GET", f"/m3d/files/{jid}/out/live/00.bin", raw=True)
+        self.assertEqual(self.last.getheader("Cache-Control"), "private, max-age=3600")          # 沒有寫版本的不能存那麼久
+
     def test_numbers_are_shown_with_the_names_of_the_uploaded_photos(self):
         jid = W.bring(self.d / "data", self.d / "跑好的", "人像")
         d = self.d / "data" / "jobs" / jid
@@ -531,6 +561,27 @@ class Bring(Site):
 class Words(unittest.TestCase):
     """十二步每一步顯示的字：都從流程的紀錄來，沒有的不編。"""
 
+    def test_the_steps_shown_before_anything_is_known_are_the_real_default(self):
+        import run
+        self.assertEqual((W.TRAIN_STEPS, run.parser(["訓練"]).get_default("steps")), (run.FEWEST, 0))
+        self.assertIn('INP("steps", "自動")', (Path(W.__file__).parent / "web.js").read_text(encoding="utf-8"))
+
+    def test_training_progress_counts_towards_the_steps_the_flow_chose(self):
+        with tempfile.TemporaryDirectory() as d:
+            app, out, j = W.App(Path(d) / "data", KEY, gate=lambda: {"on": False}), Path(d) / "work" / "out", {"settings": {}}
+            out.mkdir(parents=True)
+            self.assertEqual(app._training(out.parent, j, {})["steps"], W.TRAIN_STEPS)                  # 還沒切好小塊：先顯示最少的步數
+            (out / "rung.json").write_text(json.dumps({"rung": [3838, 4000000], "步數": 16000, "tried": []}), encoding="utf-8")
+            now = time.time()
+            os.utime(out / "rung.json", (now - 400, now - 400))
+            for n, ago in ((2666, 300), (5332, 200)):
+                (out / f"export_{n:05d}.ply").write_bytes(b"x")
+                os.utime(out / f"export_{n:05d}.ply", (now - ago, now - ago))
+            got = app._training(out.parent, j, {})
+        self.assertEqual((got["steps"], got["resolution"]), (16000, 3838))
+        self.assertTrue(7000 < got["step"] < 8000, got)                                                 # 上次存檔之後，中間照目前的速度推
+        self.assertEqual(got["percent"], round(100 * got["step"] / 16000))
+
     REPORT = {"設定": {"來源": "繞拍", "張數": 52, "身體": "全身", "步數": 30000}, "補角度": "不用（來源本身就繞了一圈）", "畫面": {"留下": 50, "重拍": [], "注意": ["有 2 張糊掉"]},
               "角度": {"算得出位置": 49, "畫面": 50, "最大缺口": 13, "重拍": [], "注意": []}, "去背": "做了", "訓練": {"步數": 30000, "解析度": 2160, "點數上限": 4000000, "分鐘": 31.4, "顯存最高_MiB": 12800, "降級": [{"解析度": 2880, "原因": "顯存快滿了"}]},
               "裁切": {"全部": 3000000, "留下": 2120000}, "分段": {"頭": {"做": True}, "胸肩": {"做": True}, "大腿": {"做": False}}, "比分": {"張數": 6, "平均_dB": 31.2, "最差_dB": 27.9},
@@ -552,6 +603,43 @@ class Words(unittest.TestCase):
         self.assertIn("8 張裡 6 張過關", text["疊圖"])
         t = {r["name"]: r["time"] for r in rows}
         self.assertEqual((t["訓練"], t["挑畫面"], t["裁切"]), ("31:24", "1:02", ""))
+
+    def test_photos_that_were_only_a_reference_are_counted(self):
+        said = lambda v: next(r for r in W.describe({"設定": {"來源": "照片"}, "錨點": v}, W.STEPS, "") if r["name"] == "錨點")["text"]          # noqa: E731
+        self.assertEqual(said({"照片": 3, "沒用上": 0}), "3 張真照片都對到同一個取景的那一格")
+        self.assertEqual(said({"照片": 1, "沒用上": 2}), "1 張真照片對到同一個取景的那一格。另外 2 張姿勢或衣服不一樣，只當參考")
+
+    def test_angles_the_model_could_not_draw_are_named(self):
+        said = lambda more: W.describe({"補角度": {"照片": 1, "補了幾張": 72, **more}}, W.STEPS, "")[0]["text"]                                      # noqa: E731
+        self.assertEqual(said({}), "1 張照片補出 72 張環繞畫面")
+        self.assertEqual(said({"沒畫成": [{"哪裡": "左後方 135 度", "原因": "輪廓不合"}, {"哪裡": "背面", "原因": "輪廓不合"}]}), "1 張照片補出 72 張環繞畫面。沒畫成的角度：左後方 135 度、背面")
+
+    def test_filling_in_angles_says_how_far_it_got(self):
+        with tempfile.TemporaryDirectory() as d:
+            app, w, j = W.App(Path(d) / "data", KEY, gate=lambda: {"on": False}), Path(d) / "work", {"settings": {"gen_views": 32}, "files": [{}, {}], "began": time.time() - 60}
+            w.mkdir()
+            start = "請生成工具從 2 張照片補出 32 張環繞畫面。"
+            self.assertEqual(app._filling(w, j), start + "等顯卡")
+            (w / "gen.log").write_text("進度 1/7 看照片\n[   3 秒] p00.png\n進度 3/7 補 +45、-45 度\n  import pynvml\n", encoding="utf-8")
+            self.assertEqual(app._filling(w, j), start + "第 3 段，共 7 段：補 +45、-45 度")
+            os.utime(w / "gen.log", (time.time() - 900, time.time() - 900))                             # 上一次跑剩下的紀錄不算
+            self.assertEqual(app._filling(w, j), start + "等顯卡")
+
+    def test_uneven_exposure_is_mentioned_when_it_was_fixed(self):
+        said = lambda v: next(r for r in W.describe({**self.REPORT, "曝光": v}, W.STEPS, "") if r["name"] == "相機位置")["text"]      # noqa: E731
+        self.assertIn("曝光差最多 6.2%，已經拉平", said({"做": True, "差最多_%": 6.2, "說明": "曝光和白平衡拉到一致"}))
+        self.assertNotIn("曝光", said({"做": False, "差最多_%": 0.2, "說明": "每張的曝光本來就一致"}))
+
+    def test_says_when_the_photos_came_from_several_lenses(self):
+        said = lambda more: next(r for r in W.describe({**self.REPORT, "角度": {**self.REPORT["角度"], **more}}, W.STEPS, "") if r["name"] == "相機位置")["text"]      # noqa: E731
+        self.assertIn("3 種鏡頭或拍法，分開校正", said({"鏡頭": 3}))
+        self.assertNotIn("鏡頭", said({}))
+
+    def test_a_skipped_cutout_says_why(self):
+        row = lambda v: next(r for r in W.describe({"去背": v}, W.STEPS, "") if r["name"] == "去背")      # noqa: E731
+        self.assertEqual(row("做了")["text"], "背景拿掉了")
+        got = row("沒有做（這台沒有跑得動去背模型的 Python）")
+        self.assertEqual((got["state"], got["text"]), ("skip", "這次不用：這台沒有跑得動去背模型的 Python，背景靠裁切拿掉"))
 
     def test_an_overlay_that_did_not_pass_is_marked(self):
         rows = W.describe(self.REPORT, W.STEPS, "")

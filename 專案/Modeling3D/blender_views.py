@@ -5,6 +5,7 @@
 平常由流程交給開著視窗的 Blender 跑（blender_live.py）；上面那一行是不開視窗的跑法。
 
 模型照原本的座標放進來，不轉、不縮放，所以算出來的圖跟照片應該完全疊得上。背景是透明的。
+高斯潑濺的顏色照訓練工具的方式疊（splat_color.py），量到的顏色差才是模型的，不是 Blender 換算出來的。
 相機檔是 COLMAP 格式、沒有鏡頭變形（PINHOLE）。每台相機擺好之後會自己驗一次：拿幾個點用 Blender 和用公式各投影一次，
 差超過半個像素就停下來，免得相機換算錯了還拿去比。
 """
@@ -24,6 +25,7 @@ sys.path.insert(0, str(HERE))
 
 import blender_live as L  # noqa: E402
 import colmap_io as C  # noqa: E402
+import splat_color  # noqa: E402
 
 FLIP = mathutils.Matrix.Diagonal((1, -1, -1, 1))            # COLMAP 的相機看向 +Z、Y 朝下；Blender 看向 -Z、Y 朝上
 SENSOR = 36.0
@@ -82,14 +84,18 @@ def main(argv=None):
     sc = L.fresh_scene()
     before = set(sc.objects)
     bpy.ops.wm.ply_import(filepath=a.subject)
-    if not [o for o in sc.objects if o not in before]:
+    new = [o for o in sc.objects if o not in before]
+    if not new:
         raise SystemExit("人像檔案裡沒有可以用的模型：" + a.subject)
+    paints = [(o, splat_color.Paint(o.data)) for o in new if splat_color.is_splat(o)]
     cam = bpy.data.objects.new("照片相機", bpy.data.cameras.new("照片相機"))
     sc.collection.objects.link(cam)
     sc.camera = cam
     said = L.look(sc, a.engine, a.samples)                      # 跟擺場景用同一份設定；顏色用 Standard，跟照片比才準
     if said:
         print(said)
+    if paints:
+        sc.view_settings.view_transform = "Raw"                 # 每個點已經換成螢幕數值，輸出時不能再轉一次
     sc.render.film_transparent = True
     sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "PNG", "RGBA"
     L.show(sc)
@@ -105,10 +111,15 @@ def main(argv=None):
         off = drift(cam, v, c, sc)
         if off > 0.5:
             raise SystemExit(f"「{n}」的相機換算不準（差 {off:.2f} 像素），停下來。這是程式的問題，不是拍攝的問題")
+        for o, paint in paints:
+            paint.aim(cam.matrix_world.translation, o.matrix_world)
         sc.render.filepath = str(out / (Path(n).stem + ".png"))
         bpy.ops.render.render(write_still=True)
         done.append({"名稱": Path(n).stem, "寬": w, "高": h, "縮放": round(scale, 4), "相機換算誤差_px": round(off, 4)})
         yield f"照片相機 {len(done)}/{len(names)}"
+    for _, paint in paints:                                     # 視窗還開著：留給人看的是原本的模型和原本的顏色設定
+        paint.restore()
+    sc.view_settings.view_transform = "Standard"
     (out / "views.json").write_text(json.dumps(done, ensure_ascii=False, indent=1), encoding="utf-8")
     print("從照片的相機算好了：", len(done), "張")
 

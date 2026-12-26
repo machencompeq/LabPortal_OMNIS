@@ -7,12 +7,12 @@
     python host/install.py all        上面四步照順序做，有一步沒過就停
     python host/install.py where      印出工具裝在哪裡
 
-fetch 預設只抓一定要有的三樣（Blender、Brush、COLMAP）。其他的要自己加旗標：
-    --with-matte     去背模型（ONNX）
+fetch 預設抓一定要有的四樣（Blender、Brush、COLMAP、去背模型）。其他的要自己加旗標：
     --with-points    MediaPipe 的特徵點和分區模型（只用處理器）
+    --with-few       補角度的模型：只有 1 到 19 張照片時要用（約 39 GB）
     --with-models    網格路的大模型（Sapiens2、Hunyuan3D-2mini，共約 29 GB）
     --only 名稱      只抓清單裡的某一項（可以重複給）
-這三類的檔案格式或授權，要負責人先同意才下載，原因寫在 host/tools.json 每一項的「注意」。
+這幾類的檔案格式或授權，要負責人先同意才下載，原因寫在 host/tools.json 每一項的「注意」。
 
 工具和下載檔放在 repo 外面：Windows 是 %LOCALAPPDATA%\\OMNIS\\Modeling3D，用 --home 或環境變數 OMNIS_M3D_HOME 可以改。
 清單在 host/tools.json。每個檔案下載後都核對大小和 sha256；清單上沒有官方 sha256 的，第一次下載時記下來，之後每次核對同一個值。
@@ -128,8 +128,56 @@ def wanted(items: list[dict], a) -> list[dict]:
         if unknown:
             raise Fail(f"清單裡沒有「{unknown[0]}」。有的是：" + "、".join(t["名稱"] for t in items))
         return [t for t in items if t["名稱"] in a.only]
-    flags = {"--with-matte": a.with_matte, "--with-points": a.with_points, "--with-models": a.with_models}
+    flags = {"--with-points": a.with_points, "--with-models": a.with_models, "--with-few": a.with_few}
     return [t for t in items if t["預設"] or flags.get(t.get("旗標"), False)]
+
+
+def files(t: dict) -> list[dict]:
+    """這一項要下載哪些檔案。多半是一個；去背那一項是三個模型、十幾個檔，各放各的資料夾。"""
+    return t.get("檔案") or [{"網址": t["網址"], "大小": t["大小"], "sha256": t["sha256"], "放在": t["執行檔"]}]
+
+
+def put(src: Path, dst: Path) -> None:
+    """放一份到 dst。同一顆硬碟就用硬連結：幾十 GB 的模型不用真的再佔一份空間。"""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.unlink(missing_ok=True)
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+
+
+def cached(url: str) -> Path | None:
+    """這台用 Hugging Face 的工具抓過同一個版本的同一個檔就回它的位置，不用重抓（拿來以後照樣核對 sha256）。"""
+    u = urlparse(url)
+    part = u.path.strip("/").split("/", 4)                               # 組織/模型/resolve/版本/檔案
+    if u.hostname != "huggingface.co" or len(part) != 5 or part[2] != "resolve":
+        return None
+    base = Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "hub")
+    file = base / f"models--{part[0]}--{part[1]}" / "snapshots" / part[3] / part[4]
+    return file if file.is_file() else None
+
+
+def one_file(name: str, f: dict, dst: Path, pinned: str | None, opener) -> str:
+    """抓一個檔案，核對大小和 sha256，回 sha256。對不上的刪掉、不裝；對的留在下載資料夾，下次不用重抓。"""
+    if not (dst.exists() and dst.stat().st_size == f["大小"]):
+        have = cached(f["網址"])
+        if have and have.stat().st_size == f["大小"]:
+            put(have, dst)
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            download(f["網址"], dst, f["大小"], opener)
+    if dst.stat().st_size != f["大小"]:
+        dst.unlink()
+        raise Fail(f"{name} 的檔案大小跟清單不一樣，已經刪掉。再跑一次；還是不一樣就是官方換了檔案，要重新核對清單")
+    got = sha256(dst)
+    want = f["sha256"] or pinned
+    if want and got != want:
+        dst.unlink()
+        raise Fail(f"{name} 的 sha256 對不上（要 {want[:12]}…，拿到 {got[:12]}…），已經刪掉，不要用")
+    if not want:
+        print(f"    官方沒有公布 sha256。這次算出來是 {got}，已經記下來，之後每次核對這個值")
+    return got
 
 
 def fetch(a, opener=urllib.request.urlopen) -> int:
@@ -151,31 +199,24 @@ def fetch(a, opener=urllib.request.urlopen) -> int:
         free = shutil.disk_usage(h).free
         if free < t["大小"] * (2.5 if t["解壓縮"] else 1.1):
             raise Fail(f"硬碟空間不夠放 {t['顯示']}（要 {t['大小'] * 2.5 / 1e9:.1f} GB，剩 {free / 1e9:.1f} GB）")
-        file = h / "dl" / Path(urlparse(t["網址"]).path).name
-        if name.startswith(("sapiens2", "hunyuan3d")):                       # 不同模型的檔名可能一樣，各放各的資料夾
-            file = h / "dl" / name / file.name
-            file.parent.mkdir(exist_ok=True)
         print(f"▶ {t['顯示']} {t['版本'][:12]}（{t['大小'] / 1e6:,.0f} MB）", flush=True)
-        if not (file.exists() and file.stat().st_size == t["大小"]):
-            download(t["網址"], file, t["大小"], opener)
-        if file.stat().st_size != t["大小"]:
-            file.unlink()
-            raise Fail(f"{t['顯示']} 的檔案大小跟清單不一樣，已經刪掉。再跑一次；還是不一樣就是官方換了檔案，要重新核對清單")
-        got = sha256(file)
-        want = t["sha256"] or (old or {}).get("sha256")
-        if want and got != want:
-            file.unlink()
-            raise Fail(f"{t['顯示']} 的 sha256 對不上（要 {want[:12]}…，拿到 {got[:12]}…），已經刪掉，不要用")
-        if not want:
-            print(f"    官方沒有公布 sha256。這次算出來是 {got}，已經記下來，之後每次核對這個值")
+        got = {}
+        for f in files(t):
+            if t.get("檔案"):                                                # 好幾個檔：檔名會一樣，照要放的位置分資料夾
+                file = h / "dl" / name / f["放在"]
+            else:
+                file = h / "dl" / Path(urlparse(f["網址"]).path).name
+                if name.startswith(("sapiens2", "hunyuan3d")):              # 不同模型的檔名可能一樣，各放各的資料夾
+                    file = h / "dl" / name / file.name
+            got[f["放在"]] = file, one_file(t["顯示"], f, file, (old or {}).get("sha256"), opener)
         if t["解壓縮"]:
-            unpack(file, place)
-        else:
-            place.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(file, exe)
+            unpack(got[exe_rel][0], place)
+        else:                                                               # 全部都核對過才開始放
+            for rel, (file, _) in got.items():
+                put(file, place / rel)
         if not exe.exists():
             raise Fail(f"解開之後找不到 {exe_rel}，清單可能要更新")
-        rec[name] = {"版本": t["版本"], "sha256": got, "路徑": str(exe), "時間": time.strftime("%Y-%m-%d %H:%M")}
+        rec[name] = {"版本": t["版本"], "sha256": got[exe_rel][1], "路徑": str(exe), "時間": time.strftime("%Y-%m-%d %H:%M")}
         save_installed(h, rec)
         print(f"✓ {t['顯示']}")
     print("下載和核對都做完了。接著跑：python host/install.py deps")
@@ -214,7 +255,7 @@ def ram_gb() -> tuple[float, float] | None:
 def packages() -> dict[str, str | None]:
     """要用的套件各是哪一版；沒裝是 None。"""
     got = {}
-    for mod, name in PACKAGES + [("onnxruntime", "onnxruntime"), ("mediapipe", "mediapipe")]:
+    for mod, name in PACKAGES + [("mediapipe", "mediapipe"), ("pi_heif", "pi-heif")]:
         try:
             got[name] = str(getattr(importlib.import_module(mod), "__version__", "有"))
         except Exception:                                      # 裝壞的套件 import 時什麼錯都可能丟
@@ -242,16 +283,10 @@ def gate_open() -> bool:
 def facts(h: Path) -> dict:
     """這台機器的狀況。不含電腦名稱、使用者名稱、路徑，可以直接貼到 issue。"""
     ram, pk = ram_gb(), packages()
-    providers = None
-    if pk["onnxruntime"]:
-        try:
-            providers = importlib.import_module("onnxruntime").get_available_providers()
-        except Exception:
-            providers = None
     return {"系統": sys.platform, "Python": sys.version.split()[0], "顯卡": gpu(),
             "記憶體_GB": None if ram is None else {"總共": round(ram[0], 1), "空著": round(ram[1], 1)},
             "硬碟空著_GB": round(shutil.disk_usage(h if h.exists() else h.anchor or ".").free / 1e9, 1),
-            "套件": pk, "去背可用的裝置": providers, "顯卡仲裁器": gate_open(), "Ollama 顯存裡的模型": ollama_loaded(),
+            "套件": pk, "去背的 Python": locate.torch_python() is not None, "顯卡仲裁器": gate_open(), "Ollama 顯存裡的模型": ollama_loaded(),
             "工具": {n: r["版本"] for n, r in locate.installed(h).items() if Path(r["路徑"]).exists()}}
 
 
@@ -282,11 +317,9 @@ def check(a) -> int:
     print(("✗ 套件      還沒裝：" + "、".join(missing)) if missing else "✓ 套件      " + "、".join(f"{n} {f['套件'][n]}" for _, n in PACKAGES))
     if missing:
         bad.append("套件沒裝齊：python host/install.py deps")
-    if f["套件"]["onnxruntime"]:
-        on_gpu = [p for p in (f["去背可用的裝置"] or []) if p in ("CUDAExecutionProvider", "DmlExecutionProvider")]
-        print(f"{'✓' if on_gpu else '△'} 去背      onnxruntime {f['套件']['onnxruntime']}，" + ("可以用顯卡（" + "、".join(on_gpu) + "）" if on_gpu else "只能用處理器，會很慢"))
-    else:
-        print("△ 去背      沒裝 onnxruntime（不去背也能跑，但模型會帶著房間，靠裁切拿掉）")
+    print(f"✓ HEIC      pi-heif {f['套件']['pi-heif']}" if f["套件"]["pi-heif"] else "△ HEIC      沒裝 pi-heif，讀不了 iPhone 的 HEIC 照片：python host/install.py deps")
+    print("✓ 去背      用生圖服務的 Python 環境跑" if f["去背的 Python"] else
+          "△ 去背      找不到生圖服務的 Python 環境（專案/LOCALLLM/imagegen 的 .venv）。不去背也能跑，但臉會粗很多，背景要靠裁切拿掉")
     print(f"{'✓' if f['套件']['mediapipe'] else '△'} 特徵點    " + (f"mediapipe {f['套件']['mediapipe']}" if f["套件"]["mediapipe"] else "沒裝 mediapipe（疊圖時量臉上的點和分區、網格路對位照片要用：python host/install.py deps）"))
     print("✓ 顯卡仲裁器 有開，用顯卡的步驟會排隊借" if f["顯卡仲裁器"] else "△ 顯卡仲裁器 沒開。會照「沒有仲裁器」的規則跑：對話用的模型還在顯存裡就等，剩餘顯存夠才上")
     if f["Ollama 顯存裡的模型"]:
@@ -320,13 +353,9 @@ def distributions() -> set[str]:
         return set()
 
 
-def plan_deps(lines: list[str], have: set[str], windows: bool) -> tuple[list[str], list[str]]:
+def plan_deps(lines: list[str], have: set[str]) -> tuple[list[str], list[str]]:
     """requirements.txt 這次要裝哪幾行，還有跳過的原因（一項一句）。已經裝著的東西不去動它，免得把別的專案弄壞。"""
     skip, why = [], []
-    if windows and "onnxruntime" in have and not {"onnxruntime-directml", "onnxruntime-gpu"} & have:
-        skip.append("onnxruntime")
-        why.append("這個 Python 已經裝了只用處理器的 onnxruntime，它跟顯卡版不能同時裝，這次不動它（去背會用處理器跑，很慢）。"
-                   "要用顯卡去背：先跑 `python -m pip uninstall -y onnxruntime`，再跑一次 deps。")
     others = [n for n in OTHER_OPENCV if n in have]
     if others and "opencv-contrib-python" not in have:
         skip += ["opencv", "mediapipe"]
@@ -338,7 +367,7 @@ def plan_deps(lines: list[str], have: set[str], windows: bool) -> tuple[list[str
 
 
 def deps(a) -> int:
-    keep, why = plan_deps((HERE / "requirements.txt").read_text(encoding="utf-8").splitlines(), distributions(), sys.platform == "win32")
+    keep, why = plan_deps((HERE / "requirements.txt").read_text(encoding="utf-8").splitlines(), distributions())
     for w in why:
         print("△ " + w)
     with tempfile.TemporaryDirectory() as d:                    # 寫成檔案再交給 pip：行尾的註解和「只在某個系統裝」的條件，pip 只在檔案裡認
@@ -456,8 +485,8 @@ def main(argv=None, opener=urllib.request.urlopen) -> int:
     ap = argparse.ArgumentParser(description="裝好寫實人像建模要用的工具，並試跑一遍")
     ap.add_argument("what", choices=["check", "fetch", "deps", "smoke", "all", "where"])
     ap.add_argument("--home", help="工具資料夾（預設在 repo 外面）")
-    ap.add_argument("--with-matte", action="store_true", help="連去背模型一起抓")
     ap.add_argument("--with-points", action="store_true", help="連 MediaPipe 的特徵點模型一起抓")
+    ap.add_argument("--with-few", action="store_true", help="連補角度的模型一起抓（約 39 GB）")
     ap.add_argument("--with-models", action="store_true", help="連網格路的大模型一起抓（約 29 GB）")
     ap.add_argument("--only", action="append", help="只抓清單裡的這一項")
     ap.add_argument("--again", action="store_true", help="裝過了也重新抓、重新核對")

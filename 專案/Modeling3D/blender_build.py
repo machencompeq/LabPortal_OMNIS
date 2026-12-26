@@ -8,6 +8,7 @@
 layout.json 由 planner.py 產生，裡面只有外框、相機、背景、光。這支程式不讀模型寫的任何原文，也不執行外來的程式。
 高斯潑濺（.ply）要 Blender 5.3 以上；沒給人像檔就放一個替身。
 人像檔旁邊有同名的 .json（crop.py 寫的）時，照裡面的旋轉把人擺正。
+人像是高斯潑濺時，人和背景分兩次算再疊起來（Shutter），顏色才會跟訓練工具算的一樣。
 --turntable N：人像原地轉一圈算 N 張（turn_000.jpg 起），給網頁上拖著轉來看。
 """
 import argparse
@@ -19,11 +20,14 @@ from pathlib import Path
 
 import bpy
 import mathutils
+import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import blender_live as L  # noqa: E402
+import crop  # noqa: E402
+import splat_color  # noqa: E402
 
 LOOKS = {  # 顏色、粗糙度、金屬
     "wood": ((0.52, 0.36, 0.22), 0.55, 0), "dark_wood": ((0.16, 0.10, 0.07), 0.5, 0), "concrete": ((0.48, 0.48, 0.46), 0.85, 0),
@@ -34,6 +38,7 @@ MOODS = {"soft": ((1.0, 1.0, 1.0), 1.0), "warm": ((1.0, 0.92, 0.82), 0.95), "coo
 TABLE_TOP, LEG = 0.04, 0.05
 ENV_POWER = float(os.environ.get("OMNIS_M3D_ENV_POWER", "0.12"))     # 環境圖的亮度（在玩具場景上調的：背景不能過曝成一片白）
 KEY_POWER = float(os.environ.get("OMNIS_M3D_KEY_POWER", "16"))      # 主光的亮度。兩個都可以用環境變數改，方便到顯卡主機再對一次
+BACK_SAMPLES = 64          # 背景那一張取樣幾次：只有平滑的背景和影子，不用多
 FILM_H = 24.0              # 取景照「底片高 24mm」算（scene_spec.camera），直的橫的畫面都一樣
 
 
@@ -98,10 +103,20 @@ def prop(b):
 
 
 def world_box(o):
-    dg = bpy.context.evaluated_depsgraph_get()
-    e = o.evaluated_get(dg)
-    pts = [e.matrix_world @ mathutils.Vector(c) for c in e.bound_box]
-    return [min(p[k] for p in pts) for k in range(3)], [max(p[k] for p in pts) for k in range(3)]
+    """這樣東西在場景裡佔的範圍。用真的點量：物件歪著時，拿它的外框轉過來會比真的大。
+    高斯潑濺照 crop.extent 量，飄在外面的幾顆點不算；點少到量不出厚度時才用外框（含每顆點自己的大小）。"""
+    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    turn, move = np.array(e.matrix_world.to_3x3()), np.array(e.matrix_world.translation)
+    pts = np.empty(len(e.data.vertices) * 3) if e.type == "MESH" else np.array(e.bound_box, float).ravel()
+    if e.type == "MESH":
+        e.data.vertices.foreach_get("co", pts)
+    pts = pts.reshape(-1, 3) @ turn.T
+    lo, hi = pts.min(0), pts.max(0)
+    if splat_color.is_splat(o):
+        a, b = crop.extent(splat_color.places(o), turn)
+        if (b > a).all():
+            lo, hi = a, b
+    return (lo + move).tolist(), (hi + move).tolist()
 
 
 def stand_in(b):
@@ -158,20 +173,84 @@ def subject(b, path):
     return o
 
 
-def turntable(sc, o, center, n, out, width, height):
-    """人像繞著 center（x, y）轉一圈，算 n 張。相機、燈、背景都不動。每算完一張交回一次。"""
+class Shutter:
+    """算一張圖、存成檔案。
+
+    人是高斯潑濺時分兩次算（為什麼：splat_color.py）：
+      背景：道具和背景，用平常的光和顏色；人不入鏡，但還是會落影子
+      人  ：每個點換成這台相機看到的螢幕數值，透明背景；站在他前面的道具照樣擋得住他
+    最後用螢幕數值疊起來。人是網格或替身時照平常一次算完。用完要 close()，場景才會回到原來的樣子。
+    """
+
+    def __init__(self, sc, person, out: Path, engine: str, samples: int):
+        self.sc, self.person, self.engine, self.samples, self.tmp = sc, person, engine, samples, out / "_layer.png"
+        self.others = [o for o in sc.objects if o.type == "MESH" and o is not person]
+        self.paint = splat_color.Paint(person.data) if splat_color.is_splat(person) else None
+        self.back = None
+
+    def shoot(self, path: Path, kind: str = "PNG", quality: int = 90, same_back: bool = False) -> None:
+        """same_back：背景跟上一張一模一樣（相機沒動、場景裡只有人在轉），不用重算。"""
+        if self.paint is None:
+            s = self.sc.render.image_settings
+            s.file_format, s.color_mode, s.quality = kind, "RGB", quality
+            self.sc.render.filepath = str(path)
+            bpy.ops.render.render(write_still=True)
+            return
+        if self.back is None or not same_back:
+            self.back = self._layer(False)
+        bpy.context.view_layer.update()
+        self.paint.aim(self.sc.camera.matrix_world.translation, self.person.matrix_world)
+        whole = splat_color.over(self._layer(True), self.back)
+        h, w = whole.shape[:2]
+        im = bpy.data.images.new("疊好的", w, h, alpha=False)
+        im.pixels.foreach_set(whole.ravel())
+        im.file_format = kind
+        im.save(filepath=str(path), quality=quality)
+        bpy.data.images.remove(im)
+
+    def _layer(self, person: bool) -> np.ndarray:
+        """算其中一張，讀回來（高, 寬, 4），0 到 1 的螢幕數值。"""
+        self._only(person)
+        r = self.sc.render
+        r.image_settings.file_format, r.image_settings.color_mode, r.filepath = "PNG", "RGBA", str(self.tmp)
+        bpy.ops.render.render(write_still=True)
+        im = bpy.data.images.load(str(self.tmp))
+        im.colorspace_settings.name = "Non-Color"
+        a = np.empty(im.size[0] * im.size[1] * 4, np.float32)
+        im.pixels.foreach_get(a)
+        a = a.reshape(im.size[1], im.size[0], 4)
+        bpy.data.images.remove(im)
+        return a
+
+    def _only(self, person: bool | None) -> None:
+        """person：真的是只算人、假的是只算背景、None 是兩個都算（平常的樣子）。"""
+        L.look(self.sc, self.engine, BACK_SAMPLES if person is False else self.samples)
+        if person:
+            self.sc.view_settings.view_transform = "Raw"         # 每個點已經換成螢幕數值，輸出時不能再轉一次
+        self.person.visible_camera, self.sc.render.film_transparent = person is not False, bool(person)
+        for o in self.others:
+            o.is_holdout = bool(person)
+
+    def close(self) -> None:
+        if self.paint is None:
+            return
+        self._only(None)
+        self.paint.restore()
+        self.tmp.unlink(missing_ok=True)
+
+
+def turntable(sc, o, center, n, out, width, height, shutter, alone=False):
+    """人像繞著 center（x, y）轉一圈，算 n 張。相機、燈、背景都不動。每算完一張交回一次。
+    alone：場景裡除了背景只有人，人怎麼轉背景都一樣，所以背景只算一次；有道具時人的影子會落在上面，每一張都重算。"""
     pivot = bpy.data.objects.new("轉盤", None)
     pivot.location = (center[0], center[1], 0)
     sc.collection.objects.link(pivot)
     bpy.context.view_layer.update()
     o.parent, o.matrix_parent_inverse = pivot, pivot.matrix_world.inverted()
     sc.render.resolution_x, sc.render.resolution_y = width, height
-    sc.render.image_settings.file_format = "JPEG"
-    sc.render.image_settings.color_mode, sc.render.image_settings.quality = "RGB", 92
     for i in range(n):
         pivot.rotation_euler[2] = 2 * math.pi * i / n
-        sc.render.filepath = str(out / f"turn_{i:03d}.jpg")
-        bpy.ops.render.render(write_still=True)
+        shutter.shoot(out / f"turn_{i:03d}.jpg", "JPEG", 92, same_back=alone and i > 0)
         yield f"轉盤 {i + 1}/{n}"
     pivot.rotation_euler[2] = 0
 
@@ -280,14 +359,15 @@ def main(argv=None):
     if not a.no_blend:
         bpy.ops.wm.save_as_mainfile(filepath=str(out / "scene.blend"), copy=True)
     yield "場景擺好了"
-    if a.render:
-        sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "PNG", "RGB"
-        sc.render.filepath = str(out / "render.png")
-        bpy.ops.render.render(write_still=True)
-        yield "特寫算好了"
-    if a.turntable:
-        center = c.get("pivot") or next(b for b in lay["boxes"] if b["name"] == "subject")["center"][:2]
-        yield from turntable(sc, made["subject"], center, a.turntable, out, a.turn_width, max(2, round(a.turn_width / a.aspect)))
+    if a.render or a.turntable:
+        shutter = Shutter(sc, made["subject"], out, a.engine, a.samples)
+        if a.render:
+            shutter.shoot(out / "render.png")
+            yield "特寫算好了"
+        if a.turntable:
+            center = c.get("pivot") or next(b for b in lay["boxes"] if b["name"] == "subject")["center"][:2]
+            yield from turntable(sc, made["subject"], center, a.turntable, out, a.turn_width, max(2, round(a.turn_width / a.aspect)), shutter, alone=len(lay["boxes"]) == 1)
+        shutter.close()
     print("擺好了：", len(measured), "樣東西")
 
 

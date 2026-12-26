@@ -11,6 +11,7 @@
 照片路的「補角度」是一支外掛的工具（要顯卡），流程這樣叫它：
     <工具> --photos <照片資料夾> --out <輸出資料夾> --views <張數> --body <全身|半身>
 它要寫出 images/*.png、sparse/0/（COLMAP 格式、沒有鏡頭變形）、anchors.json（[{"photo": 照片檔名, "frame": 跟它同一個取景的那一格}]）。
+也可以多給 sheet.jpg（照片、去背以後、它畫的樣子並排）和 missed.json（哪些角度沒畫成），會放到網頁上。
 host/toy_generator.py 是一支假的（不管給什麼都交出一顆猴子頭），只拿來試流程接不接得起來。
 
 畫面和相機已經用別的工具做好的話：
@@ -29,10 +30,11 @@ host/toy_generator.py 是一支假的（不管給什麼都交出一顆猴子頭�
     frames/        挑出來的畫面
     colmap/        COLMAP 的工作區
     undistorted/   校正鏡頭變形後的畫面和相機
-    train/         給訓練工具看的（去背後的畫面、相機）。這裡不能放別的模型檔
+    train/         去背後的畫面和相機，整張的。裁切、找頭、疊圖都用這一份
+    tiles/         把 train/ 切成小塊（tiles.py），給訓練工具看的。這裡不能放別的模型檔
     anchor/        有真照片當錨點時：轉正、去背後的真照片
     parts/         全身分段：每一段自己的訓練資料和成品
-    out/           訓練成品、裁好的人（subject.ply）、各段的細節模型（parts/）、比分（compare/）、算圖（render/）、疊圖（overlay/）、成果.html
+    out/           訓練成品、裁好的人（subject.ply）、各段的細節模型（parts/）、比分（compare/）、算圖（render/）、疊圖（overlay/）、照片跟補出來的樣子並排（gen/）、成果.html
 
 顯卡：去背、訓練、算圖各自借，一次只做一件、做完馬上還（顯卡仲裁器一小時會收回）。仲裁器沒開時照舊規則自己看（gpu_guard.py）。
 訓練從這批畫面能用的最高解析度開始；顯存快滿、中途當掉或別的程式佔著顯存，就自動降一級從頭跑。最後用了哪一級、為什麼降，記在 report.json。
@@ -67,6 +69,7 @@ import colmap_io as C  # noqa: E402
 import compare  # noqa: E402
 import crop  # noqa: E402
 import director  # noqa: E402
+import even  # noqa: E402
 import gpu_guard  # noqa: E402
 import head  # noqa: E402
 import locate  # noqa: E402
@@ -75,6 +78,7 @@ import overlay  # noqa: E402
 import parts  # noqa: E402
 import planner  # noqa: E402
 import report_page  # noqa: E402
+import tiles  # noqa: E402
 import train  # noqa: E402
 
 RENDER_MIB = 4000                                  # 算圖借多少顯存。估的，還沒在顯卡主機量過
@@ -89,9 +93,9 @@ PART_FRAME = 1.2                                   # 各段的轉盤：畫面上
 PART_VIEWS = 4                                     # 各段拿幾張近拍來疊圖
 MANY = 20                                          # 圖片有這麼多張以上就當成繞著拍的；比這少當成「照片」，要先補角度
 GEN_VIEWS = 48                                     # 補角度時請生成工具交幾張
-GEN_MIB = 14000                                    # 補角度借多少顯存。估的，要看實際用哪個生成模型
+GEN_MIB = 10000                                    # 補角度借多少顯存。2026-12-26 量的：最高用到 9,492 MiB（畫四面圖那一段）
 GEN_MINUTES = 55                                   # 補角度最多做幾分鐘（顯卡仲裁器一小時會收回）
-IMG = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
+IMG = tuple(sorted(capture_check.PHOTO))
 VIDEO = (".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm")
 
 
@@ -135,9 +139,12 @@ def gather(files: list[Path], dst: Path) -> Path:
 def generator(a) -> list[str]:
     """補角度的工具怎麼叫。.py 用 Python 跑（要用別的環境的 Python，設 OMNIS_M3D_GENERATOR_PYTHON），其他當成執行檔。"""
     g = a.generator or os.environ.get("OMNIS_M3D_GENERATOR") or locate.tool("generator", a.home)
-    if not g:
+    if not g:                                       # 沒有另外指定：用自己的 few.py
+        mine = locate.few(a.home)
+        if mine:
+            return mine
         raise Stop("還沒有裝「補角度」的生成工具。只有一張或幾張照片時，要靠它把沒拍到的角度補出來，這一步只能在有顯卡的那台做。"
-                   "裝好後用 --generator 指給我（或設環境變數 OMNIS_M3D_GENERATOR）。要先試流程，可以用 host/toy_generator.py")
+                   "先跑 python host/install.py fetch --with-few（約 39 GB），或用 --generator 指別的工具給我。要先試流程，可以用 host/toy_generator.py")
     g = Path(g)
     if not g.is_file():
         raise Stop(f"找不到補角度的工具：{g.name}")
@@ -151,18 +158,15 @@ def filling(a, w: Path, rep: dict) -> None:
     if a.kind != "照片":
         rep["補角度"] = "不用（來源本身就繞了一圈）"
         return
-    from PIL import Image, ImageOps
     shots, gen = w / "photos", w / "gen"
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
     sizes = []
     for i, f in enumerate(a.photos):
         try:
-            with Image.open(f) as im:
-                im = ImageOps.exif_transpose(im)                      # 手機直拍的照片要先轉正
-                im = im.convert("RGBA" if im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info else "RGB")
-                im.save(shots / f"p{i:02d}.png")                      # 重存一次，不帶拍攝資訊
-                sizes.append(list(im.size))
+            im, _ = capture_check.open_photo(f)                       # 轉正、換成一般螢幕的顏色
+            im.save(shots / f"p{i:02d}.png")                          # 重存一次，不帶拍攝資訊
+            sizes.append(list(im.size))
         except OSError as e:
             raise Stop(f"第 {i + 1} 張照片打不開（{f.name}）：{e}") from e
     cmd = generator(a) + ["--photos", str(shots), "--out", str(gen), "--views", str(a.gen_views), "--body", a.body]
@@ -182,7 +186,23 @@ def filling(a, w: Path, rep: dict) -> None:
     got = sorted((gen / "images").glob("*.png")) if (gen / "images").is_dir() else []
     if C.find_sparse(gen) is None or len(got) < 8:
         raise Stop("補角度的工具跑完了，但沒有交出畫面和相機（要有 images/*.png 至少 8 張，和 sparse/0/）。紀錄在 gen.log")
-    rep["補角度"] = {"照片": len(sizes), "照片大小": sizes, "補了幾張": len(got)}
+    rep["補角度"] = {"照片": len(sizes), "照片大小": sizes, "補了幾張": len(got), **drawn(w)}
+
+
+def drawn(w: Path) -> dict:
+    """生成工具自己交代的：哪些角度沒畫成、為什麼（missed.json），和照片、去背以後、它畫的樣子並排的那張圖（sheet.jpg）。沒交代就不寫。
+
+    照片的內容可能在去背的時候被拿掉（手上的東西），或被繪圖模型改掉（血跡、傷口）。流程不檢查也不補救，只把圖放到 out/ 給人自己看。"""
+    said, dst = {}, w / "out" / "gen" / "sheet.jpg"
+    with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
+        rows = [{"哪裡": str(r["where"]), "原因": str(r["why"])} for r in json.loads((w / "gen" / "missed.json").read_text(encoding="utf-8"))]
+        said.update({"沒畫成": rows} if rows else {})
+    dst.unlink(missing_ok=True)
+    if (w / "gen" / "sheet.jpg").is_file():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(w / "gen" / "sheet.jpg", dst)
+        said["並排"] = "gen/sheet.jpg"
+    return said
 
 
 def tool_env(exe) -> dict | None:
@@ -350,57 +370,143 @@ def _given_cameras(a, w: Path) -> None:
 
 
 def cameras(a, w: Path, rep: dict) -> None:
-    if a.sparse:
-        _given_cameras(a, w)
-    else:
-        _colmap(a, w)
+    kinds = _given_cameras(a, w) if a.sparse else _colmap(a, w)
     _fresh_sparse(w)
     code = capture_check.main(["--angles", str(w)])
     rep["角度"] = {k: v for k, v in json.loads((w / "check.json").read_text(encoding="utf-8"))["角度"].items() if k != "ok"}
+    if kinds and kinds > 1:
+        rep["角度"]["鏡頭"] = kinds
     if code and not a.force:
         raise Stop("拍攝角度不夠，照上面說的補拍。要硬跑下去加 --force")
+    got = even.even(w)
+    (w / "undistorted" / "exposure.json").write_text(json.dumps(got["倍數"], ensure_ascii=False), encoding="utf-8")
+    rep["曝光"] = {k: got[k] for k in ("做", "差最多_%", "說明")}
+    print(got["說明"] + (f"（原本差最多 {got['差最多_%']}%）" if got["做"] else ""), flush=True)
 
 
-def _colmap(a, w: Path) -> None:
-    ws, log = w / "colmap", w / "colmap.log"
-    ws.mkdir(exist_ok=True)
-    call([a.colmap, "automatic_reconstructor", "--workspace_path", ws, "--image_path", w / "frames", "--data_type", "video" if a.src.is_file() else "individual",
-          "--single_camera", "0" if a.many_cameras else "1", "--quality", "high", "--dense", "0", "--use_gpu", "0"], log)
+def _by_lens(w: Path, dst: Path) -> int:
+    """手機的 1 倍、2 倍是不同的鏡頭，直拍橫拍畫面大小不同，不能當成同一台相機。有兩種以上時，每一種放一個資料夾（dst/0、dst/1…）。回傳有幾種。"""
+    rows, kinds = {r["file"]: r for r in json.loads((w / "check.json").read_text(encoding="utf-8")).get("量測", [])}, {}
+    for f in sorted((w / "frames").glob("*.png")):
+        r = rows.get(f.name, {})
+        kinds.setdefault((str(r.get("size")), str(r.get("lens"))), []).append(f)
+    if len(kinds) > 1:
+        for k, files in enumerate(sorted(kinds.values(), key=len, reverse=True)):
+            (dst / str(k)).mkdir(parents=True)
+            for f in files:
+                try:
+                    os.link(f, dst / str(k) / f.name)                 # 同一個檔案，不佔空間
+                except OSError:
+                    shutil.copyfile(f, dst / str(k) / f.name)
+    return len(kinds)
+
+
+THREAD_GB, KEEP_GB = 0.55, 3     # COLMAP 抽特徵點時一條執行緒吃多少主記憶體（28 條量到 14.5 GB）；留多少給別的程式
+
+
+def _threads() -> list[str]:
+    """主記憶體不夠每一條執行緒都開時，少開幾條：慢一點，但是不會跟別的程式一起當掉。"""
+    spare, cores = locate.spare_memory_gb(), os.cpu_count() or 1
+    n = cores if spare is None else max(2, int((spare - KEEP_GB) / THREAD_GB))
+    return ["--num_threads", str(n)] if n < cores else []
+
+
+MIN_SEEN = 30               # 一張照片至少要跟別張共用這麼多個空間點，位置才算數。2026-12-25：擺錯 15 度的兩張只有 3、4 個，擺對的最少 164 個
+
+
+def _colmap(a, w: Path) -> int:
+    """算相機位置、校正鏡頭變形。回傳照片用了幾種鏡頭或拍法。"""
+    ws, log, imgs = w / "colmap", w / "colmap.log", w / "frames"
+    shutil.rmtree(ws, ignore_errors=True)                          # 上一次的特徵點和結果不能混進來
+    ws.mkdir()
+    kinds = 1 if a.many_cameras else _by_lens(w, ws / "images")
+    if kinds > 1:
+        imgs = ws / "images"
+        print(f"照片有 {kinds} 種鏡頭或拍法（1 倍、2 倍、直拍、橫拍），分開校正", flush=True)
+    call([a.colmap, "automatic_reconstructor", "--workspace_path", ws, "--image_path", imgs, "--data_type", "video" if a.src.is_file() else "individual",
+          "--single_camera", "0" if a.many_cameras or kinds > 1 else "1", *(["--single_camera_per_folder", "1"] if kinds > 1 else []), "--quality", "high", "--dense", "0", "--use_gpu", "0", *_threads()], log)
     models = [d for d in sorted((ws / "sparse").glob("*")) if (d / "images.bin").exists() or (d / "images.txt").exists()] if (ws / "sparse").is_dir() else []
     if not models:
         raise Stop("算不出相機位置。通常是畫面糊、移動太快，或背景太單調（整面白牆）")
-    best = max(models, key=lambda d: len(C.read_images(d)))        # 拆成好幾組時，用畫面最多的那一組
+    best, kept = max(models, key=lambda d: len(C.read_images(d))), ws / "kept"        # 拆成好幾組時，用畫面最多的那一組
+    kept.mkdir()
+    call([a.colmap, "image_filterer", "--input_path", best, "--output_path", kept, "--min_num_observations", str(MIN_SEEN)], log)
+    if kinds > 1:
+        C.rename(kept, lambda n: re.split(r"[\\/]", n)[-1])         # 檔名前面的資料夾拿掉，跟 frames/ 一樣
     und = w / "undistorted"
-    call([a.colmap, "image_undistorter", "--image_path", w / "frames", "--input_path", best, "--output_path", und, "--output_type", "COLMAP"], log)
+    call([a.colmap, "image_undistorter", "--image_path", w / "frames", "--input_path", kept, "--output_path", und, "--output_type", "COLMAP"], log)
     if C.find_sparse(und) is None or not (und / "images").is_dir():
         raise Stop("校正鏡頭變形之後找不到結果（undistorted/），紀錄在 colmap.log")
+    return kinds
+
+
+def _see_through(f: Path) -> bool:
+    """這張圖自己就有透明的地方。"""
+    from PIL import Image
+    with Image.open(f) as im:
+        return im.mode == "RGBA" and im.getchannel("A").getextrema()[0] < 255
+
+
+def cut_out(a, src: Path, dst: Path, side: int = 0, own: Path | None = None) -> str:
+    """src 裡的畫面去背後放到 dst。做好了回空字串；這台做不了就回原因（dst 不會有東西）；做到一半失敗就停下來。side 是最長照多大細看，0 用預設。
+
+    own：補角度的工具交出來的畫面（gen/images）。它自己帶著透明度的那幾張照原樣用：輪廓是從 3D 算的，比再猜一次準，而且只拍到腿的近照也不會認不出人。"""
+    ready = [f for f in sorted(src.glob("*.png")) if own is not None and (own / f.name).is_file() and _see_through(f)]
+    if ready:
+        rest, names = dst.with_name(dst.name + "_rest"), {f.name for f in ready}
+        shutil.rmtree(rest, ignore_errors=True)
+        rest.mkdir(parents=True)
+        for f in src.iterdir():
+            if f.name not in names:
+                shutil.copyfile(f, rest / f.name)
+        try:
+            why = cut_out(a, rest, dst, side) if any(rest.iterdir()) else ""
+        finally:
+            shutil.rmtree(rest, ignore_errors=True)
+        if not why:
+            dst.mkdir(parents=True, exist_ok=True)
+            for f in ready:
+                shutil.copyfile(f, dst / f.name)
+            print(f"{len(ready)} 張補出來的畫面自己帶著輪廓，不用再去背", flush=True)
+        return why
+    if not a.matte:
+        return "沒有去背模型"
+    code = matte.main([str(src), str(dst), "--model", a.matte, "--wait", str(a.wait), *(["--side", str(side)] if side else [])] + _gate(a), lease_fn=a.lease_fn)
+    if code == matte.NO_PYTHON:
+        a.matte = None                                       # 後面的步驟不用再試一次
+        return "這台沒有跑得動去背模型的 Python"
+    if code:
+        raise Stop("去背沒有跑完")
+    return ""
 
 
 def matting(a, w: Path, rep: dict) -> None:
     src, dst = w / "undistorted" / "images", w / "train" / "images"
     shutil.rmtree(dst, ignore_errors=True)
-    if not a.matte:
+    why = cut_out(a, src, dst, own=w / "gen" / "images" if a.kind == "照片" else None)
+    if why:
         shutil.copytree(src, dst)
-        rep["去背"] = "沒有做（沒有去背模型）"
-        print("沒有去背模型，跳過。訓練出來會帶著房間，靠裁切拿掉")
-        return
-    if matte.main([str(src), str(dst), "--model", a.matte, "--wait", str(a.wait)] + _gate(a), lease_fn=a.lease_fn):
-        raise Stop("去背沒有跑完")
-    rep["去背"] = "做了"
+        print(f"{why}，跳過去背。訓練出來會帶著房間，靠裁切拿掉")
+    rep["去背"] = f"沒有做（{why}）" if why else "做了"
 
 
 ANCHOR_MIN = 0.6            # 真照片縮小後跟它那一格至少要這麼像（0 到 1），不然就是給錯張或取景不一樣。還沒用真的生成畫面校過
 
 
+def anchor_table(w: Path) -> dict[str, str | None]:
+    """生成工具寫的對照表：照片 → 跟它同一個取景的那一格。寫明是空的，代表那張照片只當參考（姿勢不一樣之類），不要拿去對。"""
+    with contextlib.suppress(OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {str(r["photo"]): r.get("frame") for r in json.loads((w / "gen" / "anchors.json").read_text(encoding="utf-8"))}
+    return {}
+
+
 def anchor_list(a, w: Path) -> list[tuple[Path, str | None, bool]]:
     """哪些真照片要當錨點：（照片, 指定對哪一格, 一定要對上）。
-    --anchor 給的一定要對上。照片路的照片照生成工具寫的對照表（gen/anchors.json）；表上沒有的自己找最像的那一格，找不到就不用它。"""
+    --anchor 給的一定要對上。照片路的照片照生成工具寫的對照表（gen/anchors.json）；表上沒有的自己找最像的那一格，找不到就不用它；表上寫明只當參考的不找。"""
     todo = [(Path(p), a.anchor_frame if i == 0 else None, True) for i, p in enumerate(a.anchor or [])]
     if a.kind == "照片":
-        table = {}
-        with contextlib.suppress(OSError, ValueError, TypeError, KeyError, AttributeError):
-            table = {str(r["photo"]): r.get("frame") for r in json.loads((w / "gen" / "anchors.json").read_text(encoding="utf-8"))}
-        todo += [(f, table.get(f.name), False) for f in sorted((w / "photos").glob("*.png"))]
+        table = anchor_table(w)
+        todo += [(f, table.get(f.name), False) for f in sorted((w / "photos").glob("*.png")) if table.get(f.name, "?")]
     return todo
 
 
@@ -411,7 +517,7 @@ def anchoring(a, w: Path, rep: dict) -> None:
     份數越多抽到的機會越大。訓練工具每 8 張會留 1 張不學、只拿來比分，所以預設放 8 份：7 份拿去學，1 份留下來量「跟真照片像不像」。
     第一張照片的複本叫 anchor_0.png 起，第二張叫 anchor1_0.png 起，以此類推。
     """
-    from PIL import Image, ImageOps
+    from PIL import Image
     imgs = w / "train" / "images"
     for f in imgs.glob("anchor*.png"):
         if C.is_anchor(f.name):
@@ -425,16 +531,14 @@ def anchoring(a, w: Path, rep: dict) -> None:
         return
     views, cams = C.read_images(sp), C.read_cameras(sp)
     (w / "anchor" / "src").mkdir(parents=True)
-    placed, unused = [], 0
+    placed, unused = [], sum(not f for f in anchor_table(w).values()) if a.kind == "照片" else 0
     for photo, frame, must in todo:
         if not photo.is_file():
             raise Stop(f"找不到真照片：{photo.name}")
         one = w / "anchor" / "src" / ("anchor.png" if not placed else f"anchor{len(placed)}.png")
-        with Image.open(photo) as im:
-            im = ImageOps.exif_transpose(im)                              # 手機直拍的照片要先轉正
-            im = im.convert("RGBA" if im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info else "RGB")
-            im.save(one)                                                  # 重存一次，不帶拍攝資訊
-            size = im.size
+        im, _ = capture_check.open_photo(photo)                           # 轉正、換成一般螢幕的顏色
+        im.save(one)                                                      # 重存一次，不帶拍攝資訊
+        size = im.size
         full = compare._rgb(one)
 
         def alike(v, full=full, size=size) -> float:
@@ -468,9 +572,7 @@ def anchoring(a, w: Path, rep: dict) -> None:
     if not placed:
         raise Stop("沒有任何一張照片對得上補出來的畫面。補角度的工具要在 anchors.json 寫清楚哪一格跟照片是同一個取景")
     ready = w / "anchor" / "src"
-    if a.matte:
-        if matte.main([str(ready), str(w / "anchor" / "cut"), "--model", a.matte, "--wait", str(a.wait)] + _gate(a), lease_fn=a.lease_fn):
-            raise Stop("真照片去背沒有跑完")
+    if not cut_out(a, ready, w / "anchor" / "cut"):
         ready = w / "anchor" / "cut"
     rows = []
     for k, (one, size, first, cam, same) in enumerate(placed):
@@ -484,7 +586,7 @@ def anchoring(a, w: Path, rep: dict) -> None:
     rep["錨點"] = {**rows[0], "照片": len(rows), "沒用上": unused, "每張": rows}
 
 
-LADDER = [(3840, 6_000_000), (2880, 5_000_000), (2160, 4_000_000), (1920, 3_000_000), (1440, 2_000_000), (1080, 1_000_000)]   # （訓練解析度, 點數上限）
+LADDER = [(3840, 2_000_000), (2880, 2_000_000), (2160, 2_000_000), (1920, 2_000_000), (1440, 2_000_000), (1080, 1_000_000)]   # （訓練解析度, 點數上限）。再多的話，點多的那幾塊會算成全黑（2026-12-25 實測 400 萬）
 
 
 def rungs(frames: Path, top: int = 0) -> list[tuple[int, int]]:
@@ -502,22 +604,27 @@ def rungs(frames: Path, top: int = 0) -> list[tuple[int, int]]:
     return fit or [LADDER[-1]]
 
 
-LOWER = {6: "顯存快滿了", 7: "跑到一半當掉", 8: "別的程式佔著顯存"}          # 訓練外殼的這幾種結束碼：降一級再試
+LOWER = {6: "顯存快滿了", 7: "跑到一半當掉", 8: "別的程式佔著顯存", 9: "點太多，有些畫面算成全黑"}          # 訓練外殼的這幾種結束碼（9 是 _black 看到的）：降一級再試
 
 
-def _train_once(a, w: Path, res: int, splats: int, start: int, steps: int, dense: bool = False) -> tuple[int, float, int | None]:
-    """用一組設定訓練到完，租約到了就接著跑。回傳（結束碼, 花了幾秒, 顯存最高）。"""
+def _train_once(a, w: Path, res: int, splats: int, start: int, steps: int) -> tuple[int, float, int | None]:
+    """用一組設定訓練到完，租約到了就接著跑。沒跑完也先從存到的地方接，沒有進展才算這一級跑不動：
+    中途當掉多半是別的程式把記憶體用光；顯存快滿是點長太多，接著跑時不再長新的點。
+    回傳（結束碼, 花了幾秒, 顯存最高）。"""
     seconds, peak = 0.0, None
     for _ in range(12):
-        code = train.main([str(w), "--brush", a.brush, "--steps", str(steps), "--start", str(start), "--max-resolution", str(res),
-                           "--max-splats", str(splats), "--wait", str(a.wait)] + (["--dense"] if dense else []) + _gate(a), lease_fn=a.lease_fn)
+        code = train.main([str(w), "--data", "tiles", "--brush", a.brush, "--steps", str(steps), "--start", str(start), "--max-resolution", str(res),
+                           "--max-splats", str(splats), "--wait", str(a.wait), "--dense"] + _gate(a), lease_fn=a.lease_fn)
         if code in (2, 3, 4, 8) or not (w / "out" / "stats.json").exists():       # 還沒開始就被擋下來，沒有統計可以讀
             return code, seconds, peak
         s = json.loads((w / "out" / "stats.json").read_text(encoding="utf-8"))
         seconds += s["seconds"]
         if s["vram_peak_mib"] is not None:
             peak = max(peak or 0, s["vram_peak_mib"])
-        if code != 5:
+        if code in (6, 7) and s["last_export"] > start:
+            print(f"{LOWER[code]}，從第 {s['last_export']} 步接著跑" + ("，不再長新的點" if code == 6 else ""), flush=True)
+            splats = min(splats, crop.count(w / "out" / f"export_{s['last_export']}.ply")) if code == 6 else splats
+        elif code != 5:
             return code, seconds, peak
         start = s["last_export"]
     return 5, seconds, peak
@@ -532,8 +639,35 @@ def _clear(out: Path) -> None:
     (out / "stats.json").unlink(missing_ok=True)
 
 
-def _train(a, w: Path, steps: int, dense: bool = False) -> dict:
-    """從這批畫面能用的最高畫質開始訓練。顯存快滿、中途當掉、或別的程式佔著顯存借不到，就降一級從頭來，直到這台機器裝得下。回傳要記下來的數字。"""
+FEWEST, EACH, MOST = 10_000, 45, 40_000          # 訓練幾步：最少、每一小塊平均幾步、最多。2026-12-25：223 塊練 10,000 步，沒看過的角度就有 37.6 dB
+
+
+def enough(pieces: int) -> int:
+    """切成這麼多小塊時要練幾步。每一步只看一塊，所以照片多、畫面大（塊多）時步數要跟著多，每一塊才看得到差不多的次數。"""
+    return min(MOST, max(FEWEST, math.ceil(EACH * pieces / 1000) * 1000))
+
+
+def _black(w: Path) -> int:
+    """訓練工具自己留的驗收圖裡，有幾塊算成全黑。它算不出來的時候不會說，照樣當成跑完了。"""
+    evals = sorted((w / "out").glob("eval_*"), key=_step_of)
+    return sum(compare.black(w / "tiles" / "images" / f.name, f) for f in evals[-1].glob("*.png")) if evals else 0
+
+
+def _tidy(w: Path) -> None:
+    """練完就用不到的大檔拿掉：中間的存檔和起點（只有接著跑才用得到，一份好幾百 MB）、拿去學的小塊。留下最後一份模型，和比分要用的那幾塊。"""
+    for p in sorted((w / "out").glob("export_*.ply"), key=_step_of)[:-1]:
+        p.unlink()
+    (w / "tiles" / "init.ply").unlink(missing_ok=True)
+    evals = sorted((w / "out").glob("eval_*"), key=_step_of)
+    kept = {f.name for f in evals[-1].glob("*.png")} if evals else set()
+    for f in (w / "tiles" / "images").glob("*.png"):
+        if f.name not in kept:
+            f.unlink()
+
+
+def _train(a, w: Path, asked: int) -> dict:
+    """畫面切成小塊（tiles.py），從這批畫面能用的最高畫質開始訓練。顯存快滿、中途當掉、有畫面算成全黑、或別的程式佔著顯存借不到，
+    就降一級從頭來，直到這台機器裝得下。asked 是使用者指定的步數，0 是照小塊的數量自己決定。回傳要記下來的數字。"""
     out = w / "out"
     out.mkdir(exist_ok=True)
     plan = rungs(w / "train" / "images", a.max_resolution)
@@ -549,11 +683,17 @@ def _train(a, w: Path, steps: int, dense: bool = False) -> dict:
         res, splats = plan[at]
         if not start:
             _clear(out)
-        note.write_text(json.dumps({"rung": [res, splats], "tried": tried}, ensure_ascii=False), encoding="utf-8")
-        print(f"訓練解析度 {res}、點數上限 {splats // 10000} 萬", flush=True)
-        code, seconds, peak = _train_once(a, w, res, splats, start, steps, dense)
+        cut = (tiles.read(w / "tiles") if start else {}) or tiles.write(w / "train", w / "tiles", res)
+        if not cut:
+            raise Stop("去背之後每一張畫面都是空的，沒有東西可以訓練。先看去背的結果對不對")
+        steps = asked or enough(len(cut))
+        note.write_text(json.dumps({"rung": [res, splats], "步數": steps, "tried": tried}, ensure_ascii=False), encoding="utf-8")
+        print(f"訓練解析度 {res}、點數上限 {splats // 10000} 萬，畫面切成 {len(cut)} 塊，練 {steps:,} 步", flush=True)
+        code, seconds, peak = _train_once(a, w, res, splats, start, steps)
+        code = 9 if code == 0 and _black(w) else code
         if code == 0:
-            return {"步數": steps, "解析度": res, "點數上限": splats, "分鐘": round(seconds / 60, 1), "顯存最高_MiB": peak, "降級": tried}
+            _tidy(w)
+            return {"步數": steps, "解析度": res, "點數上限": splats, "小塊": len(cut), "分鐘": round(seconds / 60, 1), "顯存最高_MiB": peak, "降級": tried}
         if code == 8 and (start or seconds):                  # 這一級已經練了一段：停下來等，不要把練好的丟掉
             raise Stop("訓練到一半，別的程式佔著顯存，接不下去。關掉它（例如開著的 Blender 視窗）再跑同一行，會從存到的地方接著練")
         if code in LOWER and at + 1 < len(plan):
@@ -562,7 +702,7 @@ def _train(a, w: Path, steps: int, dense: bool = False) -> dict:
                   else "這台裝不下這一級，降一級從頭跑", flush=True)
             at, start = at + 1, 0
             continue
-        raise Stop({5: "接著跑了 12 次還沒訓練完，步數可能設太多", 6: "降到最低一級顯存還是不夠", 7: "降到最低一級還是當掉，紀錄在 out/train.log",
+        raise Stop({5: "接著跑了 12 次還沒訓練完，步數可能設太多", 6: "降到最低一級顯存還是不夠", 7: "降到最低一級還是當掉，紀錄在 out/train.log", 9: "降到最低一級，還是有畫面算成全黑",
                     8: "別的程式佔著顯存，連最低一級都借不到。關掉它（例如開著的 Blender 視窗）再跑同一行"}.get(code, "訓練沒有跑完" + ("" if code in (2, 3, 4) else "，紀錄在 out/train.log")))
     raise Stop("沒有可以試的訓練設定")
 
@@ -587,6 +727,27 @@ def _parts(w: Path) -> list[dict]:
     return out
 
 
+def _fine_cut(a, pw: Path, side: int) -> None:
+    """頭的那一塊照原本的解析度再去背一次。整張畫面去背時人被縮小過，髮絲只有大概；背景留在裡面，訓練工具會拿一大半的點去填背景。
+    做不成就留著整張畫面去背的那一份。"""
+    if not a.matte:
+        return
+    imgs, cut = pw / "train" / "images", pw / "cut"
+    try:
+        why = cut_out(a, imgs, cut, side, pw.parents[1] / "gen" / "images" if a.kind == "照片" else None)
+    except Stop as e:
+        why = str(e)
+    if why:
+        shutil.rmtree(cut, ignore_errors=True)
+        print(f"{why}，頭先用整張畫面去背的結果", flush=True)
+        return
+    shutil.rmtree(imgs)
+    os.replace(cut, imgs)
+
+
+PART_STEPS = 10_000          # 指定了整個人練幾步時，頭和各段最多跟到這麼多步。沒指定就照各自的小塊數量（enough）
+
+
 def heading(a, w: Path) -> dict:
     """臉要最細：頭另外訓練一個模型（每張畫面只裁頭那一塊，照原本的解析度），再接回身體，成品還是一個完整的人。
 
@@ -602,34 +763,38 @@ def heading(a, w: Path) -> dict:
     where = head.find(w, tall / a.height)
     if where is None:
         return {**row, "說明": "找不到臉"}
-    steps = a.part_steps or a.steps
-    mark, note = {"頭": where, "步數": steps, "點長得快": True}, pw / "done.json"
+    steps, raw = a.part_steps or min(a.steps, PART_STEPS), head.originals(w, a.src)
+    mark, note = {"頭": where, "步數": steps, "點長得快": True, "原檔": len(raw)}, pw / "done.json"
     if not (note.exists() and json.loads(note.read_text(encoding="utf-8")).get("設定") == mark):
         if not (pw / "out" / "rung.json").exists():               # 不是接著上次沒訓練完的，就重新準備資料
             shutil.rmtree(pw, ignore_errors=True)
-            n = head.write(w / "train" / "sparse" / "0", w / "train" / "images", pw / "train", where)
+            n = head.write(w / "train" / "sparse" / "0", w / "train" / "images", pw / "train", where, raw)
             if n < head.MIN_VIEWS:
                 return {**row, "近拍": n, "說明": f"拍到整個頭的畫面只有 {n} 張，至少要 {head.MIN_VIEWS} 張"}
+            _fine_cut(a, pw, head.TOP if raw else 0)
         row["近拍"] = len(list((pw / "train" / "images").glob("*.png")))
         print(f"分段：頭（{row['近拍']} 張畫面，只裁頭那一塊）", flush=True)
         try:
-            got = _train(a, pw, steps, dense=True)
+            got = _train(a, pw, steps)
             crop.crop(pw, ball=(where["中心"], where["半徑"]))
         except (Stop, SystemExit) as e:
             return {**row, "說明": f"頭沒有訓練完，這次先用整個人的模型：{e}"}
         note.write_text(json.dumps({"設定": mark, "訓練": got}, ensure_ascii=False), encoding="utf-8")
-    row["近拍"], got = len(list((pw / "train" / "images").glob("*.png"))), json.loads(note.read_text(encoding="utf-8"))["訓練"]
+    used, got = [f.name for f in (pw / "train" / "images").glob("*.png")], json.loads(note.read_text(encoding="utf-8"))["訓練"]
+    row["近拍"], big = len(used), sum(n in raw for n in used)
     shutil.copyfile(subject, body)
     joined = head.join(body, pw / "out" / "subject.ply", where, subject)
-    return {**row, "做": True, "說明": "另外訓練一個，接回身體", "訓練": got, "接回去": joined}
+    return {**row, "做": True, "說明": "另外訓練一個，接回身體" + (f"。照片比較大，{big} 張直接從原檔裁" if big else ""), "訓練": got, "接回去": joined}
 
 
 def detailing(a, w: Path, rep: dict) -> None:
     """每一處都要細，一個模型裝不下：頭另外訓練再接回去（heading）；全身的其他段，有「靠近繞著那一段拍」的畫面時也各訓練一個細的。
 
     每一段用自己的近拍訓練、照「落在人身上」裁一次、再只留那一段高度裡的點。座標跟全身那個模型是同一套，擺正的方向也用同一個。
+    照片路線只做頭：補出來的近照和整圈畫面是同一張皮算的，整個人的模型都學過了，再各練一段只是多花時間。
     """
-    if a.body != "全身" or a.no_parts:
+    only_head = a.body != "全身" or a.kind == "照片"
+    if only_head or a.no_parts:
         shutil.rmtree(w / "out" / "parts", ignore_errors=True)
         (w / "parts.json").unlink(missing_ok=True)
     if a.no_parts:
@@ -639,7 +804,7 @@ def detailing(a, w: Path, rep: dict) -> None:
         rep["分段"] = "沒有做（指定不做）"
         return
     top = heading(a, w)
-    if a.body != "全身":
+    if only_head:
         rep["分段"] = {"頭": top}
         return
     import numpy as np
@@ -658,10 +823,10 @@ def detailing(a, w: Path, rep: dict) -> None:
         return
     whole = json.loads((w / "out" / "subject.json").read_text(encoding="utf-8"))
     R = np.array(whole["rotation"], np.float32)
-    steps = a.part_steps or max(2000, a.steps // 2)
+    steps = a.part_steps or min(a.steps, PART_STEPS)
     for i, name, lo, hi in todo:
         pw, names = w / "parts" / f"p{i}", plan["分段"][name]["畫面"]
-        mark = {"畫面": sorted(names), "步數": steps}
+        mark = {"畫面": sorted(names), "步數": steps, "點長得快": True}
         if (pw / "done.json").exists() and json.loads((pw / "done.json").read_text(encoding="utf-8")).get("設定") == mark and (dst / f"p{i}.ply").exists():
             rep["分段"][name]["訓練"] = json.loads((pw / "done.json").read_text(encoding="utf-8"))["訓練"]
             print(f"✓ 分段：{name}（做過了）")
@@ -695,13 +860,17 @@ def comparing(a, w: Path, rep: dict) -> None:
         rep["比分"] = None
         print("訓練工具沒有留下驗收用的畫面，跳過")
         return
-    r = compare.compare(w / "train" / "images", evals[-1], w / "out" / "compare")
+    of = tiles.read(w / "tiles")                   # 每一塊是哪張照片的。以前沒有切小塊時做的，檔名就是照片
+    r = compare.compare(w / ("tiles" if of else "train") / "images", evals[-1], w / "out" / "compare")
     rep["比分"] = {"張數": r["count"], "平均_dB": r["mean"], "最差_dB": r["worst"]["psnr"] if r["worst"] else None}
-    front = [p for p in r["pairs"] if C.is_anchor(p["name"])]
-    if front:                                      # 留下來沒拿去學的那一份真照片：模型從那個角度算出來，跟真照片有多像。好幾張就報最差的
+    photo = lambda name: of[name + ".png"]["畫面"] if of else name                     # noqa: E731
+    front = [p for p in r["pairs"] if C.is_anchor(photo(p["name"]))]
+    if front:                                      # 留下來沒拿去學的那一份真照片：模型從那個角度算出來，跟真照片有多像。好幾塊就報最差的
         rep["比分"]["真照片那一面_dB"] = min(p["psnr"] for p in front)
     if isinstance(rep.get("錨點"), dict):
-        rep["錨點"]["拿去學的份數"] = rep["錨點"]["放了幾份"] - sum(Path(p["name"]).name.startswith("anchor_") for p in front)
+        first = lambda name: name.startswith("anchor_")                                  # noqa: E731
+        n, kept, pieces = rep["錨點"]["放了幾份"], sum(first(photo(p["name"])) for p in front), sum(first(t["畫面"]) for t in of.values())
+        rep["錨點"]["拿去學的份數"] = n - (round(n * kept / pieces) if pieces else kept)
 
 
 def _scale(a, w: Path) -> tuple[float, list[float]]:
@@ -720,26 +889,52 @@ def face_view(w: Path) -> tuple | None:
     if not (w / "head.json").exists():
         return None
     where, info = json.loads((w / "head.json").read_text(encoding="utf-8")), json.loads((w / "out" / "subject.json").read_text(encoding="utf-8"))
-    R = np.array(info["rotation"], float)
     _, pts = crop.read_ply(w / "out" / "subject.ply")
-    stood = np.stack([pts["x"], pts["y"], pts["z"]], 1).astype(float) @ R.T
-    lo, hi, c = stood.min(0), stood.max(0), R @ np.array(where["中心"], float)
+    (lo, hi), c = crop.extent(np.stack([pts["x"], pts["y"], pts["z"]], 1), info["rotation"]), np.array(info["rotation"], float) @ np.array(where["中心"], float)
     tall = hi[2] - lo[2]
     return tuple(round(float(v), 4) for v in ((c[2] - lo[2]) / tall, FACE_FRAME * where["方框"] / tall, (c[0] - (lo[0] + hi[0]) / 2) / tall, (c[1] - (lo[1] + hi[1]) / 2) / tall))
 
 
+LIVE = HERE / "live.py"
+
+
+@contextmanager
+def live_files(a, w: Path, rep: dict):
+    """算圖的時候顯卡在忙、處理器閒著，同時把網頁即時看的小檔做好（只用處理器，約 40 秒）。做不成只記下原因，其他成果照樣算數。"""
+    p = subprocess.Popen([sys.executable, "-X", "utf8", str(LIVE), str(w), "--height", str(a.height)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                         creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+    try:
+        yield
+        said = ([t for t in p.communicate(timeout=900)[0].splitlines() if t.strip()] or ["沒有說原因"])[-1]
+    except subprocess.TimeoutExpired:
+        said = "超過 15 分鐘"
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+        p.stdout.close()
+    rep["即時"] = json.loads(said) if p.returncode == 0 else f"沒有做成：{said.strip()}"
+    if p.returncode:
+        print(f"即時看的小檔沒有做成：{said.strip()}", flush=True)
+
+
 def rendering(a, w: Path, rep: dict) -> None:
+    with live_files(a, w, rep):
+        pictures(a, w, rep)
+
+
+def pictures(a, w: Path, rep: dict) -> None:
     if not a.blender:
         rep["算圖"] = "沒有做（沒有 Blender）"
         print("沒有 Blender，跳過")
         return
     k, size = _scale(a, w)
     subject, out = str(w / "out" / "subject.ply"), w / "out" / "render"
-    kw = {"engine": ENGINES[a.engine], "samples": a.samples}
+    kw, still = {"engine": ENGINES[a.engine], "samples": a.samples}, {"engine": ENGINES[a.engine], "samples": a.fine_samples}
     views, face = [], face_view(w)
     with on_card(a, "3D 人像算圖：特寫", rep) as s:
         planner.build(planner.studio(size, "close", view=face or HERO[a.body]), out / "close", a.blender, subject=subject, render=True, width=max(a.width, FACE_CLOSE) if face else a.width,
-                      aspect=FACE_ASPECT if face else ASPECT[a.body], session=s, **kw)
+                      aspect=FACE_ASPECT if face else ASPECT[a.body], session=s, **still)
     for name, folder, *view in SHOTS[a.body]:
         near = face if name == "臉" else None
         with on_card(a, f"3D 人像算圖：{name}", rep) as s:
@@ -809,7 +1004,7 @@ def overlaying(a, w: Path, rep: dict) -> None:
         for n in picked:
             shutil.copyfile(w / "train" / "images" / n, d / "photo" / Path(n).name)
         argv = ["--subject", ply, "--sparse", sp, "--names", ",".join(picked), "--out", d / "render", "--max-side", a.overlay_side,
-                "--engine", ENGINES[a.engine], "--samples", a.samples]
+                "--engine", ENGINES[a.engine], "--samples", a.fine_samples]
         with on_card(a, f"3D 人像疊圖：{label}", rep) as s:
             try:
                 blender_live.run_script(a.blender, "blender_views", argv, session=s, log=d / "blender.log")
@@ -855,7 +1050,7 @@ def parser(names: list[str]) -> argparse.ArgumentParser:
     ap.add_argument("--home", help="工具裝在哪裡（host/install.py 裝的地方）。不給就用預設位置")
     ap.add_argument("--colmap", help="colmap 執行檔。不給就用裝好的那一個；有給 --sparse 就不用")
     ap.add_argument("--brush", help="brush_app 執行檔。不給就用裝好的那一個")
-    ap.add_argument("--matte", help="去背模型的 .onnx 檔。不給就用裝好的那一個；都沒有就不去背")
+    ap.add_argument("--matte", help="去背模型的檔案。不給就用裝好的那一個；都沒有就不去背")
     ap.add_argument("--blender", help="blender 執行檔（5.3 以上）。不給就用裝好的那一個；都沒有就不算圖、不疊圖")
     ap.add_argument("--sparse", help="已經算好的相機位置（COLMAP 格式、沒有鏡頭變形）。給了就不跑 COLMAP，畫面全部照用")
     ap.add_argument("--anchor", action="append", help="真照片：跟其中一格同一個取景、解析度更高的那一張，會當成最重的一張拿去訓練。可以給好幾次")
@@ -863,17 +1058,18 @@ def parser(names: list[str]) -> argparse.ArgumentParser:
     ap.add_argument("--anchor-frame", help="第一張真照片對的是哪一格（檔名）。不給就自己找最像的那一格")
     ap.add_argument("--body", choices=list(SHOTS), default="全身", help="拍的是全身還是半身（頭到肩膀）")
     ap.add_argument("--height-m", type=float, default=0.0, help="全身：真人的身高（公尺），要填才準。半身：拍到的範圍多高，不填用 0.6")
-    ap.add_argument("--steps", type=int, default=30000)
+    ap.add_argument("--steps", type=int, default=0, help=f"整個人的模型訓練幾步；0 是自動：照片越多、越大就越多步，{FEWEST:,} 到 {MOST:,}")
     ap.add_argument("--max-resolution", type=int, default=0, help="訓練解析度上限；0 是畫面多大就用多大，裝不下會自己降")
     ap.add_argument("--max-splats", type=int, default=0, help="點數上限；0 是照解析度自動")
     ap.add_argument("--want", type=int, default=0, help="影片要挑幾張畫面；0 是自動（全身 240、半身 120）")
-    ap.add_argument("--many-cameras", action="store_true", help="照片是用不同鏡頭或倍率拍的")
+    ap.add_argument("--many-cameras", action="store_true", help="每張照片都當成不同的相機。平常會照拍攝資訊自己分開（1 倍、2 倍、直拍、橫拍），拍攝資訊不見的照片才要加")
     ap.add_argument("--no-parts", action="store_true", help="全身也只做一個模型，不另外訓練各段的細節模型")
-    ap.add_argument("--part-steps", type=int, default=0, help="各段的細節模型訓練幾步；0 是主模型的一半")
+    ap.add_argument("--part-steps", type=int, default=0, help="頭和各段的細節模型訓練幾步；0 是自動：照各自的畫面有多少")
     ap.add_argument("--blender-mode", choices=["live", "background"], default="live", help="live：開著視窗，看得到（預設）。background：不開視窗，給排程用")
     ap.add_argument("--keep-open", action="store_true", help="做完後模型留在 Blender 視窗裡給你轉著看。會一直佔著顯存，別人要用顯卡前要關掉")
     ap.add_argument("--engine", choices=list(ENGINES), default="eevee", help="Blender 用哪一種算法。試跑時 eevee 比較接近訓練工具的樣子；cycles 有顯卡會自動用顯卡")
-    ap.add_argument("--samples", type=int, default=128, help="每張圖取樣幾次。越多越乾淨、越慢")
+    ap.add_argument("--samples", type=int, default=256, help="轉盤每張圖取樣幾次。越多越乾淨、越慢")
+    ap.add_argument("--fine-samples", type=int, default=1024, help="特寫和疊圖驗收的圖取樣幾次。取樣少，細紋理會被雜點蓋住：256 次時跟訓練工具算的只有 0.59 像，1024 次 0.80")
     ap.add_argument("--turntable", type=int, default=72, help="360 度轉盤每一圈算幾張")
     ap.add_argument("--turn-width", type=int, default=1200, help="轉盤圖的寬度（像素）")
     ap.add_argument("--width", type=int, default=1600, help="特寫的寬度（像素）")
@@ -906,7 +1102,7 @@ def flow(a, w: Path, names: list[str]) -> tuple[int, str | None, str, dict]:
         state["done"] = [n for n in state["done"] if names.index(n) < names.index(a.redo)]
         if names.index(a.redo) <= names.index("分段"):
             shutil.rmtree(w / "parts", ignore_errors=True)
-    state["report"]["設定"] = {"來源": a.kind, "張數": a.count, "身體": a.body, "高度_公尺": a.height, "高度來源": "填的" if a.height_m else "沒有填，先用預設值", "步數": a.steps}
+    state["report"]["設定"] = {"來源": a.kind, "張數": a.count, "身體": a.body, "高度_公尺": a.height, "高度來源": "填的" if a.height_m else "沒有填，先用預設值", "步數": a.steps or "自動"}
     for name, fn in STEPS:
         if name in state["done"]:
             print(f"✓ {name}（做過了）")

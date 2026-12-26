@@ -12,8 +12,19 @@
 .m3-view.tall img { aspect-ratio: 3 / 4; }              /* 全身的轉盤圖是直的 */
 .m3-view img { transform-origin: 0 0; }
 .m3-view.near { touch-action: none; cursor: move; }
+.m3-view.live { background: var(--line); background: color-mix(in srgb, var(--ink-3) 40%, var(--surface)); }      /* 白衣服和黑頭髮都看得清楚 */
+.m3-view canvas { display: block; width: 100%; aspect-ratio: 3 / 2; touch-action: none; opacity: 0; transition: opacity .3s; }
+.m3-view canvas.on { opacity: 1; }
+.m3-view.tall canvas { aspect-ratio: 3 / 4; }
+.m3-view canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.m3-knobs .m3-turnbar { margin-top: 4px; }
+.m3-knobs .m3-turnbar label { flex: 0 0 4.5em; }
+.m3-knobs .m3-pick { margin-bottom: 14px; }
+@media (max-width: 860px) { .m3-view.live canvas { aspect-ratio: 3 / 4; } }
 .m3-4up i.whole { background-size: contain; background-position: center; }
 .m3-4up a { display: block; }
+.m3-sheet { display: block; }
+.m3-sheet img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-s); }
 .m3-pick { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
 .m3-pick button { border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 4px 12px; font-size: 13px; color: var(--ink-2); }
 .m3-pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }

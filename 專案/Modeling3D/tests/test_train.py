@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -31,11 +32,35 @@ class Train(unittest.TestCase):
         self.assertEqual(T.command("b", Path("d"), Path("o"), 30000, 20000, 1920)[-2:], ["--start-iter", "20000"])
         self.assertNotIn("--max-splats", cmd)
         self.assertNotIn("--growth-grad-threshold", cmd)
-        fast = T.command("b", Path("d"), Path("o"), 30000, 0, 2160, dense=True)                 # 頭用的：點長得快一點
-        self.assertLess(float(fast[fast.index("--growth-grad-threshold") + 1]), 4e-5)            # 訓練工具的預設是 4e-5 和 0.1
-        self.assertGreater(float(fast[fast.index("--growth-select-fraction") + 1]), 0.1)
+        fast = T.command("b", Path("d"), Path("o"), 30000, 0, 2160, dense=True)                 # 頭用的：點長得密，皮膚的毛孔才有點可以畫
+        self.assertLessEqual(float(fast[fast.index("--growth-grad-threshold") + 1]), 5e-6)       # 訓練工具的預設是 4e-5 和 0.1；2e-5 時一顆點要管 14 個像素，毛孔畫不出來
+        self.assertGreaterEqual(float(fast[fast.index("--growth-select-fraction") + 1]), 0.3)
         more = T.command("b", Path("d"), Path("o"), 30000, 0, 3840, 6_000_000)
         self.assertEqual((more[more.index("--max-resolution") + 1], more[more.index("--max-splats") + 1]), ("3840", "6000000"))
+
+    def test_points_stop_growing_early_enough_to_settle(self):
+        """訓練工具固定長到第 15,000 步：步數設少的時候會一路長到最後，剛長出來的點沒有時間學好。"""
+        stop = lambda steps, **k: int((c := T.command("b", Path("d"), Path("o"), steps, 0, 1920, **k))[c.index("--growth-stop-iter") + 1])      # noqa: E731
+        self.assertEqual(stop(30000), 15000)
+        self.assertEqual(stop(10000), 5000)
+        self.assertLess(stop(20000, dense=True), 10000)
+
+    def test_matted_pictures_must_keep_their_outline(self):
+        """去背過的畫面：透明的地方要真的空著。預設的份量太輕，臉前面會留半透明的飄點（2026-12-25 實測，沒看過的角度從 31.8 變 37.0 dB）。"""
+        self.assertNotIn("--match-alpha-weight", T.command("b", Path("d"), Path("o"), 9000, 0, 1920))
+        got = T.command("b", Path("d"), Path("o"), 9000, 0, 1920, matted=True)
+        self.assertEqual(got[got.index("--match-alpha-weight") + 1], "1.0")
+        if Image is None:
+            self.skipTest("沒有 Pillow 或 numpy")
+        ran = []
+        done = {"vram_peak_mib": 9000, "last_export": 2000, "stopped": "", "exit": 0, "seconds": 900.0}
+        for mode, want in (("RGB", False), ("RGBA", True)):
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+                w = self._work(d)
+                Image.new(mode, (64, 48)).save(w / "train" / "images" / "a.png")
+                with unittest.mock.patch.object(T, "run", lambda cmd, *a, **k: ran.append(cmd) or done):
+                    self.assertEqual(self._main(w, {"ok": True}), 0)
+            self.assertEqual("--match-alpha-weight" in ran[-1], want, mode)
 
     def test_records_time_peak_and_last_export(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
@@ -155,6 +180,19 @@ class Train(unittest.TestCase):
             self.assertEqual(self._main(w, None), 4)                            # 從頭跑：把上次留下的起點拿掉
             self.assertFalse((w / "train" / "init.ply").exists())
 
+    def test_trains_on_the_folder_it_is_told_to(self):
+        """整張畫面在 train/，切好的小塊在 tiles/，用 --data 指定。接著跑的起點也放在那一個資料夾，另一個不動。"""
+        ran, done = [], {"vram_peak_mib": 9000, "last_export": 2000, "stopped": "", "exit": 0, "seconds": 900.0}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            w = self._work(d)
+            self.assertEqual(self._main(w, None, ["--data", "tiles"]), 2)       # 還沒切好
+            shutil.copytree(w / "train", w / "tiles")
+            (w / "out" / "export_2000.ply").write_text("第 2000 步")
+            with unittest.mock.patch.object(T, "run", lambda cmd, *a, **k: ran.append(cmd) or done):
+                self.assertEqual(self._main(w, {"ok": True}, ["--data", "tiles", "--start", "2000"]), 0)
+            self.assertEqual(Path(ran[0][1]), (w / "tiles").resolve())
+            self.assertEqual(((w / "tiles" / "init.ply").exists(), (w / "train" / "init.ply").exists()), (True, False))
+
     def test_tiny_image_files_are_padded_and_the_picture_stays_the_same(self):
         # 訓練工具讀不了小於 16,387 位元組的圖檔（2026-12-24 實測），而且一張讀不了就整批不收
         if Image is None:
@@ -228,6 +266,14 @@ class Compare(unittest.TestCase):
             with Image.open(out / "pair-1.jpg") as sheet:
                 self.assertEqual(sheet.size, (1280, 480))
             self.assertEqual(json.loads((out / "scores.json").read_text(encoding="utf-8"))["count"], 2)
+
+    def test_a_black_picture_is_told_apart_from_a_bad_likeness(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            for name, colour in (("人", (120, 90, 80)), ("黑衣服", (2, 2, 2)), ("全黑", (0, 0, 0)), ("很暗", (1, 0, 0))):
+                Image.new("RGB", (40, 30), colour).save(Path(d) / f"{name}.png")
+            Image.new("RGBA", (40, 30), (200, 200, 200, 0)).save(Path(d) / "沒有人.png")
+            got = {(a, b): C.black(Path(d) / f"{a}.png", Path(d) / f"{b}.png") for a in ("人", "黑衣服", "沒有人") for b in ("全黑", "很暗")}
+            self.assertEqual([k for k, v in got.items() if v], [("人", "全黑")])         # 本來就幾乎是黑的、或那一塊沒有人：黑的是對的
 
     def test_nothing_to_compare(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:

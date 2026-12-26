@@ -1,4 +1,5 @@
 """測試用的假資料：繞著原點拍的相機、一團像人的點加上牆和飄浮的雜點、雜訊畫面。全部用算的，不需要真的照片。"""
+import base64
 import math
 import struct
 from pathlib import Path
@@ -6,6 +7,18 @@ from pathlib import Path
 import numpy as np
 
 W, H, F = 320, 240, 300.0
+
+# 跟 iPhone 存的一樣的 HEIC：Display P3、橫著存但標了「要轉 90 度看」、1/50 秒、ISO 100。左半邊 (200, 120, 90)、右半邊 (60, 90, 140)，所以轉正以後是上下兩半
+PHONE = base64.b85decode(
+    "0000SW^{RQXk}?*00000ZE0pPXk}?*ZE0a<000AZZDn*}000000000XXk=`10000000000aA{+700000000000000000000G-+&aV*mgE07O6l0ssL300003nE(L*00000005i-0ssI200cDv0RR9100000RsaA1IB98aW&i*H"
+    "00062000$fZf0cy000000RRAKc4ILB0000LX>Mj^0ssI300IC2MR;ju000004sdC7Z2$lO0003100OjWaB^?}00NU~aAR)(004Gqc4I>U18@KU0FVFx0000U@BsY%`1k+-4+CHT0RR|40Sp2E{{wIU00RJ!0009300RIXx&lC9"
+    "0096hLID8-Z~y=U0FVFx0{{R603M(qfd!W8<fgf}2xu@M00096AOHXZ03l)k0RRR>0l{;?i2wirz+-Q0a&U5QW&i*Iv;Y7A00ck)0Bvq`a#BY^AXr&iAP4FI0RRC2000000AXWuZ~y=R000000000000000000000000000000"
+    "0002?)&Kzj0002fEdT%j00000000000000000000000000000000000000000000000000000000000031nq+V*mgE@Bjb+Fk^6XbN~PWAOHXWB6oCfbN~PWL;wH)6mnQuS^xk6SO5S36lYjjS^xk6YybcN6k=FeS^xk6fB*mh"
+    "6mnEjLjV8)lmGw#AZJukLjV8)lmGw#AYxQfLjV8)lmGw#AZ=`QV*mgE000000RR913}tRrQvd(}6aWAK8~{WBX#jHoZ~$xoVE}mmAOKJRGi_{jV*mgE000000RR913}tRrQvd(}1^@s68~{TALjW)U09aXCAOHXW0002?)&Kzj"
+    "0002fEm&DvAOHXW0001k-v9tTzyJULyI5ITAOHXW0000=zW@NSHvj+%xma0RAOHXW0000eH~;_<3jhGfxo}}}VE_OC000930007JW&i;4rvLyASpWbN&;S4mTL1t66lrsCWdHyG00000KmY&$KmY&$C}V74Z~y=RKmY&$0RR91"
+    "FaQ7m0RR91000000{{R2@Bjb+0ssI25O8UDX#fBK00RgJ2mk;832Aa~bOQhY02yg;ZD9Za000000096227v+t1%!qG000_ka%E-!00000000hSWOHKx0ssL30RR91`fX%kbN~PVm?#0S2Dp)l#Xmqv|NrHBK8N&#A6LZwwXL+j"
+    "x)neF%D*0;evaX8gQTmTGN#1IRnN@e(&M<))u->@_T8D8n~8EAM;fu%2mAeEr&k0eoOYp?I0O~X{hy-2`mG<u1MTzzANh9wm2q4bUCPdDYed)S{0(^tP6sYTs)J@y|8|a{@&j{ZK`J)g|0Q06u9N-V{`GkFb^rhX21R&jW&i+9"
+    "O#mtY000O80s#^L0{{R30RRR70EcM+1ONa40RR91CIA2c0007lng9g=00031002aYCjbKg00031WB>pF0000000031001%")
 
 
 def _quat(R):
@@ -45,19 +58,20 @@ def ring(n=24, dist=2.0, elevations=(0, 20, -15), start=0.0, sweep=360.0, world=
     return out
 
 
-def write_text(d: Path, images):
+def write_text(d: Path, images, points=()):
+    """points：[(位置, 哪幾張畫面看到它（id）), …]"""
     d.mkdir(parents=True, exist_ok=True)
     (d / "cameras.txt").write_text(f"# cameras\n1 PINHOLE {W} {H} {F} {F} {W / 2} {H / 2}\n", encoding="utf-8")
     rows = ["# images"]
     for im in images:
         rows += [" ".join(str(v) for v in (im["id"], *im["q"], *im["t"], im["camera_id"], im["name"])), ""]
     (d / "images.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
-    (d / "points3D.txt").write_text("# points\n", encoding="utf-8")
+    (d / "points3D.txt").write_text("# points\n" + "".join(" ".join(str(v) for v in (i, *xyz, 9, 8, 7, 0.5, *(n for t in seen for n in (t, 0)))) + "\n" for i, (xyz, seen) in enumerate(points, 1)), encoding="utf-8")
 
 
-def write_binary(d: Path, images, lens=True):
+def write_binary(d: Path, images, lens=True, points=()):
     """照 COLMAP 4.2.1 的二進位格式寫。相機預設用 SIMPLE_RADIAL（一個焦距、一個變形參數）；
-    lens=False 是校正過、沒有鏡頭變形的 PINHOLE。"""
+    lens=False 是校正過、沒有鏡頭變形的 PINHOLE。points 跟 write_text 的一樣，不給就不寫 points3D.bin。"""
     d.mkdir(parents=True, exist_ok=True)
     params = struct.pack("<IiQQ", 1, 2, W, H) + struct.pack("<4d", F, W / 2, H / 2, 0.01) if lens else struct.pack("<IiQQ", 1, 1, W, H) + struct.pack("<4d", F, F, W / 2, H / 2)
     (d / "cameras.bin").write_bytes(struct.pack("<Q", 1) + params)
@@ -66,6 +80,9 @@ def write_binary(d: Path, images, lens=True):
         b += struct.pack("<I7dI", im["id"], *im["q"], *im["t"], im["camera_id"]) + im["name"].encode() + b"\0"
         b += struct.pack("<Q", 2) + struct.pack("<ddQ", 1.0, 2.0, 7) + struct.pack("<ddQ", 3.0, 4.0, 2 ** 64 - 1)
     (d / "images.bin").write_bytes(b)
+    if points:
+        (d / "points3D.bin").write_bytes(struct.pack("<Q", len(points)) + b"".join(
+            struct.pack("<Q3d3BdQ", i, *xyz, 9, 8, 7, 0.5, len(seen)) + b"".join(struct.pack("<ii", t, 0) for t in seen) for i, (xyz, seen) in enumerate(points, 1)))
 
 
 BODY = (0.30, 0.21, 0.39)       # 假人是一顆橢球：往 x、y、z 的半徑

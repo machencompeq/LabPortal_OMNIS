@@ -21,8 +21,10 @@ from pathlib import Path
 
 import numpy as np
 
+import capture_check
 import colmap_io as C
 import crop
+import even
 
 FACE_M = 0.18         # 臉的方框大約是真人的幾公尺（2026-12-25 用知道真實大小的假相簿量到 0.186）
 LOOK_SIDE = 960       # 找臉時畫面縮到長邊這麼大
@@ -37,6 +39,8 @@ MIN_VIEWS = 20        # 至少要幾張拍到頭的畫面
 MAX_GAP = 120.0       # 繞著頭看，最大可以有幾度沒拍到
 FINE = 0.45           # 畫面上頭的大小不到最清楚那幾張的這個比例，就算粗的：清楚的已經繞了一圈就不用粗的
 WHOLE = 0.6           # 頭至少要有這個比例在畫面裡
+BIGGER = 1.1          # 原檔比畫面大這麼多倍，頭才回頭從原檔裁。1,200 萬畫素的照片只大 1.05 倍，量過沒有差別（2026-12-25）
+TOP = 3840            # 從原檔裁時，頭的那一塊最長到這麼大：訓練解析度最高的那一級
 
 
 def spot(folder: Path, names: list[str]) -> dict[str, list[dict]]:
@@ -144,13 +148,14 @@ def _rect(im: dict, c: dict, head: dict):
     return x0, y0, x1, y1, r, share
 
 
-def pick(images: list[dict], cams: dict, head: dict) -> list[tuple[dict, tuple]]:
-    """哪些畫面拿來訓練頭：[(畫面, 裁哪一塊)]。清楚的（頭在畫面上夠大）優先；清楚的不夠多、或沒有繞一圈，才往下加比較粗的。"""
+def pick(images: list[dict], cams: dict, head: dict, finer: dict | None = None) -> list[tuple[dict, tuple]]:
+    """哪些畫面拿來訓練頭：[(畫面, 裁哪一塊)]。清楚的（頭在畫面上夠大）優先；清楚的不夠多、或沒有繞一圈，才往下加比較粗的。
+    finer 是有原檔可以裁的畫面：{檔名: 原檔比畫面大幾倍}。"""
     got = []
     for im in images:
         r = _rect(im, cams[im["camera_id"]], head)
         if r and r[5] >= WHOLE:
-            got.append((im, r))
+            got.append((im, (*r[:4], r[4] * (finer or {}).get(im["name"], 1.0), r[5])))
     if not got:
         return []
     got.sort(key=lambda g: -g[1][4])
@@ -168,33 +173,73 @@ def pick(images: list[dict], cams: dict, head: dict) -> list[tuple[dict, tuple]]
     return sorted(got[:n], key=lambda g: g[0]["name"])
 
 
-def write(sparse: Path, folder: Path, dst: Path, head: dict) -> int:
-    """準備頭的訓練資料夾：dst/images/ 是裁下來的畫面（解析度照原本，不縮放），dst/sparse/0/ 是對應的相機。回傳放了幾張。
+def originals(work: Path, photos: Path) -> dict[str, dict]:
+    """哪些畫面有更清楚的原檔：{檔名: {"file": 照片, "size": 原檔多大, "cam": 拍它的相機（有鏡頭變形）, "bend": 變形的參數, "gain": 曝光要乘多少}}。
+
+    拿去算相機位置的畫面最長只到 3,840；手機 2,400 萬畫素以上的照片比那個大。影片、原檔不見了、相機是別人給的、不會算的鏡頭，都不在裡面。
+    """
+    work, photos = Path(work), Path(photos)
+    kept, note, light = work / "colmap" / "kept", work / "check.json", work / "undistorted" / "exposure.json"
+    if not (photos.is_dir() and kept.is_dir() and note.exists()):
+        return {}
+    cams, bends, gains = C.read_cameras(kept), C.read_bends(kept), json.loads(light.read_text(encoding="utf-8")) if light.exists() else {}
+    who, out = {im["name"]: im["camera_id"] for im in C.read_images(kept)}, {}
+    for r in json.loads(note.read_text(encoding="utf-8")).get("量測", []):
+        cid, f = who.get(r.get("file")), photos / str(r.get("from"))
+        if cid in bends and f.is_file() and max(r.get("size") or [0]) > BIGGER * max(cams[cid]["w"], cams[cid]["h"]):
+            out[r["file"]] = {"file": f, "size": tuple(r["size"]), "cam": cams[cid], "bend": bends[cid], "gain": gains.get(r["file"], (1.0, 1.0, 1.0))}
+    return out
+
+
+def _from_original(o: dict, c: dict, box: tuple, k: float):
+    """從原檔把「校正過的畫面 c 上的 box 這一塊」放大 k 倍取出來。縮放、校正鏡頭變形、拉平曝光一次做完，只取樣一次，不會越弄越糊。"""
+    import cv2
+    from PIL import Image
+    pic, cam = capture_check.open_photo(o["file"])[0].convert("RGB"), o["cam"]
+    less = k * max(cam["w"], cam["h"]) / max(pic.size)
+    if less < 0.95:                                                          # 用不到原檔那麼細：先縮小，取樣才不會跳過像素
+        pic = pic.resize((round(pic.width * less), round(pic.height * less)), Image.LANCZOS)
+    a, (x0, y0, x1, y1) = np.asarray(pic), box
+    x = ((np.arange(round((x1 - x0) * k)) + 0.5) / k + x0 - c["cx"]) / c["fx"]
+    y = ((np.arange(round((y1 - y0) * k)) + 0.5) / k + y0 - c["cy"]) / c["fy"]
+    x, y = C.bend(o["bend"], *np.meshgrid(x, y))
+    u, v = (cam["fx"] * x + cam["cx"]) * a.shape[1] / cam["w"] - 0.5, (cam["fy"] * y + cam["cy"]) * a.shape[0] / cam["h"] - 0.5
+    return Image.fromarray(even.lit(cv2.remap(a, u.astype(np.float32), v.astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), o["gain"]))
+
+
+def write(sparse: Path, folder: Path, dst: Path, head: dict, raw: dict | None = None) -> int:
+    """準備頭的訓練資料夾：dst/images/ 是裁下來的畫面（不縮小），dst/sparse/0/ 是對應的相機。回傳放了幾張。
 
     裁切只是把畫面的中心點搬家，所以相機的焦距不變、中心點減掉左上角的位置就對了。
+    raw 是 originals() 找到的原檔：有原檔的那幾張從原檔裁，畫面大幾倍，焦距和中心點就乘幾倍。
     """
     from concurrent.futures import ThreadPoolExecutor
 
     from PIL import Image
-    images, cams = C.read_images(sparse), C.read_cameras(sparse)
-    chosen = pick(images, cams, head)
+    images, cams, raw = C.read_images(sparse), C.read_cameras(sparse), raw or {}
+    chosen = pick(images, cams, head, {n: max(o["size"]) / max(o["cam"]["w"], o["cam"]["h"]) for n, o in raw.items()})
     if dst.exists():
         shutil.rmtree(dst)
     (dst / "images").mkdir(parents=True)
 
     def cut(g):
         im, (x0, y0, x1, y1, *_) = g
-        to = dst / "images" / im["name"]
+        to, o, c = dst / "images" / im["name"], raw.get(im["name"]), cams[im["camera_id"]]
         to.parent.mkdir(parents=True, exist_ok=True)
+        k = min(max(o["size"]) / max(o["cam"]["w"], o["cam"]["h"]), TOP / max(x1 - x0, y1 - y0)) if o else 1.0
         with Image.open(folder / im["name"]) as pic:
-            pic.crop((x0, y0, x1, y1)).save(to, compress_level=1)
-    with ThreadPoolExecutor(8) as ex:
-        list(ex.map(cut, chosen))
-    views, small = [], {}
-    for k, (im, (x0, y0, x1, y1, *_)) in enumerate(chosen, 1):
-        c = cams[im["camera_id"]]
-        small[k] = {"model": "PINHOLE", "w": x1 - x0, "h": y1 - y0, "fx": c["fx"], "fy": c["fy"], "cx": c["cx"] - x0, "cy": c["cy"] - y0}
-        views.append({**im, "camera_id": k})
+            piece = pic.crop((x0, y0, x1, y1))
+        if k > 1:
+            seen, piece = piece, _from_original(o, c, (x0, y0, x1, y1), k)
+            if seen.mode == "RGBA":                                          # 整張畫面去背的輪廓跟著過去：再細看邊緣時不用重猜哪裡是人
+                piece.putalpha(seen.getchannel("A").resize(piece.size, Image.BILINEAR))
+        else:
+            k = 1.0
+        piece.save(to, compress_level=1)
+        return {"model": "PINHOLE", "w": piece.width, "h": piece.height, "fx": c["fx"] * k, "fy": c["fy"] * k, "cx": (c["cx"] - x0) * k, "cy": (c["cy"] - y0) * k}
+    with ThreadPoolExecutor(capture_check.workers([o["file"] for o in raw.values()]) if raw else 8) as ex:
+        small = dict(enumerate(ex.map(cut, chosen), 1))
+    views = [{**im, "camera_id": k} for k, (im, _) in enumerate(chosen, 1)]
     C.write_text(dst / "sparse" / "0", small, views, *C.read_points(sparse))
     return len(views)
 

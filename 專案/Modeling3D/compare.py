@@ -43,6 +43,15 @@ def _rgb(path: Path):
         return im.convert("RGB")
 
 
+def black(src: Path, got: Path) -> bool:
+    """原圖有東西，算出來的卻整張全黑：訓練工具算不出這張畫面（tiles.py 有寫什麼時候會這樣），不是模型不像。"""
+    from PIL import Image, ImageStat
+    with Image.open(got) as im:
+        if max(hi for _, hi in im.convert("RGB").getextrema()):
+            return False
+    return max(ImageStat.Stat(_rgb(src)).mean) > 3
+
+
 def compare(src: Path, got: Path, out: Path, width: int = 640) -> dict:
     from PIL import Image
     out.mkdir(parents=True, exist_ok=True)

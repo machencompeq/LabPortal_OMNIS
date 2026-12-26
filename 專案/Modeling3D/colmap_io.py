@@ -37,7 +37,8 @@ def _lines(path: Path) -> list[str]:
     return [s for s in path.read_text(encoding="utf-8").splitlines() if not s.startswith("#")]
 
 
-def read_cameras(d: Path) -> dict[int, dict]:
+def _raw_cameras(d: Path) -> dict[int, tuple]:
+    """檔案裡寫的原樣：{編號: (型號, 寬, 高, 全部參數)}。"""
     out = {}
     if (d / "cameras.bin").exists():
         b = (d / "cameras.bin").read_bytes()
@@ -47,14 +48,34 @@ def read_cameras(d: Path) -> dict[int, dict]:
             if model not in MODELS:
                 raise ValueError(f"不認得的相機型號編號 {model}。用 colmap model_converter --output_type TXT 轉成文字檔再試")
             name, k = MODELS[model]
-            out[cid] = _camera(name, w, h, struct.unpack_from(f"<{k}d", b, at + 24))
+            out[cid] = name, w, h, struct.unpack_from(f"<{k}d", b, at + 24)
             at += 24 + 8 * k
         return out
     for s in _lines(d / "cameras.txt"):
         f = s.split()
         if len(f) >= 7:
-            out[int(f[0])] = _camera(f[1], f[2], f[3], [float(v) for v in f[4:]])
+            out[int(f[0])] = f[1], f[2], f[3], tuple(float(v) for v in f[4:])
     return out
+
+
+def read_cameras(d: Path) -> dict[int, dict]:
+    """每台相機的型號、畫面大小、焦距、中心點。鏡頭變形的參數不在裡面，要的話用 read_bends。"""
+    return {cid: _camera(*c) for cid, c in _raw_cameras(d).items()}
+
+
+BENDS = {"SIMPLE_PINHOLE": 0, "PINHOLE": 0, "SIMPLE_RADIAL": 1, "RADIAL": 2, "OPENCV": 4}        # 會算的型號各有幾個變形參數，都在參數的最後面
+
+
+def read_bends(d: Path) -> dict[int, tuple[float, float, float, float]]:
+    """每台相機的鏡頭變形（k1, k2, p1, p2），給 bend() 用。不會算的型號（魚眼那幾種）不在裡面。"""
+    return {cid: (*p[len(p) - BENDS[name]:], 0.0, 0.0, 0.0, 0.0)[:4] for cid, (name, _, _, p) in _raw_cameras(d).items() if name in BENDS}
+
+
+def bend(k: tuple, x, y) -> tuple:
+    """光線沒有變形時落在 (x, y)，經過這顆鏡頭會落在哪裡。座標是離中心點幾個焦距。"""
+    r = x * x + y * y
+    far = 1 + r * (k[0] + r * k[1])
+    return x * far + 2 * k[2] * x * y + k[3] * (r + 2 * x * x), y * far + 2 * k[3] * x * y + k[2] * (r + 2 * y * y)
 
 
 def read_images(d: Path) -> list[dict]:
@@ -113,6 +134,31 @@ def add_views(d: Path, cam: dict, views: list) -> int:
         new = "".join(f"{iid + i} {num(q)} {num(t)} {cid} {name}\n\n" for i, (name, q, t) in enumerate(views))      # 第二行是特徵點，空的
         (d / "images.txt").write_bytes(new.encode("utf-8") + (d / "images.txt").read_bytes())
     return cid
+
+
+def rename(d: Path, new) -> None:
+    """改每張畫面的檔名（new：舊檔名 → 新檔名），其他一個位元組都不動。二進位檔和文字檔都在的話兩邊都改。"""
+    if (d / "images.bin").exists():
+        b = (d / "images.bin").read_bytes()
+        (n,), at, out = struct.unpack_from("<Q", b, 0), 8, [b[:8]]
+        for _ in range(n):
+            end = b.index(b"\0", at + 64)
+            (m,) = struct.unpack_from("<Q", b, end + 1)
+            to = end + 9 + 24 * m
+            out += [b[at:at + 64], new(b[at + 64:end].decode("utf-8")).encode("utf-8"), b[end:to]]
+            at = to
+        (d / "images.bin").write_bytes(b"".join(out + [b[at:]]))
+    if (d / "images.txt").exists():
+        rows = (d / "images.txt").read_bytes().decode("utf-8").split("\n")
+        i = 0
+        while i < len(rows):
+            f = rows[i].split(None, 9)
+            if rows[i].startswith("#") or len(f) < 10:
+                i += 1
+                continue
+            rows[i] = rows[i][:rows[i].rindex(f[9])] + new(f[9].strip()) + f[9][len(f[9].rstrip()):]
+            i += 2                               # 下一行是這張畫面的特徵點
+        (d / "images.txt").write_bytes("\n".join(rows).encode("utf-8"))
 
 
 def rotation(q) -> np.ndarray:
@@ -188,6 +234,26 @@ def read_points(d: Path) -> tuple[np.ndarray, np.ndarray]:
                 xyz.append([float(v) for v in f[1:4]])
                 rgb.append([int(float(v)) for v in f[4:7]])
     return np.array(xyz, np.float64).reshape(-1, 3), np.array(rgb, np.uint8).reshape(-1, 3)
+
+
+def read_tracks(d: Path) -> tuple[np.ndarray, list[list[int]]]:
+    """稀疏點的位置 (N,3)，和每個點被哪幾張畫面看到（畫面的 id）。沒有點的檔就回空的。"""
+    xyz, seen = [], []
+    if (d / "points3D.bin").exists():
+        b = (d / "points3D.bin").read_bytes()
+        (n,), at = struct.unpack_from("<Q", b, 0), 8
+        for _ in range(n):
+            v = struct.unpack_from("<Q3d3BdQ", b, at)
+            xyz.append(v[1:4])
+            seen.append(sorted(set(np.frombuffer(b, "<i4", 2 * v[8], at + 51)[::2].tolist())))
+            at += 51 + 8 * v[8]
+    elif (d / "points3D.txt").exists():
+        for s in _lines(d / "points3D.txt"):
+            f = s.split()
+            if len(f) >= 8:
+                xyz.append([float(v) for v in f[1:4]])
+                seen.append(sorted({int(v) for v in f[8::2]}))
+    return np.array(xyz, np.float64).reshape(-1, 3), seen
 
 
 def write_text(d: Path, cams: dict[int, dict], images: list[dict], xyz=None, rgb=None) -> None:

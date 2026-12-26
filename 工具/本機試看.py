@@ -5,7 +5,7 @@ python 工具/本機試看.py voxlink   http://127.0.0.1:8771/（VoxLink）、ht
 python 工具/本機試看.py admin     http://127.0.0.1:8772/admin/（密碼印在畫面上，是假的）
 python 工具/本機試看.py portal    http://127.0.0.1:8773/
 python 工具/本機試看.py chat      http://127.0.0.1:8774/#/chat（對話、模式、實驗室專案；模型與網頁都是假的，金鑰印在畫面上）
-python 工具/本機試看.py m3d       http://127.0.0.1:8775/m3d/（3D 建模；人是畫出來的替身，要先 pip install pillow numpy。鑰匙印在畫面上，是假的）
+python 工具/本機試看.py m3d       http://127.0.0.1:8775/m3d/（3D 建模；人是畫出來的替身，要先 pip install pillow numpy scipy。鑰匙印在畫面上，是假的）
 按 Ctrl+C 結束。第一次會準備環境，要幾分鐘。
 © 2026 Ming-An Chen. All rights reserved.
 """
@@ -135,6 +135,8 @@ def m3d(tmp):
 
     import numpy as np
     from PIL import Image, ImageChops
+    import live
+    import test_live as toy
     import web
 
     def figure(turn, w, h, zoom=1.0, shift=0.0):
@@ -151,13 +153,18 @@ def m3d(tmp):
             out[on] = (paint[cell] * (.55 + .45 * z)[..., None])[on]
         return Image.fromarray(out.astype("uint8"))
 
+    (Path(tmp) / "installed.json").write_text(json.dumps({"matte": {"路徑": str(tmp)}}), encoding="utf-8")       # 當成裝好了去背模型
+    web.locate.few = lambda home=None: ["示範"]                                                                   # 也當成裝好了補角度的模型：一到十九張照片能按「開始」
     app = web.App(tmp, "fake", gate=lambda: {"on": True, "using": {"job": "3D 人像訓練", "mib": 8000, "held_s": 540}, "waiting": [{"job": "語音轉文字"}]})
     gates = {"位移_px": .5, "輪廓中位數_px": 1.0, "輪廓九成五_px": 3.0, "顏色中位數_階": 3.0, "細節保留率_最低": .7}
     photos = [{"name": "IMG_%d.JPG" % (2101 + i), "file": "%03d.jpg" % i, "size": 2_400_000} for i in range(52)]
-    head = {"設定": {"來源": "繞拍", "張數": 52, "身體": "半身", "高度_公尺": .6, "高度來源": "填的", "步數": 30000}, "補角度": "不用（來源本身就繞了一圈）", "用時": {"挑畫面": 21, "相機位置": 298, "訓練": 1450, "裁切": 9, "分段": 1210, "比分": 14, "算圖": 505, "疊圖": 73},
-            "畫面": {"留下": 50, "重拍": [], "注意": ["2 張是糊的（IMG_2116.JPG、IMG_2138.JPG），已經拿掉"]}, "角度": {"算得出位置": 50, "畫面": 50, "最大缺口": 15, "重拍": [], "注意": []}, "去背": "沒有做（沒有去背模型）", "錨點": None}
-    rest = {"訓練": {"步數": 30000, "解析度": 2160, "點數上限": 4_000_000, "分鐘": 24.2, "顯存最高_MiB": 13100, "降級": []}, "裁切": {"全部": 1_900_000, "留下": 820_000}, "分段": {"頭": {"做": True, "說明": "", "接回去": {"頭": 420_000, "身體": 400_000}}},
+    head = {"設定": {"來源": "繞拍", "張數": 52, "身體": "半身", "高度_公尺": .6, "高度來源": "填的", "步數": 10000}, "補角度": "不用（來源本身就繞了一圈）", "用時": {"挑畫面": 21, "相機位置": 298, "訓練": 1450, "裁切": 9, "分段": 1210, "比分": 14, "算圖": 505, "疊圖": 73},
+            "畫面": {"留下": 50, "重拍": [], "注意": ["2 張是糊的（IMG_2116.JPG、IMG_2138.JPG），已經拿掉"]}, "角度": {"算得出位置": 50, "畫面": 50, "最大缺口": 15, "重拍": [], "注意": []}, "去背": "做了", "錨點": None}
+    rest = {"訓練": {"步數": 10000, "解析度": 2160, "點數上限": 4_000_000, "分鐘": 24.2, "顯存最高_MiB": 13100, "降級": []}, "裁切": {"全部": 1_900_000, "留下": 820_000}, "分段": {"頭": {"做": True, "說明": "", "接回去": {"頭": 420_000, "身體": 400_000}}},
             "比分": {"張數": 7, "平均_dB": 33.4, "最差_dB": 29.8}, "算圖": {"特寫": "", "轉盤": ["半身", "臉"], "每圈張數": 24}, "疊圖": {"張數": 8, "過關": 7, "總結": {}}, "成果頁": "out/成果.html"}
+
+    few = {"設定": {**head["設定"], "來源": "照片", "張數": 3}, "補角度": {"照片": 3, "補了幾張": 72, "並排": "gen/sheet.jpg", "沒畫成": [{"哪裡": "頭，右後方 135 度", "原因": "畫了 3 次都沒有照著底圖畫。最後一次：人的輪廓只重疊 68%，要 75% 以上"}]},
+           "用時": {"補角度": 1020, "挑畫面": 2, "相機位置": 3, "去背": 70, "錨點": 6}, "畫面": {"留下": 75, "重拍": [], "注意": []}, "角度": {"算得出位置": 75, "畫面": 75, "最大缺口": 11, "重拍": [], "注意": []}, "錨點": {"照片": 3, "沒用上": 0}}
 
     def job(n, name, version, state, done, more=(), **kw):
         d = app.root / ("20261224-%012d" % n)
@@ -193,12 +200,17 @@ def m3d(tmp):
             pair.save(out / "compare" / ("pair-%d.jpg" % (i + 1)), quality=88)
         (out / "compare" / "scores.json").write_text(json.dumps({"pairs": [{"n": i + 1, "name": "f_%04d" % (1 + 8 * i), "psnr": 29.8 + i} for i in range(7)]}), encoding="utf-8")
         (out.parent / "check.json").write_text(json.dumps({"量測": [{"file": "f_%04d.png" % (i + 1), "from": "%03d.jpg" % i} for i in range(52)]}), encoding="utf-8")
-        (out / "subject.ply").write_bytes(b"x" * 4096)
+        live.write(*toy.work(out.parent, toy.person()[0], toy.HEAD))        # 即時檢視用的小人，跟測試是同一個
         (out / "成果.html").write_text("示範", encoding="utf-8")
     job(3, "人像：拍太少", 1, "stopped", ["補角度"], {"畫面": None}.items(), why="停在「挑畫面」：清楚的畫面只有 9 張，至少要 20 張")
-    out = job(4, "人像：示範（正在跑）", 1, "running", web.STEPS[:5])
+    out = job(4, "人像：示範（正在跑）", 1, "running", web.STEPS[:5], few, files=photos[:3])
+    (out / "gen").mkdir()
+    sheet = Image.new("RGB", (6 * 480 + 40, 640), "white")                 # 左起照片、去背以後、模型照著畫的四面
+    for i, turn in enumerate((0, 0, 0, 90, 180, 270)):
+        sheet.paste(figure(turn, 480, 640, .9), (480 * i + 20 * min(i, 2), 0))
+    sheet.save(out / "gen" / "sheet.jpg", quality=88)
     (out / "rung.json").write_text(json.dumps({"rung": [2160, 4_000_000], "tried": [{"解析度": 2880}]}), encoding="utf-8")
-    for k, step in enumerate((5000, 10000)):       # 存過兩次檔，才推得出現在第幾步
+    for k, step in enumerate((1666, 3332)):        # 存過兩次檔，才推得出現在第幾步
         (out / ("export_%d.ply" % step)).write_bytes(b"x")
         os.utime(out / ("export_%d.ply" % step), (time.time() - 440 + 220 * k,) * 2)
     os.utime(out / "rung.json", (time.time() - 660,) * 2)
@@ -213,7 +225,7 @@ def main():
         print("Portal    http://127.0.0.1:8773/", flush=True)
         return subprocess.call([sys.executable, "-m", "http.server", "8773", "--bind", "127.0.0.1", "-d", str(ROOT / "portal")])
     if which == "m3d":
-        sys.path.insert(0, str(ROOT / "專案" / "Modeling3D"))
+        sys.path[:0] = [str(ROOT / "專案" / "Modeling3D"), str(ROOT / "專案" / "Modeling3D" / "tests")]
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             m3d(Path(tmp))
         return 0

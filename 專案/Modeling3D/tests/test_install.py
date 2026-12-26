@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -189,7 +190,7 @@ class Fetch(unittest.TestCase):
 
     def test_optional_items_need_their_flag_and_unknown_names_are_refused(self):
         data = b"x" * 100
-        items = [item(data), item(data, 名稱="matte", 預設=False, 旗標="--with-matte", 執行檔="m.onnx"), item(data, 名稱="mp-face", 預設=False, 旗標="--with-points", 執行檔="f.task"),
+        items = [item(data), item(data, 名稱="mp-face", 預設=False, 旗標="--with-points", 執行檔="f.task"),
                  item(data, 名稱="big", 預設=False, 旗標="--with-models", 執行檔="b.safetensors")]
         with tempfile.TemporaryDirectory() as d:
             home = Path(d)
@@ -203,19 +204,111 @@ class Fetch(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("清單裡沒有「nope」", said)
 
+    def several(self) -> tuple[dict, dict]:
+        """一項裡有好幾個模型：檔名會一樣，各放各的資料夾。"""
+        body = {"box/model.safetensors": b"box" * 300, "box/config.json": b"{1}", "cut/model.safetensors": b"cut" * 400, "cut/config.json": b"{22}"}
+        files = [{"網址": f"https://huggingface.co/someone/{p.split('/')[0]}/resolve/{'a' * 40}/{p.split('/')[1]}", "大小": len(b), "sha256": hashlib.sha256(b).hexdigest(), "放在": p}
+                 for p, b in body.items()]
+        t = {"名稱": "matte", "顯示": "去背模型", "版本": "2026-12-25", "預設": True, "大小": sum(map(len, body.values())), "解壓縮": False, "執行檔": "cut/model.safetensors", "檔案": files}
+        return t, {f["網址"]: body[f["放在"]] for f in files}
+
+    def go_several(self, home: Path, t: dict, web: dict, seen: list, extra=()):
+        def opener(req, timeout=0):
+            seen.append(req.full_url)
+            return Reply(web[req.full_url])
+        with mock.patch.object(I, "manifest", lambda: [t]):
+            return quiet(I.main, ["fetch", "--home", str(home), "--any-system", *extra], opener=opener)
+
+    def test_one_item_can_be_several_files_in_their_own_folders(self):
+        t, web = self.several()
+        with tempfile.TemporaryDirectory() as d:
+            home, seen = Path(d), []
+            code, said = self.go_several(home, t, web, seen)
+            self.assertEqual(code, 0, said)
+            main = Path(locate.tool("matte", home))
+            self.assertEqual(main.parts[-2:], ("cut", "model.safetensors"))
+            for f in t["檔案"]:
+                self.assertEqual((main.parent.parent / f["放在"]).read_bytes(), web[f["網址"]], f["放在"])
+            self.assertEqual(locate.installed(home)["matte"]["sha256"], hashlib.sha256(web[t["檔案"][2]["網址"]]).hexdigest())
+            self.assertEqual(len(seen), 4)
+            self.go_several(home, t, web, seen)
+            self.assertEqual(len(seen), 4)                                          # 裝過了：不再下載
+
+    def test_a_model_this_computer_already_has_is_not_downloaded_again(self):
+        """用 Hugging Face 的工具抓過同一個版本就直接拿來用，照樣核對；內容不對就不收，也不能動到原本那一份。"""
+        t, web = self.several()
+        f = t["檔案"][0]
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"HF_HUB_CACHE": str(Path(d) / "hub")}):
+            have, seen = Path(d) / "hub" / "models--someone--box" / "snapshots" / ("a" * 40) / "model.safetensors", []
+            have.parent.mkdir(parents=True)
+            have.write_bytes(web[f["網址"]])
+            code, said = self.go_several(Path(d) / "a", t, web, seen)
+            self.assertEqual(code, 0, said)
+            self.assertNotIn(f["網址"], seen)
+            self.assertEqual(len(seen), 3)
+            have.write_bytes(b"?" * f["大小"])
+            code, said = self.go_several(Path(d) / "b", t, web, [])
+            self.assertEqual(code, 1)
+            self.assertIn("sha256 對不上", said)
+            self.assertTrue(have.is_file())
+
+    def test_the_models_for_few_photos_are_the_ones_the_program_loads(self):
+        """few.py 從「執行檔」往上兩層找 pointmap 和 painter 兩個資料夾。"""
+        t = {t["名稱"]: t for t in I.manifest()}["few"]
+        have = {f["放在"] for f in I.files(t)}
+        self.assertEqual(t["執行檔"], "pointmap/model.safetensors")
+        self.assertTrue({"pointmap/config.json", "painter/model_index.json", "painter/text_encoder/config.json", "painter/transformer/config.json", "painter/vae/diffusion_pytorch_model.safetensors",
+                         "painter/processor/tokenizer.json", "painter/LICENSE"} <= have)
+        texts = [f for f in I.files(t) if f["放在"].startswith("painter/text_encoder/") and f["放在"].endswith(".safetensors")]         # few_net.py 讀這個資料夾裡全部的 safetensors：只能有一套，不能新舊混在一起
+        self.assertEqual(len({f["網址"].split("/resolve/")[0] for f in texts}), 1)
+        self.assertTrue(16e9 < sum(f["大小"] for f in texts) < 19e9)
+
+    def test_one_bad_file_stops_the_whole_item_but_the_good_ones_are_kept_for_next_time(self):
+        t, web = self.several()
+        with tempfile.TemporaryDirectory() as d:
+            home, seen = Path(d), []
+            broken = {**web, t["檔案"][2]["網址"]: b"XXX" * 400}
+            code, said = self.go_several(home, t, broken, seen)
+            self.assertEqual(code, 1)
+            self.assertIn("sha256 對不上", said)
+            self.assertEqual(locate.installed(home), {})
+            self.assertFalse((home / "tools").exists())                             # 沒有全部核對過，一個檔都不裝
+            seen.clear()
+            code, said = self.go_several(home, t, web, seen)
+            self.assertEqual(code, 0, said)
+            self.assertEqual(seen, [f["網址"] for f in t["檔案"][2:]])               # 前兩個好的留著，只補後面兩個
+
     def test_the_real_list_is_well_formed(self):
         names = set()
         for t in I.manifest():
             self.assertNotIn(t["名稱"], names)
             names.add(t["名稱"])
-            host = I.urlparse(t["網址"])
-            self.assertEqual(host.scheme, "https", t["名稱"])
-            self.assertIn(host.hostname, I.HOSTS, t["名稱"])
-            self.assertGreater(t["大小"], 0)
-            self.assertTrue(t["sha256"] is None or len(t["sha256"]) == 64, t["名稱"])
-            self.assertTrue(t["預設"] or t.get("旗標") in ("--with-matte", "--with-points", "--with-models"), t["名稱"])
-            self.assertFalse(t["執行檔"].lower().endswith((".pt", ".pth", ".ckpt", ".pkl", ".bin")), t["名稱"])    # 會夾帶程式的模型格式不收
-        self.assertTrue({"blender", "brush", "colmap"} <= {t["名稱"] for t in I.manifest() if t["預設"]})
+            self.assertTrue(t["預設"] or t.get("旗標") in ("--with-points", "--with-models", "--with-few"), t["名稱"])
+            files = I.files(t)
+            self.assertEqual(t["大小"], sum(f["大小"] for f in files), t["名稱"])
+            self.assertIn(t["執行檔"], [f["放在"] for f in files], t["名稱"])
+            self.assertEqual(len({f["放在"] for f in files}), len(files), t["名稱"])
+            for f in files:
+                host = I.urlparse(f["網址"])
+                self.assertEqual(host.scheme, "https", t["名稱"])
+                self.assertIn(host.hostname, I.HOSTS, t["名稱"])
+                self.assertGreater(f["大小"], 0)
+                self.assertTrue(f["sha256"] is None or len(f["sha256"]) == 64, t["名稱"])
+                self.assertFalse(f["放在"].lower().endswith((".pt", ".pth", ".ckpt", ".pkl", ".bin", ".py")), t["名稱"])    # 會夾帶程式的格式不收
+                self.assertNotIn("..", f["放在"])
+                if host.hostname == "huggingface.co":
+                    self.assertRegex(host.path, r"/resolve/[0-9a-f]{40}/", t["名稱"])                 # 固定版本
+        self.assertTrue({"blender", "brush", "colmap", "matte"} <= {t["名稱"] for t in I.manifest() if t["預設"]})
+
+    def test_the_matting_models_are_the_ones_the_program_loads(self):
+        """matte_net.py 從「執行檔」往上兩層找三個資料夾。"""
+        import matte_net
+        t = {t["名稱"]: t for t in I.manifest()}["matte"]
+        have = {f["放在"] for f in I.files(t)}
+        for folder in matte_net.FOLDERS:
+            self.assertIn(f"{folder}/model.safetensors", have)
+            self.assertIn(f"{folder}/config.json", have)
+        self.assertEqual(t["執行檔"], "vitmatte/model.safetensors")
 
 
 class Packages(unittest.TestCase):
@@ -223,21 +316,20 @@ class Packages(unittest.TestCase):
 
     LINES = (ROOT / "host" / "requirements.txt").read_text(encoding="utf-8").splitlines()
 
-    def names(self, have, windows=True):
-        keep, why = I.plan_deps(self.LINES, set(have), windows)
+    def names(self, have):
+        keep, why = I.plan_deps(self.LINES, set(have))
         return [ln.split(">")[0].split(";")[0].strip() for ln in keep], why
 
     def test_a_clean_python_gets_everything(self):
         got, why = self.names([])
-        self.assertEqual(got, ["numpy", "pillow", "scipy", "opencv-contrib-python", "onnxruntime-directml", "onnxruntime", "mediapipe"])
+        self.assertEqual(got, ["numpy", "pillow", "scipy", "pi-heif", "opencv-contrib-python", "mediapipe"])
         self.assertEqual(why, [])
-        keep, _ = I.plan_deps(self.LINES, set(), True)
+        keep, _ = I.plan_deps(self.LINES, set())
         self.assertFalse([ln for ln in keep if ln.lstrip().startswith("#") or not ln.strip()])      # 註解和空行不交給 pip
-        self.assertTrue(any('sys_platform == "win32"' in ln for ln in keep))                        # 「只在某個系統裝」的條件留給 pip 判斷
 
     def test_another_opencv_means_no_mediapipe_this_time(self):
         got, why = self.names(["opencv-python-headless", "numpy"])
-        self.assertEqual(got, ["numpy", "pillow", "scipy", "onnxruntime-directml", "onnxruntime"])
+        self.assertEqual(got, ["numpy", "pillow", "scipy", "pi-heif"])
         self.assertEqual(len(why), 1)
         self.assertIn("opencv-python-headless", why[0])
         self.assertIn("pip uninstall -y opencv-python-headless", why[0])
@@ -247,24 +339,6 @@ class Packages(unittest.TestCase):
         got, why = self.names(["opencv-python", "opencv-contrib-python"])                           # 已經有 contrib 版：照裝
         self.assertIn("mediapipe", got)
         self.assertEqual(why, [])
-
-    def test_a_processor_only_onnxruntime_is_left_alone_on_windows(self):
-        got, why = self.names(["onnxruntime"])
-        self.assertNotIn("onnxruntime-directml", got)
-        self.assertNotIn("onnxruntime", got)
-        self.assertIn("pip uninstall -y onnxruntime", why[0])
-        self.assertIn("mediapipe", got)
-        got, why = self.names(["onnxruntime", "onnxruntime-directml"])                              # 已經是顯卡版
-        self.assertIn("onnxruntime-directml", got)
-        self.assertEqual(why, [])
-        got, why = self.names(["onnxruntime"], windows=False)                                       # 別的系統沒有這個衝突
-        self.assertIn("onnxruntime", got)
-        self.assertEqual(why, [])
-
-    def test_both_problems_are_reported_together(self):
-        got, why = self.names(["onnxruntime", "opencv-python"])
-        self.assertEqual(got, ["numpy", "pillow", "scipy"])
-        self.assertEqual(len(why), 2)
 
     def test_deps_hands_pip_a_file_and_says_why_things_were_skipped(self):
         seen = {}
@@ -299,6 +373,45 @@ class Packages(unittest.TestCase):
                 have = I.distributions()
         self.assertIn("some-tool", have)
         self.assertTrue(all(n == n.lower() and "_" not in n for n in have))
+
+
+class Check(unittest.TestCase):
+    """這台機器夠不夠。"""
+    heif = "1.4"
+
+    def go(self, home: Path, tools: dict, python):
+        with mock.patch.object(locate, "torch_python", lambda: python), mock.patch.object(I, "gate_open", return_value=True), mock.patch.object(I, "ollama_loaded", return_value=[]), \
+                mock.patch.object(locate, "installed", lambda h: tools), mock.patch.object(I, "packages", return_value={"numpy": "2", "pillow": "12", "scipy": "1", "opencv": "4", "mediapipe": None, "pi-heif": self.heif}), \
+                mock.patch.object(I.shutil, "disk_usage", return_value=mock.Mock(free=100e9)), mock.patch.object(I, "gpu", return_value=None):
+            return quiet(I.main, ["check", "--home", str(home), "--json"])
+
+    def test_matting_needs_its_models_and_a_python_with_torch(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "x"
+            exe.write_text("", encoding="utf-8")
+            all_ = {t["名稱"]: {"版本": t["版本"], "路徑": str(exe)} for t in I.manifest() if t["預設"]}
+            code, said = self.go(Path(d), all_, "py")
+            self.assertEqual(code, 0, said)
+            self.assertIn("✓ 去背", said)
+            code, said = self.go(Path(d), all_, None)                               # 沒有它也能跑，只是背景要靠裁切拿掉：提醒，不擋
+            self.assertEqual(code, 0, said)
+            self.assertIn("△ 去背", said)
+            self.assertIn("生圖", said)
+            code, said = self.go(Path(d), {k: v for k, v in all_.items() if k != "matte"}, "py")
+            self.assertEqual(code, 1)
+            self.assertIn("去背模型", said)
+            self.assertNotIn(str(Path(d)), said)                                    # 這份會貼到 issue：不能有路徑
+
+    def test_says_when_iphone_photos_cannot_be_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "x"
+            exe.write_text("", encoding="utf-8")
+            all_ = {t["名稱"]: {"版本": t["版本"], "路徑": str(exe)} for t in I.manifest() if t["預設"]}
+            self.assertIn("✓ HEIC", self.go(Path(d), all_, "py")[1])
+            self.heif = None
+            code, said = self.go(Path(d), all_, "py")
+            self.assertEqual(code, 0, said)                                         # JPEG 照樣能跑：提醒，不擋
+            self.assertIn("△ HEIC", said)
 
 
 class KitCheck(unittest.TestCase):

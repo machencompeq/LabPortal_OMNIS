@@ -51,6 +51,24 @@ class Cameras(unittest.TestCase):
             for c in (ct, cb):
                 self.assertEqual((c["w"], c["h"], c["fx"], c["fy"], c["cx"], c["cy"]), (toy.W, toy.H, toy.F, toy.F, toy.W / 2, toy.H / 2))
 
+    def test_lens_bending_is_the_same_as_opencv(self):
+        """COLMAP 的 OPENCV 型號就是照 OpenCV 寫的，簡單的型號少幾個參數。拿 OpenCV 自己算的當標準答案。"""
+        import cv2
+        xy = np.random.default_rng(3).uniform(-.6, .6, (50, 2))
+        kinds = {"PINHOLE": ((300, 310, 160, 120), (0, 0, 0, 0)), "SIMPLE_RADIAL": ((300, 160, 120, .07), (.07, 0, 0, 0)), "RADIAL": ((300, 160, 120, .07, -.02), (.07, -.02, 0, 0)),
+                 "OPENCV": ((300, 310, 160, 120, .07, -.02, .003, -.004), (.07, -.02, .003, -.004))}
+        with tempfile.TemporaryDirectory() as d:
+            rows = [f"{i} {name} 320 240 {' '.join(map(str, p))}" for i, (name, (p, _)) in enumerate(kinds.items(), 1)]
+            (Path(d) / "cameras.txt").write_text("\n".join([*rows, "9 OPENCV_FISHEYE 320 240 300 300 160 120 0 0 0 0"]) + "\n", encoding="utf-8")
+            bends = C.read_bends(Path(d))
+            toy.write_binary(Path(d) / "b", toy.ring(4, elevations=(0,)))
+            self.assertEqual(C.read_bends(Path(d) / "b"), {1: (.01, 0, 0, 0)})
+        self.assertEqual(sorted(bends), [1, 2, 3, 4])                                    # 不會算的（魚眼）不在裡面
+        for i, (_, k) in enumerate(kinds.values(), 1):
+            self.assertEqual(bends[i], k)
+            want = cv2.projectPoints(np.column_stack([xy, np.ones(50)]), np.zeros(3), np.zeros(3), np.eye(3), np.array(k, float))[0][:, 0]
+            np.testing.assert_allclose(np.column_stack(C.bend(bends[i], *xy.T)), want, atol=1e-9)
+
     def test_finds_the_folder_either_way(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(C.find_sparse(Path(d)))
@@ -103,6 +121,18 @@ class Cameras(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):
                 C.add_views(Path(d), {"w": 1, "h": 1, "fx": 1, "fy": 1, "cx": 0, "cy": 0}, [])
+
+    def test_picture_names_can_be_changed_and_nothing_else_moves(self):
+        """照鏡頭分資料夾算完相機以後，檔名前面多了資料夾的名字，要拿掉。"""
+        ring = toy.ring(4, elevations=(0,))
+        inside = [{**v, "name": f"{i % 2}/{v['name']}"} for i, v in enumerate(ring)]
+        for kind, write in (("txt", toy.write_text), ("bin", toy.write_binary)):
+            with tempfile.TemporaryDirectory() as d:
+                write(Path(d) / "a", inside)
+                write(Path(d) / "b", ring)
+                C.rename(Path(d) / "a", lambda n: n.rsplit("/", 1)[-1])
+                for n in ("cameras", "images"):
+                    self.assertEqual((Path(d) / "a" / f"{n}.{kind}").read_bytes(), (Path(d) / "b" / f"{n}.{kind}").read_bytes(), (kind, n))
 
     def _old(self, d, before, kind):
         o = d / "old"
@@ -163,6 +193,75 @@ class Check(unittest.TestCase):
             quiet(K.main, [str(src), "--out", str(Path(d) / "w"), "--max-side", "400"])
             with Image.open(Path(d) / "w" / "frames" / "f_0001.png") as im:
                 self.assertEqual(im.size, (400, 300))
+
+    def test_iphone_photos_come_in_upright_and_in_normal_colours(self):
+        """iPhone 預設存 HEIC、廣色域。數字直接拿來用，皮膚會變灰；要先換成一般螢幕的顏色。"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "拍的"
+            src.mkdir()
+            (src / "IMG_0001.HEIC").write_bytes(toy.PHONE)
+            rows = K.scan(src, Path(d) / "w")
+            self.assertEqual([(r["from"], r["exposure"]) for r in rows], [("IMG_0001.HEIC", 2.0)])
+            with Image.open(Path(d) / "w" / "frames" / "f_0001.png") as im:
+                self.assertEqual((im.size, im.mode), ((48, 64), "RGB"))
+                self.assertNotIn("icc_profile", im.info)
+                top, low = im.getpixel((24, 12)), im.getpixel((24, 52))
+        np.testing.assert_allclose(top, (213, 115, 83), atol=3)                  # 200, 120, 90 換成一般螢幕的數字
+        np.testing.assert_allclose(low, (50, 91, 144), atol=3)
+
+    def test_a_photo_with_a_broken_colour_note_is_used_as_it_is(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "a.jpg"
+            Image.new("RGB", (40, 30), (200, 120, 90)).save(p, quality=95, icc_profile=b"not a profile")
+            im, shot = K.open_photo(p)
+            self.assertEqual(shot, {"exposure": None, "lens": [None, None, None]})
+            np.testing.assert_allclose(im.getpixel((20, 15)), (200, 120, 90), atol=2)
+
+    def test_notes_which_lens_took_each_photo(self):
+        """手機的 1 倍和 2 倍是不同的鏡頭，直拍橫拍畫面大小不同：算相機位置時要分開。"""
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "拍的"
+            src.mkdir()
+            for n, size, tags in (("a", (40, 30), {41989: 24}), ("b", (40, 30), {41989: 48, 37386: 6.86}), ("c", (30, 40), {41989: 24, 41988: 1.0}), ("d", (40, 30), {41989: 24, 41988: 2.0}), ("e", (40, 30), {})):
+                e = Image.Exif()
+                e.get_ifd(0x8769).update(tags)
+                toy.noise(src / f"{n}.png", size=size).save(src / f"{n}.jpg", exif=e)
+                (src / f"{n}.png").unlink()
+            rows = K.scan(src, Path(d) / "w")
+            self.assertEqual([r["size"] for r in rows], [[40, 30], [40, 30], [30, 40], [40, 30], [40, 30]])
+            self.assertEqual([r["lens"] for r in rows], [[None, 24.0, None], [6.86, 48.0, None], [None, 24.0, None], [None, 24.0, 2.0], [None, None, None]])
+            json.dumps(rows)                                                                    # 要存得進 check.json
+
+    def test_one_unreadable_photo_does_not_stop_the_rest(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, w = self.photos(d, 30), Path(d) / "w"
+            (src / "IMG_007.png").write_bytes(b"\x89PNG\r\n\x1a\nbroken")
+            (src / "IMG_100.jpg").write_bytes(b"")
+            code, said = quiet(K.main, [str(src), "--out", str(w)])
+            self.assertEqual(code, 0, said)
+            rep = json.loads((w / "check.json").read_text(encoding="utf-8"))["畫面"]
+            self.assertEqual(len(rep["用"]), 29)
+            self.assertTrue(any("2 張打不開" in s and "IMG_007.png" in s and "IMG_100.jpg" in s for s in rep["注意"]), rep["注意"])
+
+    def test_a_photo_that_is_far_too_big_is_skipped_like_a_broken_one(self):
+        """讀圖工具碰到大得離譜的圖會丟另一種錯，以前整件會停掉。手機最大的 2 億像素模式要讀得了。"""
+        self.assertGreater(2 * Image.MAX_IMAGE_PIXELS, 16320 * 12240)
+        with tempfile.TemporaryDirectory() as d:
+            src, w = self.photos(d, 30), Path(d) / "w"
+            toy.noise(src / "IMG_007.png", size=(900, 900))
+            with mock.patch.object(Image, "MAX_IMAGE_PIXELS", 900 * 900 // 3):
+                code, said = quiet(K.main, [str(src), "--out", str(w)])
+            self.assertEqual(code, 0, said)
+            rep = json.loads((w / "check.json").read_text(encoding="utf-8"))
+            self.assertTrue(any("1 張打不開（IMG_007.png）" in s for s in rep["畫面"]["注意"]), rep["畫面"]["注意"])
+            self.assertEqual([(r["file"], r["from"]) for r in rep["量測"]][5:8], [("f_0006.png", "IMG_005.png"), ("f_0007.png", "IMG_006.png"), ("f_0008.png", "IMG_008.png")])      # 順序照檔名，編號連著
+
+    def test_says_what_to_install_when_heic_cannot_be_read(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(sys.modules, {"pi_heif": None}):
+            (Path(d) / "IMG_0001.HEIC").write_bytes(toy.PHONE)
+            with self.assertRaises(SystemExit) as e:
+                K.open_photo(Path(d) / "IMG_0001.HEIC")
+            self.assertIn("install.py deps", str(e.exception))
 
     def test_uneven_exposure_between_photos_is_flagged(self):
         rows = [{"file": f"f{i}", "from": i, "side": 2160, "sharp": 100.0, "hot": 0.0, "dark": 0.0, "exposure": e} for i, e in enumerate([1.0] * 40 + [4.0] * 30)]
@@ -236,6 +335,14 @@ class Check(unittest.TestCase):
 
 @unittest.skipUnless(np is not None, "沒有 Pillow 或 numpy")
 class Crop(unittest.TestCase):
+    def test_the_size_is_measured_after_standing_the_person_up(self):
+        """相機算出來的世界是歪的。要先擺正再量；量歪的外框再轉正會大一倍，人放進場景就縮小、還偏到一邊。飄在外面的一兩顆點不算。"""
+        rng, Q = np.random.default_rng(0), np.array([[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]])
+        man = np.vstack([rng.uniform([-.2, -.1, 0], [.2, .1, 1.0], (20000, 3)), rng.uniform([-3, -3, -3], [3, 3, -2], (20, 3))])
+        lo, hi = R.extent((man @ Q.T + [3, -2, 5]).astype(np.float32), Q.T)
+        np.testing.assert_allclose(hi - lo, [.4, .2, 1.0], atol=.02)
+        np.testing.assert_allclose((lo + hi) / 2, Q.T @ [3, -2, 5] + [0, 0, .5], atol=.02)
+
     def work(self, d, world=None, **ring):
         w = Path(d)
         toy.write_text(w / "train" / "sparse" / "0", toy.ring(24, world=world, **ring))
@@ -257,7 +364,21 @@ class Crop(unittest.TestCase):
             self.assertEqual(info["拿掉"]["太大一團"], 1)
             self.assertIn(f"element vertex {len(ids)}", lines)
             _, full = R.read_ply(w / "out" / "export_3000.ply")
-            self.assertEqual(kept.tobytes(), full[np.isin(full["f_dc_0"].astype(int), ids)].tobytes())     # 留下的點一個位元都沒改
+            full = full[np.isin(full["f_dc_0"].astype(int), ids)]
+            for k in full.dtype.names:                                           # 留下的點只有大小變了：多抹開一圈，其他一個位元都沒改
+                (self.assertTrue((kept[k] > full[k]).all()) if k.startswith("scale_") else self.assertEqual(kept[k].tobytes(), full[k].tobytes(), k))
+
+    def test_every_point_gets_the_blur_the_trainer_drew_it_with(self):
+        """訓練工具每顆點都多抹開 0.3 平方像素，Blender 和網頁不會。沒有寫進去，細紋就變成斑（2026-12-26）。"""
+        cams = {1: {"w": toy.W, "h": toy.H, "fx": toy.F, "fy": toy.F, "cx": toy.W / 2, "cy": toy.H / 2}}
+        far, near, x = toy.ring(24, dist=2.0), toy.ring(8, dist=1.0), np.zeros((1, 3), np.float32)
+        self.assertAlmostEqual(float(R.pixel(x, far, cams)[0]), 2 / toy.F, places=6)
+        self.assertAlmostEqual(float(R.pixel(x, far + near, cams)[0]), 1 / toy.F, places=6)                          # 有近拍的地方照近拍的算，才不會把細節抹掉
+        self.assertEqual(float(R.pixel(x, [{**v, "t": [0, 0, -9]} for v in far], cams)[0]), 0)                       # 沒有畫面拍得到：不動它
+        p = np.zeros(1, [(f"scale_{i}", "<f4") for i in range(3)])
+        p["scale_0"], p["scale_1"], p["scale_2"] = np.log(1e-6), np.log(.004), np.log(.5)
+        got = [float(np.exp(R.spread(p, np.array([.01], np.float32))[f"scale_{i}"][0])) for i in range(3)]
+        np.testing.assert_allclose(got, [np.sqrt(.3) * .01, np.hypot(.004, np.sqrt(.3) * .01), .5], rtol=1e-3)
 
     def test_stands_it_upright_facing_the_first_frame(self):
         with tempfile.TemporaryDirectory() as d:
@@ -285,91 +406,6 @@ class Crop(unittest.TestCase):
                 R.read_ply(Path(__file__))
 
 
-class FakeSession:
-    """假的去背模型：畫面中間四分之一是人。記下收到的輸入。"""
-
-    def __init__(self, shape=(1, 3, 64, 64)):
-        self.shape, self.got = list(shape), []
-
-    def get_inputs(self):
-        return [type("In", (), {"name": "input_image", "shape": self.shape})()]
-
-    def run(self, names, feed):
-        x = feed["input_image"]
-        self.got.append(x)
-        h, w = x.shape[2:]
-        y = np.full((1, 1, h, w), -9.0, np.float32)
-        y[:, :, h // 4:h - h // 4, w // 4:w - w // 4] = 9.0
-        return [np.zeros((1, 1, 2, 2), np.float32), y]            # 真的模型有好幾個輸出，要用最後一個
-
-
-@unittest.skipUnless(np is not None, "沒有 Pillow 或 numpy")
-class Matte(unittest.TestCase):
-    def test_writes_transparent_pngs_with_the_same_names(self):
-        with tempfile.TemporaryDirectory() as d:
-            src, dst, s = Path(d) / "src", Path(d) / "dst", FakeSession()
-            for i in range(3):
-                toy.noise(src / f"f_{i:04d}.png", i)
-            stats = M.run(src, dst, s)
-            self.assertEqual(sorted(p.name for p in dst.iterdir()), ["f_0000.png", "f_0001.png", "f_0002.png"])
-            self.assertEqual((stats["張數"], stats["空的"]), (3, 0))
-            self.assertAlmostEqual(stats["人佔畫面"], 0.25, delta=0.03)
-            with Image.open(dst / "f_0001.png") as im, Image.open(src / "f_0001.png") as raw:
-                self.assertEqual((im.mode, im.size), ("RGBA", raw.size))
-                a = np.asarray(im)
-                self.assertEqual((int(a[120, 160, 3]), int(a[5, 5, 3])), (255, 0))
-                np.testing.assert_array_equal(a[:, :, :3], np.asarray(raw.convert("RGB")))      # 顏色沒動，只加了透明度
-            x = s.got[0]
-            self.assertEqual((x.shape, x.dtype), ((1, 3, 64, 64), np.float32))
-            self.assertLess(abs(float(x.mean())), 0.6)                                           # 有照模型要的方式正規化
-            with Image.open(src / "f_0001.png") as raw:
-                self.assertEqual(raw.mode, "RGB")                                                # 來源沒被改
-
-    def test_uses_the_default_size_when_the_model_does_not_say(self):
-        with tempfile.TemporaryDirectory() as d:
-            s = FakeSession((1, 3, "h", "w"))
-            M.alpha(s, toy.noise(Path(d) / "a.png", 1), size=32)
-            self.assertEqual(s.got[0].shape, (1, 3, 32, 32))
-
-    def test_only_png(self):
-        with tempfile.TemporaryDirectory() as d:
-            toy.noise(Path(d) / "src" / "a.jpg", 1)
-            with self.assertRaises(SystemExit) as e:
-                M.run(Path(d) / "src", Path(d) / "dst", FakeSession())
-            self.assertIn("不是 PNG", str(e.exception))
-
-    def test_picks_gpu_when_there_is_one(self):
-        self.assertEqual(M.providers("auto", ["CPUExecutionProvider"]), ["CPUExecutionProvider"])
-        self.assertEqual(M.providers("auto", ["DmlExecutionProvider", "CPUExecutionProvider"]), ["DmlExecutionProvider", "CPUExecutionProvider"])
-        self.assertEqual(M.providers("auto", ["DmlExecutionProvider", "CUDAExecutionProvider"])[0], "CUDAExecutionProvider")
-        self.assertEqual(M.providers("cpu", ["CUDAExecutionProvider", "CPUExecutionProvider"]), ["CPUExecutionProvider"])
-        with self.assertRaises(SystemExit):
-            M.providers("gpu", ["CPUExecutionProvider"])
-
-    def test_borrows_the_gpu_first(self):
-        with tempfile.TemporaryDirectory() as d:
-            toy.noise(Path(d) / "src" / "a.png", 1)
-            asked = []
-
-            def lease_of(value):
-                @contextlib.contextmanager
-                def fn(job, need, wait, project=""):
-                    asked.append((job, need, project))
-                    yield value
-                return fn
-            args = [str(Path(d) / "src"), str(Path(d) / "dst"), "--model", "m.onnx"]
-            make = lambda path, prov: FakeSession()                                   # noqa: E731
-            with mock.patch.object(M.gpu_guard, "old_rule", lambda need: "有人在用顯卡"):                # 仲裁器沒開，照舊規則顯卡被佔用
-                self.assertEqual(quiet(M.main, args + ["--wait", "0"], lease_fn=lease_of(None), make_session=make)[0], 4)
-            self.assertEqual(quiet(M.main, args, lease_fn=lease_of({"ok": False, "reason": "別人保留中"}), make_session=make)[0], 4)
-            self.assertFalse((Path(d) / "dst").exists())
-            self.assertEqual(quiet(M.main, args, lease_fn=lease_of({"ok": True}), make_session=make)[0], 0)
-            self.assertEqual(asked[-1], ("3D 人像去背", 6000, "Modeling3D"))
-            n = len(asked)
-            self.assertEqual(quiet(M.main, args + ["--device", "cpu"], lease_fn=lease_of(None), make_session=make)[0], 0)
-            self.assertEqual(len(asked), n)                                           # 用處理器算就不用借
-
-
 @unittest.skipUnless(np is not None, "沒有 Pillow 或 numpy")
 class Run(unittest.TestCase):
     """整條流程。COLMAP、訓練工具、Blender 換成假的；挑畫面、看角度、裁切、比分是真的在跑。"""
@@ -382,6 +418,9 @@ class Run(unittest.TestCase):
         self.calls, self.trained, self.built = [], [], []
         self.train_codes = [5, 0]                                   # 第一次租約到了先停，第二次跑完
         self.ring = toy.ring(24)
+        self.loose = []                                             # 假的 COLMAP 說這幾張幾乎沒有共同點
+        self.crash_at = 0                                           # 假的訓練工具當掉之前存到第幾步
+        self.real_live = 0                                          # 即時看的小檔真的做幾次。一次要半分鐘，每個測試都做會太慢；test_live 另外測它自己
         self.lens = True                                            # 假的校正結果用哪種相機：True 是測試讀檔用的 SIMPLE_RADIAL，False 是真的會拿到的 PINHOLE
 
     def tearDown(self):
@@ -392,22 +431,31 @@ class Run(unittest.TestCase):
         self.calls.append(cmd)
         get = lambda k: Path(cmd[cmd.index(k) + 1])                 # noqa: E731
         if cmd[1] == "automatic_reconstructor":
-            toy.write_text(get("--workspace_path") / "sparse" / "0", self.ring)
+            img = get("--image_path")
+            inside = {f.name: f"{f.parent.name}/{f.name}" for f in img.rglob("*.png") if f.parent != img}      # 分了資料夾的話，算出來的檔名帶著資料夾
+            toy.write_text(get("--workspace_path") / "sparse" / "0", [{**v, "name": inside.get(v["name"], v["name"])} for v in self.ring])
             toy.write_text(get("--workspace_path") / "sparse" / "1", self.ring[:5])     # 另一組比較小的，不該被選
+        elif cmd[1] == "image_filterer":
+            self.assertTrue(get("--output_path").is_dir())                                                       # 真的工具不會自己建資料夾
+            toy.write_text(get("--output_path"), [v for v in C.read_images(get("--input_path")) if v["name"].split("/")[-1] not in self.loose])
         else:
+            self.solved = [v["name"] for v in C.read_images(get("--input_path"))]
             shutil.copytree(get("--image_path"), get("--output_path") / "images")
-            toy.write_binary(get("--output_path") / "sparse", self.ring if "sparse/0" in get("--input_path").as_posix() else [], lens=self.lens)
+            toy.write_binary(get("--output_path") / "sparse", [v for v in self.ring if v["name"] in self.solved], lens=self.lens)
 
     def train(self, argv, lease_fn=None):
         self.trained.append(argv)
         w, code = Path(argv[0]), self.train_codes[min(len(self.trained), len(self.train_codes)) - 1]
         if code in (2, 3, 4, 8):                                    # 還沒開始訓練就被擋下來，不會留下任何紀錄
             return code
-        step = 1000 if code == 5 else 3000
-        toy.splat(w / "out" / f"export_{step}.ply", people=20000)          # 只看頭那一小塊也要夠密，不然會被當成沒連在一起
-        if code == 0:                                               # 跟訓練工具一樣：照檔名排，每 8 張留 1 張算出來給人比
+        if self.arg(-1, "--start") != "0":                          # 接著跑：真的外殼會把上次的成品放在訓練資料旁邊當起點
+            (w / "tiles" / "init.ply").write_bytes(b"ply")
+        step = {5: 1000, 6: self.crash_at, 7: self.crash_at}.get(code, 3000)
+        if step:
+            toy.splat(w / "out" / f"export_{step}.ply", people=20000)      # 只看頭那一小塊也要夠密，不然會被當成沒連在一起
+        if code == 0:                                               # 跟訓練工具一樣：照檔名排，每 8 塊留 1 塊算出來給人比
             (w / "out" / "eval_3000").mkdir(exist_ok=True)
-            for f in sorted((w / "train" / "images").glob("*.png"))[::8]:
+            for f in sorted((w / self.arg(-1, "--data") / "images").glob("*.png"))[::8]:
                 shutil.copyfile(f, w / "out" / "eval_3000" / f.name)
         (w / "out" / "stats.json").write_text(json.dumps({"seconds": 600.0, "vram_peak_mib": 9000 if code == 5 else 13000, "exit": 0,
                                                            "stopped": "快到租約上限" if code == 5 else "", "last_export": step}), encoding="utf-8")
@@ -421,7 +469,18 @@ class Run(unittest.TestCase):
         def lease(job, need, wait, project=""):
             self.leased = getattr(self, "leased", []) + [job]
             yield {"ok": True}
-        with mock.patch.object(U, "call", self.colmap), mock.patch.object(U.train, "main", self.train), mock.patch.object(U.planner, "build", self.build), \
+        true_live = U.live_files
+
+        @contextlib.contextmanager
+        def live(a, w, rep):
+            self.real_live -= 1
+            if self.real_live >= 0:
+                with true_live(a, w, rep):
+                    yield
+            else:
+                yield
+                rep["即時"] = {"點": 1}
+        with mock.patch.object(U, "live_files", live), mock.patch.object(U, "call", self.colmap), mock.patch.object(U.train, "main", self.train), mock.patch.object(U.planner, "build", self.build), \
                 mock.patch.object(U.blender_live, "run_script", self.views):
             return quiet(U.main, [str(self.d / src), "--out", str(self.d / "w"), "--colmap", "colmap", "--brush", "brush", "--home", str(self.d / "home"),
                                   "--blender-mode", "background", *extra], lease_fn=lease)
@@ -437,27 +496,39 @@ class Run(unittest.TestCase):
         return ""
 
     def test_whole_flow_then_resume_and_redo(self):
+        self.real_live = 1
         code, said = self.go("--blender", "blender", "--height-m", "1.7")
         self.assertEqual(code, 0, said)
         w = self.d / "w"
         rep = json.loads((w / "report.json").read_text(encoding="utf-8"))
-        self.assertEqual(list(rep), ["設定", "補角度", "用時", "畫面", "角度", "去背", "訓練", "裁切", "分段", "比分", "算圖模式", "算圖", "疊圖", "成果頁"])
+        self.assertTrue((w / "out" / "live" / "live.json").is_file(), rep["即時"])                # 這一次是真的做出來的
+        self.assertEqual(list(rep), ["設定", "補角度", "用時", "畫面", "角度", "曝光", "去背", "訓練", "裁切", "分段", "比分", "算圖模式", "算圖", "即時", "疊圖", "成果頁"])
         self.assertEqual((rep["設定"]["來源"], rep["設定"]["張數"], rep["補角度"][:2], rep["算圖模式"]), ("繞拍", 72, "不用", "不開視窗"))
         self.assertEqual(rep["畫面"]["留下"], 72)
         self.assertEqual((rep["角度"]["算得出位置"], rep["角度"]["最大缺口"]), (72, 15))
-        self.assertEqual(rep["訓練"], {"步數": 30000, "解析度": 1080, "點數上限": 1000000, "分鐘": 20.0, "顯存最高_MiB": 13000, "降級": []})   # 兩段的時間加起來，顯存取最高
+        self.assertEqual((rep["曝光"]["做"], "共同點" in rep["曝光"]["說明"]), (False, True))      # 假的校正結果沒有共同點：說明原因，照樣往下走
+        self.assertEqual(rep["訓練"], {"步數": 10000, "解析度": 1080, "點數上限": 1000000, "小塊": 72, "分鐘": 20.0, "顯存最高_MiB": 13000, "降級": []})   # 兩段的時間加起來，顯存取最高
         self.assertEqual(rep["比分"], {"張數": 9, "平均_dB": 99.0, "最差_dB": 99.0})
         self.assertGreater(rep["裁切"]["留下"], 1900)
         # COLMAP：用處理器、照片模式、同一台相機；校正時用畫面最多的那一組
-        a, b = self.calls
+        a, f, b = self.calls
         self.assertEqual([a[a.index(k) + 1] for k in ("--data_type", "--single_camera", "--use_gpu", "--dense")], ["individual", "1", "0", "0"])
-        self.assertTrue(b[b.index("--input_path") + 1].replace("\\", "/").endswith("colmap/sparse/0"))
+        self.assertNotIn("--single_camera_per_folder", a)
+        self.assertNotIn("鏡頭", rep["角度"])                                                     # 全部同一種拍法：不用提
+        self.assertTrue(f[f.index("--input_path") + 1].replace("\\", "/").endswith("colmap/sparse/0"))
+        self.assertEqual(b[b.index("--input_path") + 1], f[f.index("--output_path") + 1])
         self.assertTrue((w / "train" / "sparse" / "0" / "images.bin").exists())
         self.assertEqual(len(list((w / "train" / "images").glob("*.png"))), 72)
         self.assertEqual(list((w / "train").rglob("*.ply")), [])                                # 訓練資料旁邊沒有模型檔
+        # 練完只留最後一份模型和拿來比分的那幾塊：中間的存檔、拿去學的小塊一件就好幾 GB，練完就用不到
+        for d in (w, w / "parts" / "head"):
+            self.assertEqual([f.name for f in (d / "out").glob("export_*.ply")], ["export_3000.ply"])
+            self.assertEqual({f.name for f in (d / "tiles" / "images").iterdir()}, {f.name for f in (d / "out" / "eval_3000").iterdir()})
+            self.assertEqual(list((d / "tiles").glob("*.ply")), [])
         # 訓練：第二次從第一次存到的地方接著跑；第三次是頭（畫面是雜訊、找不到臉，改用身高推頭在哪）
         self.assertEqual([t[t.index("--start") + 1] for t in self.trained], ["0", "1000", "0"])
         self.assertEqual([Path(t[0]).name for t in self.trained], ["w", "w", "head"])
+        self.assertTrue(all("--dense" in t for t in self.trained))                               # 每一個模型的點都長得密
         # 算圖：特寫一次，全身、上半身、臉各轉一圈，大小照實際身高換算；每一件各借一次顯卡
         self.assertEqual([(f, n) for f, _, n, _ in self.built], [("close", "close"), ("medium", "turn"), ("medium", "turn_upper"), ("medium", "turn_face")])
         self.assertAlmostEqual(self.built[0][1][2], 1.7, places=2)
@@ -471,15 +542,78 @@ class Run(unittest.TestCase):
         self.assertFalse((w / "交接單.md").exists())                                              # 全部過關就不留交接單
         # 再跑一次：全部做過了，什麼都不重跑
         code, said = self.go("--blender", "blender")
-        self.assertEqual((code, len(self.trained), len(self.calls), len(self.built)), (0, 3, 2, 4))
+        self.assertEqual((code, len(self.trained), len(self.calls), len(self.built)), (0, 3, 3, 4))
         self.assertEqual(said.count("做過了"), 12)
         self.assertIn("沒有真照片要當錨點", quiet(lambda: self.go("--redo", "錨點"))[0][1])           # 一般拍攝那條路：錨點這一步什麼都不做
         self.assertEqual(len(list((w / "train" / "images").glob("*.png"))), 72)
         self.assertEqual([Path(t[0]).name for t in self.trained[3:]], ["w", "head"])               # 沒給身高，推出來的頭換了位置，所以頭也重新訓練
         # 從裁切重做：前面的不動；分段在裁切後面，所以頭重新訓練
         code, _ = self.go("--blender", "blender", "--redo", "裁切")
-        self.assertEqual((code, [Path(t[0]).name for t in self.trained[5:]], len(self.calls), len(self.built)), (0, ["head"], 2, 8))
+        self.assertEqual((code, [Path(t[0]).name for t in self.trained[5:]], len(self.calls), len(self.built)), (0, ["head"], 3, 8))
         self.assertTrue(json.loads((w / "report.json").read_text(encoding="utf-8"))["分段"]["頭"]["做"])
+
+    def test_each_lens_gets_its_own_camera(self):
+        for i in range(0, 72, 3):                                                               # 三張裡有一張是橫拍
+            toy.noise(self.d / "拍的" / f"IMG_{i:03d}.png", seed=i, size=(toy.H, toy.W))
+        (self.d / "w" / "colmap" / "sparse" / "7").mkdir(parents=True)                          # 上一次留下來的結果：不能被選到
+        toy.write_text(self.d / "w" / "colmap" / "sparse" / "7", toy.ring(40))
+        with mock.patch.object(U, "STEPS", U.STEPS[:3]):
+            code, said = self.go()
+        self.assertEqual(code, 0, said)
+        a, _, b = self.calls
+        self.assertEqual([a[a.index(k) + 1] for k in ("--single_camera", "--single_camera_per_folder")], ["0", "1"])
+        img = Path(a[a.index("--image_path") + 1])
+        self.assertEqual({d.name: len(list(d.glob("*.png"))) for d in img.iterdir()}, {"0": 48, "1": 24})
+        self.assertEqual(self.solved, [v["name"] for v in self.ring])                           # 後面的步驟看到的還是原本的檔名
+        self.assertEqual(Path(b[b.index("--image_path") + 1]).name, "frames")
+        rep = json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(rep["角度"]["鏡頭"], 2)
+
+    def test_colmap_takes_only_as_many_threads_as_the_memory_allows(self):
+        """抽特徵點時一條執行緒吃 0.5 GB（2026-12-25 量到 28 條 14.5 GB）。記憶體不夠還全開，它自己或別人的程式會當掉。"""
+        used = []
+        for spare in (60.0, 9.0, 1.0, None):
+            self.calls = []
+            shutil.rmtree(self.d / "w", ignore_errors=True)
+            with mock.patch.object(U.locate, "spare_memory_gb", lambda spare=spare: spare), mock.patch.object(U.os, "cpu_count", lambda: 28), mock.patch.object(U, "STEPS", U.STEPS[:3]):
+                code, said = self.go()
+            self.assertEqual(code, 0, said)
+            a = self.calls[0]
+            used.append(int(a[a.index("--num_threads") + 1]) if "--num_threads" in a else "全開")
+        self.assertEqual((used[0], used[3]), ("全開", "全開"))                                     # 夠用、或問不到：不限制
+        self.assertTrue(8 <= used[1] <= 14, used)
+        self.assertEqual(used[2], 2)
+
+    def test_a_photo_that_hardly_shares_anything_with_the_others_is_left_out(self):
+        """靠三、四個點擺的照片，位置可以差到十幾度，拿去訓練會留下錯的影子（2026-12-25 混著 2 倍特寫的相簿量到的）。"""
+        self.loose = [self.ring[3]["name"], self.ring[40]["name"]]
+        with mock.patch.object(U, "STEPS", U.STEPS[:3]):
+            code, said = self.go()
+        self.assertEqual(code, 0, said)
+        f = self.calls[1]
+        self.assertEqual(f[f.index("--min_num_observations") + 1], "30")
+        rep = json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual((rep["角度"]["算得出位置"], rep["角度"]["畫面"]), (70, 72))
+        self.assertEqual(sorted(set(v["name"] for v in self.ring) - set(self.solved)), sorted(self.loose))
+
+    def test_exposure_is_evened_out_before_the_cutout(self):
+        order = []
+
+        def fake_even(work):
+            order.append(("拉平", len(list((Path(work) / "undistorted" / "images").glob("*.png")))))
+            return {"做": True, "張數": 72, "差最多_%": 6.2, "說明": "曝光和白平衡拉到一致", "倍數": {"f_0000.png": [1, 1, 1]}}
+
+        def fake_cut(a, src, dst, **_):
+            order.append("去背")
+            return "沒有去背模型"
+        with mock.patch.object(U.even, "even", fake_even), mock.patch.object(U, "cut_out", fake_cut):
+            code, said = self.go()
+        self.assertEqual(code, 0, said)
+        self.assertEqual(order[:2], [("拉平", 72), "去背"])
+        self.assertEqual(sum(x != "去背" for x in order), 1)
+        rep = json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(rep["曝光"], {"做": True, "差最多_%": 6.2, "說明": "曝光和白平衡拉到一致"})       # 每張的倍數太長，另外存
+        self.assertEqual(json.loads((self.d / "w" / "undistorted" / "exposure.json").read_text(encoding="utf-8")), {"f_0000.png": [1, 1, 1]})
 
     def test_runs_tools_directly_and_reports_a_failed_one(self):
         # COLMAP 的 Windows 版：bin/colmap.exe 旁邊有 plugins/，原本由 COLMAP.bat 設的變數要自己設
@@ -525,7 +659,7 @@ class Run(unittest.TestCase):
         self.assertIn("停在「訓練」", said)
         self.train_codes = [4, 0]                                    # 之後再跑同一行：前面三步不重做，直接訓練
         code, said = self.go()
-        self.assertEqual((code, len(self.calls)), (0, 2), said)
+        self.assertEqual((code, len(self.calls)), (0, 3), said)
         self.assertIn("沒有 Blender", said)
 
     def arg(self, i, name):
@@ -648,7 +782,7 @@ class Run(unittest.TestCase):
             quiet(U.main, [str(self.d / "生成"), "--out", str(self.d / "w3"), "--brush", "brush", "--home", str(self.d / "home")])
 
     def test_one_photo_with_colmap_and_cutout(self):
-        """沒有另外算相機：生成的畫面交給 COLMAP。有去背模型：真照片也要去背，而且只去一次。"""
+        """沒有另外算相機：生成的畫面交給 COLMAP。有去背模型：畫面、真照片各去背一次，頭裁下來的那幾張再去一次。"""
         self.generated()
         self.ring, self.lens, cut = toy.ring(24, elevations=(0,)), False, []
         for i, v in enumerate(self.ring):
@@ -665,12 +799,12 @@ class Run(unittest.TestCase):
             cut.append((src.name, len(list(src.glob("*.png")))))
             return 0
         with mock.patch.object(U.matte, "main", fake_matte):
-            code, said = self.go("--anchor", str(self.d / "真照片.png"), "--matte", "model.onnx", src="生成")
+            code, said = self.go("--anchor", str(self.d / "真照片.png"), "--matte", "model.safetensors", src="生成")
         self.assertEqual(code, 0, said)
         w = self.d / "w"
-        self.assertEqual([c[1] for c in self.calls], ["automatic_reconstructor", "image_undistorter"])
+        self.assertEqual([c[1] for c in self.calls], ["automatic_reconstructor", "image_filterer", "image_undistorter"])
         self.assertEqual(sorted(f.name for f in (w / "frames").glob("*.png")), [f"{i:04d}.png" for i in range(24)])      # 給了真照片：畫面不挑、不改名
-        self.assertEqual(cut, [("images", 24), ("src", 1)])
+        self.assertEqual(cut, [("images", 24), ("src", 1), ("images", len(list((w / "parts" / "head" / "train" / "images").glob("*.png"))))])
         for n in ("0003.png", "anchor_0.png", "anchor_7.png"):
             with Image.open(w / "train" / "images" / n) as im:
                 self.assertEqual(im.mode, "RGBA", n)
@@ -686,6 +820,86 @@ class Run(unittest.TestCase):
         got = json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))["訓練"]
         self.assertEqual((got["解析度"], got["點數上限"]), (1920, 3000000))
         self.assertEqual([(x["解析度"], x["原因"]) for x in got["降級"]], [(3840, "顯存快滿了"), (2160, "跑到一半當掉")])
+
+    def test_big_pictures_go_to_the_trainer_in_pieces(self):
+        """一張畫面太大，訓練工具會整張算成黑的（tiles.py）。交給它的是切好的小塊；裁切、疊圖照舊用整張的。"""
+        with mock.patch.object(U.tiles, "SIDE", 200):
+            code, said = self.go("--no-parts")
+        self.assertEqual(code, 0, said)
+        w = self.d / "w"
+        n = len(U.tiles.read(w / "tiles"))
+        self.assertGreater(n, 72)
+        self.assertEqual([self.arg(i, "--data") for i in range(2)], ["tiles", "tiles"])
+        rep = json.loads((w / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual((rep["訓練"]["小塊"], rep["比分"]["張數"], rep["比分"]["平均_dB"]), (n, -(-n // 8), 99.0))
+        self.assertEqual(len(list((w / "train" / "images").glob("*.png"))), 72)
+
+    def test_more_pieces_get_more_steps(self):
+        """每一塊都要練到差不多的次數：照片多、畫面大，切出來的塊多，步數就跟著多。使用者指定幾步就照他的。"""
+        self.assertEqual([U.enough(n) for n in (1, 72, 100_000)], [U.FEWEST, U.FEWEST, U.MOST])
+        self.train_codes, w = [0], self.d / "w"
+        with mock.patch.object(U.tiles, "SIDE", 200), mock.patch.object(U, "FEWEST", 1000):
+            code, said = self.go()
+            self.assertEqual(code, 0, said)
+            n, head = (len(U.tiles.read(d / "tiles")) for d in (w, w / "parts" / "head"))
+            self.assertEqual([int(self.arg(i, "--steps")) for i in range(2)], [U.enough(n), U.enough(head)])           # 頭的塊數不同，步數各算各的
+            self.assertNotEqual(U.enough(n), U.enough(head))
+            self.assertEqual(json.loads((w / "out" / "rung.json").read_text(encoding="utf-8"))["步數"], U.enough(n))      # 進度頁要知道總共幾步
+            self.assertEqual(json.loads((w / "report.json").read_text(encoding="utf-8"))["訓練"]["步數"], U.enough(n))
+            self.trained = []
+            self.assertEqual(self.go("--steps", "3000", "--redo", "訓練")[0], 0)
+            self.assertEqual([self.arg(i, "--steps") for i in range(2)], ["3000", "3000"])
+
+    def test_a_lower_level_trains_on_smaller_pictures(self):
+        self.train_codes = [6, 0]
+        with mock.patch.object(U, "rungs", lambda frames, top=0: [(320, 4_000_000), (160, 2_000_000)]):
+            code, said = self.go("--no-parts")
+        self.assertEqual(code, 0, said)
+        cams = C.read_cameras(self.d / "w" / "tiles" / "sparse" / "0")
+        self.assertEqual({(c["w"], c["h"], c["fx"]) for c in cams.values()}, {(160, 120, toy.F / 2)})
+
+    def test_black_pictures_are_not_taken_as_a_result(self):
+        """點太多時，訓練工具會把整張畫面算成黑的，照樣說跑完了（2026-12-25 實測）。看它自己留的驗收圖，有黑的就降一級重來。"""
+        self.train_codes, real = [0], self.train
+
+        def train(argv, lease_fn=None):
+            code = real(argv, lease_fn)
+            if len(self.trained) == 1:
+                f = sorted((Path(argv[0]) / "out" / "eval_3000").glob("*.png"))[2]
+                Image.new("RGB", (toy.W, toy.H)).save(f)
+            return code
+        self.train = train
+        with mock.patch.object(U, "rungs", lambda frames, top=0: list(self.LEVELS)):
+            code, said = self.go("--no-parts")
+        self.assertEqual(code, 0, said)
+        self.assertEqual([self.arg(i, "--max-splats") for i in range(len(self.trained))], ["6000000", "4000000"])
+        got = json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(([x["原因"] for x in got["訓練"]["降級"]], got["比分"]["最差_dB"]), (["點太多，有些畫面算成全黑"], 99.0))
+
+    def test_a_crash_goes_on_from_the_last_save_before_the_quality_drops(self):
+        """中途當掉常常是別的程式把記憶體用光（2026-12-25 遇過），不是這一級太大。先從存到的地方接著跑，同一個地方又當掉才降級。"""
+        self.train_codes, self.crash_at = [7, 0, 0], 2000
+        with mock.patch.object(U, "rungs", lambda frames, top=0: list(self.LEVELS)):
+            code, said = self.go("--no-parts")
+        self.assertEqual(code, 0, said)
+        self.assertEqual([(self.arg(i, "--max-resolution"), self.arg(i, "--start")) for i in range(len(self.trained))], [("3840", "0"), ("3840", "2000")])
+        self.assertEqual(json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))["訓練"]["降級"], [])
+        self.trained, self.train_codes = [], [7, 7, 0]
+        with mock.patch.object(U, "rungs", lambda frames, top=0: list(self.LEVELS)):
+            code, said = self.go("--no-parts", "--redo", "訓練")
+        self.assertEqual(code, 0, said)
+        self.assertEqual([(self.arg(i, "--max-resolution"), self.arg(i, "--start")) for i in range(3)], [("3840", "0"), ("3840", "2000"), ("2160", "0")])
+
+    def test_when_the_card_fills_up_it_goes_on_from_the_last_save_without_new_points(self):
+        """點長到裝不下時，上次存檔的那些點還裝得下。從那裡接著練、不再長新的點，比降一級從頭來省時間，也比較清楚。"""
+        self.train_codes, self.crash_at = [6, 5, 0], 500
+        with mock.patch.object(U, "rungs", lambda frames, top=0: list(self.LEVELS)):
+            code, said = self.go("--no-parts")
+        self.assertEqual(code, 0, said)
+        self.assertEqual([(self.arg(i, "--max-resolution"), self.arg(i, "--start")) for i in range(3)], [("3840", "0"), ("3840", "500"), ("3840", "1000")])
+        saved = U.crop.count(self.d / "w" / "out" / "export_3000.ply")                # 假的訓練每次存檔的點數都一樣
+        self.assertEqual([self.arg(i, "--max-splats") for i in range(3)], ["6000000", str(saved), str(saved)])
+        self.assertEqual(json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))["訓練"]["降級"], [])
 
     def test_gives_up_plainly_when_even_the_lowest_setting_does_not_fit(self):
         self.train_codes = [6]
@@ -724,10 +938,24 @@ class Run(unittest.TestCase):
     def test_picks_up_the_same_setting_after_the_lease_ran_out(self):
         self.train_codes = [5, 4]                                    # 跑了一段，接著跑的時候借不到顯卡
         self.assertEqual(self.go()[0], 1)
+        (self.d / "w" / "tiles" / "記號").write_text("x")
         self.train_codes = [5, 4, 0]                                 # 之後再跑同一行
         code, said = self.go()
         self.assertEqual(code, 0, said)
+        self.assertTrue((self.d / "w" / "tiles" / "記號").exists())   # 切好的小塊不用重切
         self.assertEqual([self.arg(i, "--start") for i in range(3)], ["0", "1000", "1000"])         # 第三次從存到的地方接，不是從頭
+
+    def test_the_top_level_fits_on_the_card(self):
+        """2026-12-25 在 16 GB 的卡上量的，訓練自己用掉：3840 長邊 200 萬點 7,859 MiB、400 萬點 11,322 MiB。桌面和瀏覽器平常另外佔 3,400。"""
+        side, points = U.LADDER[0]
+        self.assertEqual(side, 3840)
+        self.assertLess(7859 + (11322 - 7859) * (points / 1e6 - 2) / 2 + 3400, 16311 - U.train.HEADROOM_MIB)
+        self.assertTrue(7859 < U.train.need_mib(side) < 11322)                                                 # 不用照點數上限借：長到裝不下時自己會停止長新的點
+
+    def test_no_level_asks_for_more_points_than_the_trainer_can_draw(self):
+        """2026-12-25 實測：練到 400 萬點時，點多的那幾塊整塊算成黑的（訓練工具一張最多記得住約 1,678 萬筆「點蓋到哪一格」），白練 26 分鐘；200 萬點沒有這個問題。"""
+        self.assertLessEqual(max(n for _, n in U.LADDER), 2_000_000)
+        self.assertEqual([n for _, n in U.LADDER], sorted((n for _, n in U.LADDER), reverse=True))              # 解析度降級時點數不會變多
 
     def test_which_settings_to_try_depends_on_the_frames(self):
         for size, top, want in (((3840, 80), 0, 3840), ((2560, 80), 0, 2560), ((3840, 80), 2000, 2000), ((640, 80), 0, 1080)):
@@ -736,10 +964,10 @@ class Run(unittest.TestCase):
             got = U.rungs(d, top)
             self.assertEqual(got[0][0], want, (size, top))
             self.assertEqual([r for r, _ in got], sorted({r for r, _ in got}, reverse=True))          # 從高排到低，沒有重複
-        self.assertEqual(U.rungs(self.d / "r2560_0")[0], (2560, 4_000_000))                             # 表上沒有的大小：用畫面原本的大小
-        self.assertEqual(U.rungs(self.d / "r3840_2000", 2000)[:2], [(2000, 3_000_000), (1920, 3_000_000)])       # 指定上限：最高就到那裡
+        self.assertEqual(U.rungs(self.d / "r2560_0")[0], (2560, 2_000_000))                             # 表上沒有的大小：用畫面原本的大小
+        self.assertEqual(U.rungs(self.d / "r3840_2000", 2000)[:2], [(2000, 2_000_000), (1920, 2_000_000)])       # 指定上限：最高就到那裡
         toy.noise(self.d / "r640_0" / "anchor_0.png", size=(2200, 90))                                   # 生成的畫面很小，但真照片很大：照最大的那一張
-        self.assertEqual(U.rungs(self.d / "r640_0")[0], (2200, 4_000_000))
+        self.assertEqual(U.rungs(self.d / "r640_0")[0], (2200, 2_000_000))
 
     def test_restarting_training_clears_old_results(self):
         (self.d / "w" / "out").mkdir(parents=True)

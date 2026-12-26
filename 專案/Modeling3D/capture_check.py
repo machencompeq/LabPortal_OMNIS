@@ -9,16 +9,21 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
+import os
 import statistics
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 import colmap_io as C
+import locate
 
+Image.MAX_IMAGE_PIXELS = 110_000_000      # 讀圖工具的上限是這個的兩倍：手機的 2 億像素模式要讀得了
 WANT = 120                      # 要挑幾張
 LOOK_PER_S = 10                 # 影片每秒看幾張候選
 BLUR = 0.35                     # 清晰度不到中位數的這個比例，算糊
@@ -30,7 +35,8 @@ DARK_WARN = 0.25
 GAP_WARN, GAP_FAIL = 30, 60     # 連續幾度沒拍到
 REG_WARN, REG_FAIL = 0.95, 0.80  # 算得出位置的比例
 RINGS = 15                      # 相機高低差不到這個度數，算只拍了一圈
-PHOTO = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+HEIC = {".heic", ".heif"}        # iPhone 預設存這種，有些 Android 也是
+PHOTO = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"} | HEIC
 PLACES = ["起點附近", "起點往右八分之一圈", "起點往右四分之一圈", "起點往右八分之三圈", "起點的正對面", "起點往左八分之三圈", "起點往左四分之一圈", "起點往左八分之一圈"]
 
 
@@ -58,15 +64,100 @@ def _exposure(im: Image.Image) -> float | None:
         return None
 
 
-def photos(src: Path):
-    for p in sorted(src.iterdir()):
-        if p.suffix.lower() in PHOTO:
+def _lens(im: Image.Image) -> list:
+    """用哪顆鏡頭、放大幾倍拍的：（焦距, 換算 35 公釐底片的焦距, 數位變焦）。照片沒有記的是 None。"""
+    try:
+        e = im.getexif().get_ifd(0x8769)
+        got = [round(float(e[k]), 2) if e.get(k) else None for k in (37386, 41989, 41988)]
+    except (AttributeError, TypeError, ValueError, ZeroDivisionError):
+        return [None] * 3
+    return got[:2] + [None if got[2] == 1 else got[2]]                         # 放大 1 倍就是沒有放大
+
+
+def _screen(im: Image.Image, profile: bytes) -> Image.Image:
+    """照片裡註明的顏色（例如 iPhone 的 Display P3）換成一般螢幕的 sRGB。註明讀不懂就照原樣。"""
+    try:
+        own = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+        if "srgb" in ImageCms.getProfileDescription(own).lower():
+            return im
+        return ImageCms.profileToProfile(im, own, ImageCms.createProfile("sRGB"), ImageCms.Intent.RELATIVE_COLORIMETRIC, im.mode, flags=ImageCms.Flags.BLACKPOINTCOMPENSATION)
+    except (ImageCms.PyCMSError, OSError, ValueError):
+        return im
+
+
+def open_photo(p: Path) -> tuple[Image.Image, dict]:
+    """打開一張照片：轉正、換成一般螢幕的顏色，拍攝資訊不留。回傳（畫面, {"exposure": 曝光量, "lens": 哪顆鏡頭}）。有透明度的留著透明度。
+
+    手機常用廣色域存照片，數字直接拿來用，皮膚會變灰一點。
+    """
+    if p.suffix.lower() in HEIC:
+        try:
+            import pi_heif
+        except ImportError:
+            raise SystemExit("讀 HEIC 照片要 pi-heif，這台還沒裝：python host/install.py deps") from None
+        pi_heif.register_heif_opener()
+    with Image.open(p) as im:
+        shot, profile = {"exposure": _exposure(im), "lens": _lens(im)}, im.info.get("icc_profile")
+        im = ImageOps.exif_transpose(im)
+        im = im.convert("RGBA" if im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info else "RGB")
+    if profile:
+        im = _screen(im, profile)
+    im.info = {}
+    return im, shot
+
+
+def _row(label, im: Image.Image, shot: dict) -> dict:
+    return {"from": label, "side": min(im.size), "size": list(im.size), **shot, **measure(im)}
+
+
+def _save(im: Image.Image, to: Path, max_side: int) -> None:
+    if max(im.size) > max_side:
+        k = max_side / max(im.size)
+        im = im.resize((round(im.size[0] * k), round(im.size[1] * k)), Image.LANCZOS)
+    im.save(to, compress_level=3)
+
+
+def workers(files: list[Path]) -> int:
+    """同時處理幾張照片。一張大約要「像素數 × 12 位元組」的主記憶體，最多用掉現在空著的一半。"""
+    big = 0
+    for p in files[:3]:
+        try:
             with Image.open(p) as im:
-                yield p.name, ImageOps.exif_transpose(im).convert("RGB"), _exposure(im)
+                big = max(big, im.size[0] * im.size[1])
+        except Exception:                                                       # 打不開的，等一下會記下來
+            continue
+    spare = locate.spare_memory_gb() or 4
+    return max(1, min(8, os.cpu_count() or 1, int(spare / 2 * 2 ** 30 / (big * 12 or 1))))
+
+
+def album(src: Path, frames: Path, max_side: int, broken: list[str]) -> list[dict]:
+    """資料夾裡的照片每一張都留，好幾張同時做。打不開的不停下來，檔名記在 broken；留下的照檔名排、編號連著。"""
+    files = sorted(p for p in src.iterdir() if p.suffix.lower() in PHOTO)
+
+    def one(i: int, p: Path) -> dict | None:
+        try:
+            im, shot = open_photo(p)
+        except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):          # 沒傳完、壞掉、大得離譜的檔
+            return None
+        im = im.convert("RGB")
+        _save(im, frames / f"t_{i}.png", max_side)
+        return _row(p.name, im, shot)
+
+    with ThreadPoolExecutor(workers(files)) as pool:
+        got = list(pool.map(one, range(len(files)), files))
+    rows = []
+    for i, (p, row) in enumerate(zip(files, got)):
+        if row is None:
+            broken.append(p.name)
+            continue
+        row["file"] = f"f_{len(rows) + 1:04d}.png"
+        os.replace(frames / f"t_{i}.png", frames / row["file"])
+        rows.append(row)
+    return rows
 
 
 def video(src: Path, look: int = LOOK_PER_S):
-    """影片每秒取 look 張，回傳（第幾秒, 畫面, None）。回傳的第一項是每個時間窗該有幾張候選的估計用總數。"""
+    """影片每秒取 look 張，回傳（第幾秒, 畫面, 拍攝資訊）。回傳的第一項是每個時間窗該有幾張候選的估計用總數。"""
     try:
         import cv2
     except ImportError:
@@ -81,24 +172,23 @@ def video(src: Path, look: int = LOOK_PER_S):
         if i % step == 0:
             ok, bgr = cap.retrieve()
             if ok:
-                yield i / fps, Image.fromarray(np.ascontiguousarray(bgr[:, :, ::-1])), None
+                yield i / fps, Image.fromarray(np.ascontiguousarray(bgr[:, :, ::-1])), {"exposure": None, "lens": None}
         i += 1
     cap.release()
 
 
-def scan(src: Path, out: Path, want: int = WANT, max_side: int = 3840) -> list[dict]:
-    """挑畫面存到 out/frames/，回傳每張的量測。影片：每個時間窗留最清楚的一張；照片：每張都留。"""
+def scan(src: Path, out: Path, want: int = WANT, max_side: int = 3840, broken: list[str] | None = None) -> list[dict]:
+    """挑畫面存到 out/frames/，回傳每張的量測。影片：每個時間窗留最清楚的一張；照片：每張都留，打不開的檔名放進 broken。"""
     frames = out / "frames"
     frames.mkdir(parents=True, exist_ok=True)
-    for old in frames.glob("f_*.png"):          # 重跑時清掉上一次挑的
+    for old in [*frames.glob("f_*.png"), *frames.glob("t_*.png")]:          # 重跑時清掉上一次挑的
         old.unlink()
-    if src.is_file():
-        items = video(src)
-        size = max(1, next(items) // want) if want else 1
-    elif src.is_dir():
-        items, size = photos(src), 1
-    else:
+    if src.is_dir():
+        return album(src, frames, max_side, [] if broken is None else broken)
+    if not src.is_file():
         raise SystemExit("找不到：" + src.name)
+    items = video(src)
+    size = max(1, next(items) // want) if want else 1
     rows, best = [], None
 
     def flush():
@@ -107,27 +197,27 @@ def scan(src: Path, out: Path, want: int = WANT, max_side: int = 3840) -> list[d
             return
         row, im = best
         row["file"] = f"f_{len(rows) + 1:04d}.png"
-        if max(im.size) > max_side:
-            k = max_side / max(im.size)
-            im = im.resize((round(im.size[0] * k), round(im.size[1] * k)), Image.LANCZOS)
-        im.save(frames / row["file"], compress_level=3)
+        _save(im, frames / row["file"], max_side)
         rows.append(row)
         best = None
 
-    for k, (label, im, exposure) in enumerate(items):
+    for k, (label, im, shot) in enumerate(items):
         if k % size == 0:
             flush()
-        row = {"from": label, "side": min(im.size), "exposure": exposure, **measure(im)}
+        row = _row(label, im, shot)
         if best is None or row["sharp"] > best[0]["sharp"]:
             best = (row, im)
     flush()
     return rows
 
 
+def _names(names: list[str]) -> str:
+    return "、".join(names[:5]) + (" 等" if len(names) > 5 else "")
+
+
 def _spans(bad: list[dict], is_video: bool) -> str:
     if not is_video:
-        names = [str(r["from"]) for r in bad]
-        return "、".join(names[:5]) + (" 等" if len(names) > 5 else "")
+        return _names([str(r["from"]) for r in bad])
     out, start, last = [], None, None
     for t in sorted(float(r["from"]) for r in bad):
         if start is None:
@@ -171,7 +261,7 @@ def judge(rows: list[dict], is_video: bool) -> dict:
         note.append("畫面太暗，暗的地方會有雜點。光線加強")
     exp = [r["exposure"] for r in keep if r.get("exposure")]
     if len(exp) >= 0.8 * len(keep) and max(exp) > 2 * min(exp):
-        note.append("每張照片的曝光不一樣，同一塊皮膚在不同照片會不同亮。改用手動曝光或鎖定曝光")
+        note.append("每張照片的曝光不一樣，流程會自己拉平。下次拍的時候鎖定曝光，皮膚會更細")
     return {"ok": not retake, "重拍": retake, "注意": note, "用": [r["file"] for r in keep], "拿掉": [r["file"] for r in blurry]}
 
 
@@ -239,8 +329,11 @@ def main(argv=None) -> int:
         rep = saved["角度"] = angles(data)
     else:
         src = Path(a.src)
-        rows = scan(src, data, a.want, a.max_side)
+        broken = []
+        rows = scan(src, data, a.want, a.max_side, broken)
         rep = judge(rows, src.is_file())
+        if broken:
+            rep["注意"].insert(0, f"{len(broken)} 張打不開（{_names(broken)}），沒有用")
         for name in rep["拿掉"]:
             (data / "frames" / name).unlink(missing_ok=True)
         saved = {"畫面": rep, "量測": rows}

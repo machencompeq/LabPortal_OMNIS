@@ -40,6 +40,7 @@ import locate  # noqa: E402
 HOST, PORT = "127.0.0.1", 11439        # 只聽本機。外面一律從通道進來
 BASE = "/m3d"
 STEPS = ["補角度", "挑畫面", "相機位置", "去背", "錨點", "訓練", "裁切", "分段", "比分", "算圖", "疊圖", "成果頁"]     # 跟 run.py 同名、同順序（測試會對）
+TRAIN_STEPS = 10_000          # 流程還沒決定要練幾步時先顯示這個，跟 run.py 的 FEWEST 一樣
 PHOTOS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
 VIDEOS = (".mp4", ".mov", ".m4v")
 PHOTO_MAX, VIDEO_MAX, FILES_MAX = 60 << 20, 1000 << 20, 400          # 一張照片、一支影片最大多大；一次最多幾張
@@ -48,7 +49,7 @@ STAY_S = 90 * 86400                    # 登入一次可以用多久
 TRIES, LOCK_S = 5, 15 * 60             # 打錯幾次鑰匙、鎖多久
 JSON_MAX = 256 << 10
 DESIGN = HERE.parent.parent / "designs" / "omnis-ui" / "source" / "system.css"        # 樣式直接用設計稿那一份，不另外抄
-PAGES = {"": ("web.html", "text/html; charset=utf-8"), "web.js": ("web.js", "text/javascript; charset=utf-8"), "m3d.css": ("web.css", "text/css; charset=utf-8")}
+PAGES = {"": ("web.html", "text/html; charset=utf-8"), "web.js": ("web.js", "text/javascript; charset=utf-8"), "live.js": ("live.js", "text/javascript; charset=utf-8"), "m3d.css": ("web.css", "text/css; charset=utf-8")}
 CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 CSP_RESULT = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"      # 成果頁是一個檔案，程式寫在裡面
 
@@ -63,6 +64,15 @@ class Bad(Exception):
 
 def free_bytes(p: Path) -> int:
     return shutil.disk_usage(p).free
+
+
+def read_job(f: Path) -> dict:
+    """讀一件工作的紀錄。Windows 上正好在換檔的那一瞬間讀不到，等一下再讀。"""
+    for k in range(10):
+        with contextlib.suppress(PermissionError):
+            return json.loads(f.read_text(encoding="utf-8"))
+        time.sleep(0.01 * (k + 1))
+    return json.loads(f.read_text(encoding="utf-8"))
 
 
 def alive(pid: int) -> bool:
@@ -159,6 +169,7 @@ OPTIONS = {
     "blender": ("--blender-mode", _one_of("live", "background")), "keep_open": ("--keep-open", _yes), "engine": ("--engine", _one_of("eevee", "cycles")),
     "samples": ("--samples", _between(8, 1024)), "turntable": ("--turntable", _between(12, 180)), "turn_width": ("--turn-width", _between(400, 3000)),
     "width": ("--width", _between(400, 4000)), "views": ("--views", _between(1, 40)), "overlay_side": ("--overlay-side", _between(400, 3840)),
+    "gen_views": ("--gen-views", _between(16, 96)), "gen_minutes": ("--gen-minutes", _between(5, 55)), "gen_vram": ("--gen-vram-mib", _between(1000, 16_000)),
     "strict": ("--strict", _yes), "force": ("--force", _yes), "wait": ("--wait", _between(0, 86_400)), "director": ("--director", _one_of("off", "local")),
 }
 
@@ -197,7 +208,7 @@ def _say(name: str, r: dict) -> tuple[str, str]:
     kind = (r.get("設定") or {}).get("來源")
     v = r.get({"挑畫面": "畫面", "相機位置": "角度"}.get(name, name))
     if name == "補角度":
-        return (f"{v['照片']} 張照片補出 {v['補了幾張']} 張環繞畫面", "") if isinstance(v, dict) else ("這次不用：來源本身就繞了一圈", "skip") if v else ("", "")
+        return (f"{v['照片']} 張照片補出 {v['補了幾張']} 張環繞畫面" + (f"。沒畫成的角度：{'、'.join(m['哪裡'] for m in v['沒畫成'])}" if v.get("沒畫成") else ""), "") if isinstance(v, dict) else ("這次不用：來源本身就繞了一圈", "skip") if v else ("", "")
     if name == "錨點" and not v:
         return "這次不用：沒有另外給真照片", "skip"
     if name == "分段" and isinstance(v, str):
@@ -208,11 +219,13 @@ def _say(name: str, r: dict) -> tuple[str, str]:
         n = (r.get("設定") or {}).get("張數")
         return (f"{n} 張留下 {v['留下']} 張" if kind == "繞拍" and n else f"挑出 {v['留下']} 張") + "".join("。" + t for t in v.get("注意") or []), ""
     if name == "相機位置":
-        return f"{v.get('畫面')} 張裡 {v.get('算得出位置')} 張算得出位置，繞一圈最大的缺口 {v.get('最大缺口')}°", ""
+        light = r.get("曝光") or {}
+        return f"{v.get('畫面')} 張裡 {v.get('算得出位置')} 張算得出位置，繞一圈最大的缺口 {v.get('最大缺口')}°" + (f"。{v['鏡頭']} 種鏡頭或拍法，分開校正" if v.get("鏡頭") else "") + (f"。曝光差最多 {light['差最多_%']}%，已經拉平" if light.get("做") else ""), ""
     if name == "去背":
-        return ("背景拿掉了", "") if v == "做了" else ("這次不用：還沒裝去背模型，背景靠裁切拿掉", "skip")
+        return ("背景拿掉了", "") if v == "做了" else (f"這次不用：{v[v.find('（') + 1:].rstrip('）')}，背景靠裁切拿掉", "skip")
     if name == "錨點":
-        return f"{v.get('照片')} 張真照片都對到同一個取景的那一格", ""
+        rest = v.get("沒用上")
+        return f"{v.get('照片')} 張真照片{'' if rest else '都'}對到同一個取景的那一格" + (f"。另外 {rest} 張姿勢或衣服不一樣，只當參考" if rest else ""), ""
     if name == "訓練":
         low = "；".join(f"{d['解析度']} {'借不到顯存' if '佔著' in d['原因'] else '裝不下'}" for d in v.get("降級") or [])
         return f"{v['步數']:,} 步，解析度 {v['解析度']}" + (f"。{low}，自己降了級" if low else ""), ""
@@ -232,7 +245,8 @@ def _say(name: str, r: dict) -> tuple[str, str]:
     if name == "比分":
         return f"平均 {v['平均_dB']} dB" + (f"，最差的一張 {v['最差_dB']} dB" if v.get("最差_dB") is not None else ""), ""
     if name == "算圖":
-        return (f"特寫 1 張；{'、'.join(v['轉盤'])}各 {v['每圈張數']} 張", "") if isinstance(v, dict) else (str(v), "")
+        quick = r.get("即時")
+        return (f"特寫 1 張；{'、'.join(v['轉盤'])}各 {v['每圈張數']} 張" if isinstance(v, dict) else str(v)) + (f"。即時看的有 {quick['點'] / 1e4:.0f} 萬個點" if isinstance(quick, dict) else ""), ""
     if name == "疊圖":
         return (f"{v['張數']} 張裡 {v['過關']} 張過關", "fail" if v["過關"] < v["張數"] else "") if isinstance(v, dict) else (str(v), "")
     return "寫好了", ""
@@ -293,7 +307,7 @@ class App:
         return self.root / jid
 
     def load(self, jid: str) -> dict:
-        return json.loads((self.folder(jid) / "job.json").read_text(encoding="utf-8"))
+        return read_job(self.folder(jid) / "job.json")
 
     def save(self, j: dict) -> None:
         f = self.root / j["id"] / "job.json"
@@ -311,7 +325,7 @@ class App:
         out = []
         for f in self.root.glob("*/job.json"):
             with contextlib.suppress(OSError, ValueError):
-                out.append(json.loads(f.read_text(encoding="utf-8")))
+                out.append(read_job(f))
         return sorted(out, key=lambda j: j["made"])
 
     # 上傳
@@ -501,6 +515,8 @@ class App:
         out = {"steps": describe(rep, done, now, fail), "at": len(done) + (1 if now else 0), "report": rep}
         if now:                                         # 這一步做了多久：從上一步寫完紀錄（或這次開始）算起
             out["steps"][STEPS.index(now)]["time"] = clock(max(0, time.time() - max(noted, j["began"])))
+        if now == "補角度" and len(j["files"]):
+            out["steps"][0]["text"] = self._filling(w, j)
         if now == "訓練":
             out["training"] = self._training(w, j, rep)
             t = out["training"]
@@ -508,13 +524,24 @@ class App:
             row["text"] = (f"第 {t['step']:,} 步，共 {t['steps']:,} 步。" if t["step"] else "") + (f"解析度 {t['resolution']}" if t.get("resolution") else "等顯卡") + (f"：{'、'.join(map(str, t['tried']))} 裝不下，自己降了級" if t.get("tried") else "")
         return out
 
+    def _filling(self, w: Path, j: dict) -> str:
+        """補角度做到哪裡。生成工具每做完一段會在 gen.log 寫一行「進度 幾/幾 做什麼」。"""
+        text = f"請生成工具從 {len(j['files'])} 張照片補出 {j['settings'].get('gen_views', 48)} 張環繞畫面。"
+        with contextlib.suppress(OSError):
+            if (w / "gen.log").stat().st_mtime >= j["began"]:
+                got = re.findall(r"^進度 (\d+)/(\d+) (.{1,40})$", (w / "gen.log").read_text(encoding="utf-8", errors="replace"), re.M)
+                if got:
+                    return text + f"第 {got[-1][0]} 段，共 {got[-1][1]} 段：{got[-1][2]}"
+        return text + "等顯卡"
+
     def _training(self, w: Path, j: dict, rep: dict) -> dict:
         """訓練到第幾步。訓練工具只有每隔幾千步存檔時才知道，中間照目前的速度推。"""
-        steps = int((rep.get("設定") or {}).get("步數") or j["settings"].get("steps") or 30000)
+        steps = int(j["settings"].get("steps") or TRAIN_STEPS)
         out = {"step": 0, "steps": steps, "percent": 0}
         with contextlib.suppress(OSError, ValueError, KeyError, IndexError):
             note = w / "out" / "rung.json"
             r = json.loads(note.read_text(encoding="utf-8"))
+            out["steps"] = steps = r.get("步數") or steps
             out.update(resolution=r["rung"][0], tried=[t["解析度"] for t in r.get("tried", [])])
             saves = sorted((int(re.sub(r"\D", "", f.stem)), f.stat().st_mtime) for f in (w / "out").glob("export_*.ply"))
             began = note.stat().st_mtime
@@ -542,7 +569,7 @@ class App:
         d = self.root / jid
         w = d / "work"
         out = {**self.brief(j, L), "settings": j["settings"], "files": [{"name": f["name"], "size": f["size"]} for f in j["files"]], "missing": self.missing(j) if j["state"] == "uploading" else [], "gpu": self.gate(),
-               "report": self.progress(j)["report"], "began": j.get("began"), "ended": j.get("ended"), "views": [], "overlays": [], "pairs": [], "downloads": [], "names": {},
+               "report": self.progress(j)["report"], "began": j.get("began"), "ended": j.get("ended"), "views": [], "overlays": [], "pairs": [], "downloads": [], "names": {}, "live": 0,
                "versions": [{"id": o["id"], "version": o["version"], "made": o["made"], "state": o["state"], "count": len(o["files"]), "bytes": self.size_of(o)} for o in reversed(L) if o["name"] == j["name"]]}
         with contextlib.suppress(OSError, ValueError):
             for v in json.loads((w / "out" / "render" / "views.json").read_text(encoding="utf-8")):
@@ -550,6 +577,8 @@ class App:
                 if shots:
                     ring = w / "out" / "render" / v["資料夾"]
                     out["views"].append({"name": v["名稱"], "folder": v["資料夾"], "shots": shots, "small": all((ring / "s" / n).is_file() for n in shots)})      # small：有小張的，轉的時候用
+        with contextlib.suppress(OSError):
+            out["live"] = int((w / "out" / "live" / "live.json").stat().st_mtime)               # 即時看的小檔是哪一次做的；0 是沒有
         with contextlib.suppress(OSError, ValueError):
             for g in json.loads((w / "out" / "overlay" / "index.json").read_text(encoding="utf-8")):
                 o = json.loads((w / "out" / "overlay" / g["代號"] / "overlay.json").read_text(encoding="utf-8"))
@@ -584,7 +613,8 @@ class App:
         used = sum(self.size_of(j) for j in L)
         photos = sum(f["size"] for j in L for f in j["files"])
         has = lambda name: bool(locate.tool(name, self.root.parent))  # noqa: E731
-        return {"few_photos": has("generator") or bool(os.environ.get("OMNIS_M3D_GENERATOR")), "matte": has("matte"), "jobs": [self.brief(j, L) for j in reversed(L)], "bytes": used, "photo_bytes": photos, "free_bytes": free_bytes(self.root), "gpu": self.gate()}
+        few = has("generator") or bool(os.environ.get("OMNIS_M3D_GENERATOR")) or locate.few(self.root.parent) is not None
+        return {"few_photos": few, "matte": has("matte"), "jobs": [self.brief(j, L) for j in reversed(L)], "bytes": used, "photo_bytes": photos, "free_bytes": free_bytes(self.root), "gpu": self.gate()}
 
     def result(self, jid: str, rest: str) -> Path:
         """成果檔。只給 work/out/ 裡面的檔案，走不出去。"""
@@ -731,7 +761,8 @@ class Handler(BaseHTTPRequestHandler):
         if p[0] == "files" and m in ("GET", "HEAD") and len(p) > 2:
             f = app.result(p[1], "/".join(p[2:]))
             page = f.suffix == ".html"
-            h = {"Cache-Control": "private, no-cache" if page else "private, max-age=3600", "Content-Security-Policy": CSP_RESULT if page else CSP}
+            fixed = p[2:4] == ["out", "live"] and "?v=" in self.path                             # 即時看的小檔有 30 MB，網址帶著版本，同一版不用再抓
+            h = {"Cache-Control": "private, no-cache" if page else "private, max-age=31536000, immutable" if fixed else "private, max-age=3600", "Content-Security-Policy": CSP_RESULT if page else CSP}
             if f.suffix == ".ply":
                 h["Content-Disposition"] = "attachment; filename*=UTF-8''" + urllib.parse.quote(app.load(p[1])["name"] + ".ply")
             return self.send_file(f, "text/html; charset=utf-8" if page else mimetypes.guess_type(f.name)[0] or "application/octet-stream", h)
@@ -791,7 +822,7 @@ def bring(data: Path, src: Path, name: str) -> str:
         jid = time.strftime("%Y%m%d") + "-" + secrets.token_hex(6)
         d = app.root / jid
         (d / "input").mkdir(parents=True)
-        shutil.copytree(src, d / "work", ignore=shutil.ignore_patterns("frames", "undistorted", "train", "export_*.ply", "eval_*", "colmap", "target", "input"))
+        shutil.copytree(src, d / "work", ignore=shutil.ignore_patterns("frames", "undistorted", "train", "tiles", "export_*.ply", "eval_*", "colmap", "target", "input"))
         s = rep.get("設定") or {}
         app.save({"id": jid, "name": name, "made": time.time(), "state": "done", "files": [], "settings": {"body": s.get("身體", "全身")}, "version": 1 + max((o["version"] for o in app.jobs() if o["name"] == name), default=0),
                   "why": "", "redo": "", "queued": 0})

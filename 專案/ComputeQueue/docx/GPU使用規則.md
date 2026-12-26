@@ -47,6 +47,13 @@
 
 - 只從官方來源下載：Ollama 官方 library；Hugging Face 只用原作者組織（例如 `Qwen/`、`openai/`、`google/`），不用第三方轉存。
 - 權重只收 `safetensors`、GGUF、CTranslate2 的 `model.bin`（純權重格式）。不收 PyTorch 的 `pytorch_model.bin`、`.pt`、`.pkl` 這類 pickle 格式，它們載入時可以執行程式。
+- **例外：先洗乾淨再用**（負責人 2026-12-26 核准，以品質為主）。品質最好的模型只有 `.pth`、`.pt`、`.pkl`、`.task` 時，照下面做才能用：
+  1. 只從官方來源下載，固定版本，記下每個檔案的 sha256。
+  2. 在隔離的環境（另一個 venv、不連網、不碰正式資料）讀一次，只讀數字：`.pth`、`.pt` 用 `torch.load(..., weights_only=True)`；人體模型的 `.pkl` 只取出陣列，不載入它要的類別。讀不出來（一定要執行檔案裡的程式）就不用。
+  3. 轉成 `safetensors` 或 `npz`，正式流程只載入轉好的檔案。原檔不放進正式流程的資料夾。
+  4. 在第 5 節寫下模型名稱、來源、版本、原檔和轉好的檔案的 sha256、授權。
+  - 研究用的程式（GitHub 上論文附的程式）同樣固定 commit、先讀過再跑、裝在自己的 venv，執行時離線。
+- 只限非商用研究的授權：負責人已同意 Sapiens2、Qwen-Image-2.1-Turbo，以及 2026-12-26 同意的 FLAME、SMPL-X、MANO。用在這個實驗室的研究與教學，不拿去賣、不給外部商用。
 - 不開 `trust_remote_code`。模型 repo 裡如果有 `.py` 檔就不用。
 - 固定版本：Hugging Face 用 commit 編號，Ollama 用明確 tag。換版要重新檢查。
 - 執行時離線：設 `HF_HUB_OFFLINE=1`，Ollama 只聽 `127.0.0.1`。模型執行時不得連網。
@@ -65,6 +72,7 @@
 | Whisper large-v3-turbo | VoxLink 備援（LLM 佔用 GPU 時用 CPU 跑） | `mobiuslabsgmbh/faster-whisper-large-v3-turbo` | CPU |
 | Z-Image-Turbo | 生圖（文字生圖，中英文字都能畫） | `Tongyi-MAI/Z-Image-Turbo` @ `f332072aa78be7aecdf3ee76d5c247082da564a6`，Apache-2.0，diffusers，只收 safetensors | 實測峰值 14409 MiB（1024×1024，text encoder 7877 MiB 先載先卸）；申報 14500 MiB。一張約 24 秒 |
 | RealVisXL V5.0 ＋ skin texture LoRA | 生圖第二模型（寫實人像，Portal 生圖選項選「RealVisXL」） | `SG161222/RealVisXL_V5.0` @ `ac93e0dda1f6d448cae19bbfab8c5e720a5e48bc`（第三方微調，openrail++）；LoRA `MarkBW/detailed-skin-xl` @ `3607d12a452704be904d43d6d751f3848d2f5f7a`。**2026-12-17 負責人核准例外**：第三方權重，只收 safetensors、固定 commit、離線載入、載入前檢查無 pickle／.py | 實測峰值：文字生圖 11569 MiB、圖生圖 11150 MiB（896×1152，VAE 分塊）；申報 12000 MiB，程式以 `set_per_process_memory_fraction` 設硬上限，超過直接 OOM，不溢出到系統記憶體。文字生圖約 17 秒、圖生圖約 9–13 秒（30 步 × 重繪幅度） |
+| Grounding DINO tiny＋SAM 2.1 tiny＋ViTMatte small | 3D 建模的去背（找人、粗的範圍、細到頭髮的透明度） | `IDEA-Research/grounding-dino-tiny` @ `a2bb814dd30d776dcf7e30523b00659f4f141c71`、`facebook/sam2.1-hiera-tiny` @ `de431c4043854a71d8101e17995dfe596bf101a5`、`hustvl/vitmatte-small-composition-1k` @ `6a58ad7646403c1df626fbd746900aec7361ea1d`，都是 Apache-2.0，只收 safetensors，transformers 內建、不帶程式碼 | 實測峰值 5,730 MiB（三個一起載）；申報 6,000 MiB。50 張約 60 到 80 秒 |
 | Whisper small | VoxLink 即時預覽 | `Systran/faster-whisper-small` | CPU |
 
 新增模型要先照第 4 節檢查，再加進這張表。

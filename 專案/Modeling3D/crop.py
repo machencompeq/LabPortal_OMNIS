@@ -9,7 +9,7 @@
 2. 特別大的一團拿掉（通常是糊成一片的背景）。
 3. 跟最大那一塊沒有連在一起的拿掉（飄在空中的雜點）。
 
-只刪點，不改留下來的點，所以顏色和細節跟訓練出來的一樣。
+留下來的點只改大小，把訓練工具畫圖時多抹開的那一圈寫進去（spread）。顏色、位置、不透明度都不動。
 擺正要用的旋轉寫在 subject.json，由 blender_build.py 套用：頭頂朝上，第一張畫面的方向當正面。
 """
 from __future__ import annotations
@@ -34,6 +34,9 @@ MATTE_SIDE = 384    # 判斷用的去背圖縮到長邊這麼大就夠了
 BLOB = 0.25         # 一顆的大小超過主體半徑的這個比例，算背景糊成的一團
 SOLID = 0.3         # 不透明度超過這個值的點，才拿來判斷連不連在一起
 GRID = 64           # 判斷連不連在一起時，最長邊切成幾格
+BLUR = 0.3          # 訓練工具（Brush 0.3.0）畫每一顆點時，在畫面上固定多抹開這麼多平方像素
+FINEST = 0.1        # 一個像素有多大：看得到這個點的畫面有遠有近，照最細的這一成算
+SPOTS = 200         # 算一個像素有多大時，最長邊切成幾格，同一格的點一起算
 
 
 def read_ply(path: Path):
@@ -52,6 +55,27 @@ def read_ply(path: Path):
     n = int(next(s for s in lines if s.startswith("element vertex")).split()[-1])
     dtype = np.dtype([(s.split()[2], TYPES[s.split()[1]]) for s in lines if s.startswith("property ")])
     return lines, np.fromfile(path, dtype=dtype, count=n, offset=at)
+
+
+def extent(xyz: np.ndarray, rotation) -> tuple[np.ndarray, np.ndarray]:
+    """人擺正（rotation）之後佔的範圍：最小角、最大角。上下各去掉千分之五，飄在外面的幾顆點不算。
+
+    人多大、在場景裡站哪裡、臉的取景，都要用這一個算，各算各的就會對不起來。
+    要先把每個點擺正再量：相機算出來的世界是歪的，量歪的外框再轉正會大一倍（2026-12-25 整輪實跑抓到）。
+    """
+    stood = np.asarray(xyz, np.float64) @ np.asarray(rotation, np.float64).T
+    return np.percentile(stood, 0.5, axis=0), np.percentile(stood, 99.5, axis=0)
+
+
+def count(path: Path) -> int:
+    """這個模型有幾個點。只讀檔頭。"""
+    with open(path, "rb") as f:
+        for line in f:
+            if line.startswith(b"element vertex"):
+                return int(line.split()[-1])
+            if line.startswith(b"end_header"):
+                break
+    raise ValueError("這不是 .ply 檔")
 
 
 def write_ply(path: Path, lines: list[str], data: np.ndarray) -> None:
@@ -118,6 +142,35 @@ def on_body_share(xyz: np.ndarray, images: list[dict], cams: dict, alpha: dict[s
         seen += inside
         on[inside] += a[row, col] > SOFT
     return on / np.maximum(seen, 1), seen
+
+
+def pixel(xyz: np.ndarray, images: list[dict], cams: dict) -> np.ndarray:
+    """訓練用的畫面上，每個點那裡的一個像素有多大（重建的單位）。沒有畫面拍得到的是 0。"""
+    lo = xyz.min(0)
+    cell = max(float((xyz.max(0) - lo).max()) / SPOTS, 1e-9)
+    spots, which = np.unique(np.floor((xyz - lo) / cell).astype(np.int32), axis=0, return_inverse=True)
+    spots = ((spots + 0.5) * cell + lo).astype(np.float32)
+    size = np.full((len(images), len(spots)), np.inf, np.float32)
+    for row, im in zip(size, images):
+        c = cams[im["camera_id"]]
+        inside = _project(spots, im, c)[2]
+        row[inside] = (spots[inside] @ C.rotation(im["q"])[2].astype(np.float32) + float(im["t"][2])) / c["fy"]
+    size.sort(axis=0)
+    n = np.isfinite(size).sum(0)
+    fine = size[(FINEST * np.maximum(n - 1, 0)).astype(int), np.arange(len(spots))]
+    return np.where(n > 0, fine, 0)[which.ravel()]
+
+
+def spread(pts: np.ndarray, px: np.ndarray) -> np.ndarray:
+    """把訓練工具多抹開的那一圈寫進每個點的大小。
+
+    它學的時候每顆點都多抹開 BLUR 平方像素，細紋是照那個樣子學出來的；Blender 和網頁不會多抹，照原樣畫的話小顆的點就縮成一粒一粒，
+    底下的顏色透出來，針織的紋路變成斑。2026-12-26 用同一台相機比訓練工具自己算的圖：照原樣是 30 dB，寫進去之後是 56 dB。
+    """
+    out = pts.copy()
+    for k in ("scale_0", "scale_1", "scale_2"):
+        out[k] = 0.5 * np.log(np.exp(2 * pts[k].astype(np.float64)) + BLUR * px.astype(np.float64) ** 2)
+    return out
 
 
 def far_half(images: list[dict]) -> list[dict]:
@@ -202,11 +255,11 @@ def crop(data: Path, source: Path | None = None, seen: float = SEEN, blob: float
     keep &= main_body(xyz, keep & (opaque >= SOLID), grid)
     if keep.sum() < 10:
         raise SystemExit("裁完幾乎沒有東西留下。先看訓練出來的模型對不對")
-    kept = pts[keep]
-    write_ply(out / "subject.ply", lines, kept)
+    pieces = C.find_sparse(data / "tiles")                                   # 真正拿去學的是切好的小塊：畫面大的先縮小過，像素比原圖大
+    learned = (C.read_images(pieces), C.read_cameras(pieces)) if pieces else (images, cams)
+    write_ply(out / "subject.ply", lines, spread(pts[keep], pixel(xyz[keep], *learned)))
     R = upright(o)
-    stood = xyz[keep] @ R.T.astype(np.float32)
-    lo, hi = np.percentile(stood, 0.5, axis=0), np.percentile(stood, 99.5, axis=0)
+    lo, hi = extent(xyz[keep], R)
     info = {"來源": source.name, "全部": int(len(pts)), "留下": int(keep.sum()), "判斷依據": how,
             "拿掉": {"不在拍攝範圍": int((~in_view).sum()), "太大一團": int((in_view & ~small).sum()), "沒連在一起": int((in_view & small).sum() - keep.sum())},
             "rotation": [[round(float(v), 6) for v in row] for row in R], "size": [round(float(v), 5) for v in hi - lo]}

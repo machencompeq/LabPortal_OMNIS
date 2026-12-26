@@ -250,6 +250,7 @@ def apply(action: str, argv: list[str], stopped: str | None, report: dict, steps
         lower = [r for r in STEP_DOWN if r < used]
         return _set(_set(argv, "--max-resolution", str(lower[0])), "--redo", "訓練") if lower else None
     if action == "多訓練一些":
+        steps = steps or (report.get("訓練") or {}).get("步數") or 10_000                  # 步數是自動的：照上次真的跑了幾步
         return _set(_set(argv, "--steps", str(int(steps * 1.5))), "--redo", "訓練")
     if action == "重新去背":
         return _set(argv, "--redo", "去背")

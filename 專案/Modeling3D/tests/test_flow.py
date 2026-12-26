@@ -1,4 +1,5 @@
 """流程的入口（來源怎麼分）、照片路、借顯卡、開著視窗的 Blender、卡住時的交接、成果頁。工具都換成假的，不需要顯卡、不開 Blender。"""
+import argparse
 import contextlib
 import io
 import json
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -56,7 +58,7 @@ class Flow(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.d = Path(self.tmp.name)
-        self.trained, self.built, self.viewed, self.leased, self.studios = [], [], [], [], []
+        self.trained, self.built, self.viewed, self.leased, self.studios, self.instant = [], [], [], [], [], []
         self.train_codes = [0]
         ring = toy.ring(24, elevations=(0,))
         for i, v in enumerate(ring):
@@ -88,7 +90,7 @@ class Flow(unittest.TestCase):
             return code
         toy.splat(w / "out" / "export_3000.ply", people=self.people)
         (w / "out" / "eval_3000").mkdir(exist_ok=True)
-        for f in sorted((w / "train" / "images").glob("*.png"))[::8]:              # 跟訓練工具一樣：照檔名排，每 8 張留 1 張
+        for f in sorted((w / argv[argv.index("--data") + 1] / "images").glob("*.png"))[::8]:              # 跟訓練工具一樣：照檔名排，每 8 塊留 1 塊
             shutil.copyfile(f, w / "out" / "eval_3000" / f.name)
         (w / "out" / "stats.json").write_text(json.dumps({"seconds": 600.0, "vram_peak_mib": 13000, "exit": 0, "stopped": "", "last_export": 3000}), encoding="utf-8")
         return 0
@@ -105,6 +107,7 @@ class Flow(unittest.TestCase):
         for n in names:
             shutil.copyfile(out.parents[3] / "train" / "images" / n, out / (Path(n).stem + ".png"))
         self.viewed.append(names)
+        self.view_args = argv
         return ""
 
     def go(self, *args, lease=None):
@@ -112,7 +115,11 @@ class Flow(unittest.TestCase):
         def lease_fn(job, need, wait, project=""):
             self.leased.append((job, need))
             yield {"ok": True} if lease is None else lease
-        with mock.patch.object(U.train, "main", self.train), mock.patch.object(U.planner, "build", self.build), mock.patch.object(U.blender_live, "run_script", self.views):
+        @contextlib.contextmanager
+        def live(a, w, rep):
+            self.instant.append((w / "out" / "subject.ply").is_file())
+            yield
+        with mock.patch.object(U.train, "main", self.train), mock.patch.object(U.planner, "build", self.build), mock.patch.object(U.blender_live, "run_script", self.views), mock.patch.object(U, "live_files", live):
             return quiet(U.main, [*map(str, args), "--out", str(self.d / "w"), "--brush", "brush", "--home", str(self.d / "home"), "--blender-mode", "background"], lease_fn=lease_fn)
 
 
@@ -127,6 +134,9 @@ class Sources(Flow):
         self.assertEqual(U.sources([self.d / "很多"], "照片")[0], "照片")                     # 可以自己指定
         self.assertEqual(U.sources([self.d / "正面.png", self.d / "正面.png"], "繞拍")[0], "繞拍")
         self.assertEqual(U.sources([self.d / "片.MP4"]), ("影片", [(self.d / "片.MP4").resolve()]))
+        for n in ("IMG_1.HEIC", "IMG_2.heif"):                                                # iPhone 和有些 Android 預設存這種
+            (self.d / n).write_bytes(toy.PHONE)
+            self.assertEqual(U.sources([self.d / n]), ("照片", [(self.d / n).resolve()]))
         kind, files = U.sources([self.d / "正面.png", self.d / "很多"])                       # 檔案和資料夾可以混著給
         self.assertEqual((kind, len(files)), ("繞拍", 22))
         for bad, said in (([self.d / "沒有"], "找不到來源"), ([self.d / "筆記.txt"], "看不懂這個來源"), ([self.d / "片.MP4", self.d / "正面.png"], "看不懂這個來源")):
@@ -168,6 +178,7 @@ class PhotoRoute(Flow):
         self.assertEqual(self.viewed, [["anchor_0.png"]])                                        # 疊圖只拿真照片當標準，補出來的畫面不算
         self.assertEqual((rep["疊圖"]["張數"], rep["疊圖"]["過關"]), (1, 1))
         self.assertEqual([n for n, _ in self.built], ["close", "turn", "turn_face"])             # 半身：特寫、半身一圈、臉一圈
+        self.assertEqual(self.instant, [True])
         page = (w / "out" / "成果.html").read_text(encoding="utf-8")
         self.assertIn("從 1 張照片補出 24 張環繞畫面", page)
         self.assertNotIn("http", page)                                                           # 成果頁不連網路
@@ -192,9 +203,39 @@ class PhotoRoute(Flow):
         views = {v["name"]: v for v in C.read_images(w / "train" / "sparse" / "0")}
         self.assertEqual(len(views), 24 + 16)
         self.assertEqual((views["anchor1_3.png"]["q"], views["anchor_3.png"]["q"]), (views["0006.png"]["q"], views["0000.png"]["q"]))
-        held = sorted(f.name for f in (w / "out" / "eval_3000").glob("anchor*.png"))             # 每張真照片剛好各留一份不學
-        self.assertEqual(held, ["anchor1_0.png", "anchor_0.png"])
+        of = U.tiles.read(w / "tiles")
+        held = sorted(of[f.name]["畫面"].split("_")[0] for f in (w / "out" / "eval_3000").glob("*.png") if C.is_anchor(of[f.name]["畫面"]))
+        self.assertEqual(held, ["anchor", "anchor1"])                                            # 每張真照片剛好各留一份不學
         self.assertEqual((rep["比分"]["張數"], rep["錨點"]["拿去學的份數"], self.viewed), (5, 7, [["anchor1_0.png", "anchor_0.png"]]))
+
+    def test_what_the_generator_could_not_draw_is_told_and_its_picture_is_shown(self):
+        (self.d / "gen.py").write_text(GEN + '\nPath(a.out, "missed.json").write_text(json.dumps([{"where": "左後方 135 度", "why": "輪廓不合"}]), encoding="utf-8")\nshutil.copyfile(Path(a.photos, "p00.png"), Path(a.out, "sheet.jpg"))\n', encoding="utf-8")
+        code, said = self.go(self.d / "正面.png", "--generator", self.d / "gen.py", "--body", "半身")
+        self.assertEqual(code, 0, said)
+        w = self.d / "w"
+        rep = json.loads((w / "report.json").read_text(encoding="utf-8"))["補角度"]
+        self.assertEqual((rep["沒畫成"], rep["並排"]), ([{"哪裡": "左後方 135 度", "原因": "輪廓不合"}], "gen/sheet.jpg"))
+        self.assertEqual((w / "out" / "gen" / "sheet.jpg").read_bytes(), (w / "gen" / "sheet.jpg").read_bytes())
+        shutil.rmtree(w / "gen")                                                                 # 換一次重做、生成工具什麼都沒交代：舊的圖不能留著
+        self.assertEqual((U.drawn(w), (w / "out" / "gen" / "sheet.jpg").exists()), ({}, False))
+
+    def test_a_photo_the_generator_only_used_as_a_reference_is_not_put_on_a_frame(self):
+        (self.d / "gen.py").write_text(GEN + '\nPath(a.out, "anchors.json").write_text(json.dumps([{"photo": "p00.png", "frame": "0000.png"}, {"photo": "p01.png", "frame": None, "why": "姿勢不一樣"}]), encoding="utf-8")\n', encoding="utf-8")
+        code, said = self.go(self.d / "正面.png", self.photo(6, "側面.png"), "--generator", self.d / "gen.py", "--body", "半身")
+        self.assertEqual(code, 0, said)
+        rep = json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual((rep["錨點"]["照片"], rep["錨點"]["沒用上"], [r["對上的畫面"] for r in rep["錨點"]["每張"]]), (1, 1, ["0000.png"]))      # 第二張明明跟 0006 一模一樣，生成工具說只當參考就不放
+
+    def test_the_built_in_generator_is_used_once_its_models_are_there(self):
+        with self.assertRaisesRegex(U.Stop, "--with-few"):
+            U.generator(mock.Mock(generator=None, home=self.d / "home"))
+        have = lambda *names: mock.patch.object(U.locate, "tool", lambda name, home=None: name if name in names else None)                       # noqa: E731
+        with mock.patch.object(U.locate, "torch_python", lambda: "py"):
+            for names in ((), ("few",), ("matte",)):                                             # 少一樣模型就不能用
+                with have(*names):
+                    self.assertIsNone(U.locate.few(self.d))
+            with have("few", "matte"):
+                self.assertEqual(U.generator(mock.Mock(generator=None, home=self.d)), ["py", str(Path(U.__file__).with_name("few.py"))])
 
     def test_without_a_generator_it_stops_plainly_and_leaves_a_handoff_note(self):
         code, said = self.go(self.d / "正面.png")
@@ -228,6 +269,7 @@ class PhotoRoute(Flow):
         code, said = self.go(self.d / "正面.png", "--generator", self.d / "gen.py", "--gen-vram-mib", "0")
         self.assertEqual(code, 0, said)
         self.assertEqual(self.leased, [])                                                        # 沒有 Blender、訓練是假的：整條都沒借
+        self.assertEqual(self.instant, [True])                                                   # 即時看的小檔不用 Blender，也不用顯卡
 
 
 class Head(Flow):
@@ -257,7 +299,6 @@ class Head(Flow):
         self.assertEqual(code, 0, said)
         w = self.d / "w"
         self.assertEqual([Path(t[0]).name for t in self.trained], ["w", "head"])                 # 整個人一次、頭一次
-        self.assertEqual(["--dense" in t for t in self.trained], [False, True])                  # 頭要最細：點長得快一點
         rep = json.loads((w / "report.json").read_text(encoding="utf-8"))["分段"]["頭"]
         self.assertEqual((rep["做"], rep["近拍"]), (True, 24))
         self.assertGreater(rep["接回去"]["頭"], 100)
@@ -271,6 +312,116 @@ class Head(Flow):
         self.assertEqual((code, len(crop.read_ply(w / "out" / "body.ply")[1])), (0, body), said)
         self.assertEqual(len(crop.read_ply(w / "out" / "subject.ply")[1]), whole)
 
+    def test_how_many_steps_the_person_and_the_head_take(self):
+        """點長得密的時候練得快：10,000 步皮膚的細紋理就有原圖的 84%（照片自己是 96%；2026-12-25）。整個人要多練幾步時，頭不用跟著加。"""
+        for more, want in (((), [10000, 10000]), (("--steps", "30000"), [30000, 10000]), (("--steps", "4000"), [4000, 4000]), (("--part-steps", "16000"), [10000, 16000])):
+            self.trained = []
+            shutil.rmtree(self.d / "w", ignore_errors=True)
+            code, said = self.run_it("--body", "半身", *more)
+            self.assertEqual(code, 0, said)
+            self.assertEqual([int(t[t.index("--steps") + 1]) for t in self.trained], want, more)
+
+    def cut(self, argv, lease_fn=None):
+        """假的去背：第幾次叫就加上 256 減幾的不透明度，看得出每一張是哪一次做的。"""
+        self.cuts.append([str(v) for v in argv])
+        code = self.cut_codes[min(len(self.cuts), len(self.cut_codes)) - 1]
+        if code:
+            return code
+        Path(argv[1]).mkdir(parents=True, exist_ok=True)
+        for f in Path(argv[0]).glob("*.png"):
+            with Image.open(f) as im:
+                im = im.convert("RGB")
+            im.putalpha(256 - len(self.cuts))
+            im.save(Path(argv[1]) / f.name)
+        return 0
+
+    def with_matte(self, *codes, more=()):
+        self.cuts, self.cut_codes = [], list(codes) or [0]
+        with mock.patch.object(U.matte, "main", self.cut):
+            return self.run_it("--body", "半身", "--matte", "m.safetensors", *more)
+
+    def alphas(self, folder: Path) -> set:
+        got = set()
+        for f in folder.glob("*.png"):
+            with Image.open(f) as im:
+                got.add(im.getchannel("A").getextrema() if im.mode == "RGBA" else None)
+        return got
+
+    def test_the_head_is_cut_out_again_at_full_size(self):
+        """整張畫面去背時人被縮小過，髮絲只有大概。頭的那一塊裁下來之後照原本的解析度再去背一次。"""
+        code, said = self.with_matte()
+        w = self.d / "w"
+        self.assertEqual((code, len(self.cuts)), (0, 2), said)
+        self.assertEqual(self.alphas(w / "train" / "images"), {(255, 255)})
+        self.assertEqual(self.alphas(w / "parts" / "head" / "train" / "images"), {(254, 254)})
+        self.assertEqual(sorted(p.name for p in (w / "parts" / "head" / "train").iterdir()), ["images", "sparse"])       # 訓練資料旁邊不留別的東西
+        self.assertEqual(json.loads((w / "report.json").read_text(encoding="utf-8"))["去背"], "做了")
+
+    def test_frames_that_bring_their_own_outline_are_not_cut_out_again(self):
+        """補角度的工具照 3D 算好輪廓的畫面照原樣用（只拍到腿的近照，去背會認不出人）；照片，和不是它交出來的，照舊去背。"""
+        src, dst, own = (self.d / n for n in ("src", "dst", "own"))
+        clear, a = Image.new("RGBA", (8, 8), (200, 10, 10, 255)), types.SimpleNamespace(matte="m", wait=1, lease_fn=None, no_gate=False)
+        clear.putpixel((0, 0), (0, 0, 0, 0))
+        for folder, names in ((src, ("f000.png", "anchor_0.png")), (own, ("f000.png",))):
+            folder.mkdir()
+            for n in names:
+                clear.save(folder / n)
+            Image.new("RGB", (8, 8), "red").save(folder / "photo_00.png")
+        self.cuts, self.cut_codes = [], [0]
+        with mock.patch.object(U.matte, "main", self.cut):
+            why, said = quiet(U.cut_out, a, src, dst, 0, own)
+            self.assertEqual((why, len(self.cuts), sorted(f.name for f in dst.iterdir())), ("", 1, ["anchor_0.png", "f000.png", "photo_00.png"]), said)
+            self.assertEqual({f.name: Image.open(f).getchannel("A").getextrema() for f in dst.iterdir()}, {"anchor_0.png": (255, 255), "f000.png": (0, 255), "photo_00.png": (255, 255)})
+            self.assertFalse((self.d / "dst_rest").exists())
+            for n in ("anchor_0.png", "photo_00.png"):
+                (src / n).unlink()
+            self.assertEqual((quiet(U.cut_out, a, src, self.d / "only", 0, own)[0], len(self.cuts)), ("", 1))          # 每一張都帶著輪廓：不用借顯卡
+        self.assertEqual([f.name for f in (self.d / "only").iterdir()], ["f000.png"])
+
+    def test_the_head_comes_from_the_original_when_the_photos_are_bigger(self):
+        """手機 2,400 萬畫素以上的照片比拿去算相機位置的畫面大：頭從原檔裁，去背也照那個大小做。"""
+        def widest():
+            got = []
+            for f in (self.d / "w" / "parts" / "head" / "train" / "images").glob("*.png"):
+                with Image.open(f) as im:
+                    got.append(max(im.size))
+            return max(got)
+        self.run_it("--body", "半身")
+        plain, asked = widest(), []
+
+        def originals(w, src):
+            asked.append((w, src))
+            cam = {"model": "PINHOLE", "w": toy.W, "h": toy.H, "fx": toy.F, "fy": toy.F, "cx": toy.W / 2, "cy": toy.H / 2}
+            return {f.name: {"file": f, "size": (2 * toy.W, 2 * toy.H), "cam": cam, "bend": (0.0,) * 4, "gain": (1.0,) * 3} for f in src.glob("*.png")}
+        shutil.rmtree(self.d / "w")
+        with mock.patch.object(U.head, "originals", originals):
+            code, said = self.with_matte()
+        self.assertEqual((code, asked), (0, [(self.d / "w", (self.d / "很多").resolve())]), said)
+        self.assertEqual(widest(), 2 * plain)
+        self.assertEqual([c[c.index("--side") + 1] if "--side" in c else None for c in self.cuts], [None, str(U.head.TOP)])
+        self.assertIn("24 張直接從原檔裁", json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))["分段"]["頭"]["說明"])
+
+    def test_a_failed_second_cut_keeps_the_rough_one(self):
+        code, said = self.with_matte(0, 1)
+        self.assertEqual((code, len(self.cuts)), (0, 2), said)
+        self.assertEqual(self.alphas(self.d / "w" / "parts" / "head" / "train" / "images"), {(255, 255)})
+        self.assertIn("頭先用整張畫面去背的結果", said)
+
+    def test_a_model_that_cannot_run_here_is_skipped_but_a_busy_card_stops(self):
+        code, said = self.with_matte(5)
+        self.assertEqual((code, len(self.cuts)), (0, 1), said)                                   # 少了 PyTorch：當成沒裝去背，照樣做完
+        self.assertIn("沒有做", json.loads((self.d / "w" / "report.json").read_text(encoding="utf-8"))["去背"])
+        code, said = self.with_matte(4, more=("--redo", "去背"))
+        self.assertEqual(code, 1)
+        self.assertIn("停在「去背」", said)
+
+    def test_stills_get_more_samples_than_the_ring(self):
+        """特寫和驗收的圖要乾淨到看得出細紋；一圈有幾十張，少取樣幾次。"""
+        self.run_it("--body", "半身")
+        kw = dict(self.built)
+        self.assertEqual((kw["close"]["samples"], kw["turn"]["samples"], kw["turn_face"]["samples"]), (1024, 256, 256))
+        self.assertEqual(self.view_args[self.view_args.index("--samples") + 1], "1024")
+
     def test_the_face_ring_looks_at_the_head(self):
         self.run_it("--body", "半身")
         ring = next(r for r in self.studios if r["name"] == "turn_face")
@@ -279,6 +430,22 @@ class Head(Flow):
         self.assertGreater(ring["look"], 0.5)                                                    # 臉在上半身，不是照固定比例猜的
         self.assertLess(ring["frame"], 0.75)
         self.assertEqual(h["根據"], "臉")
+
+    def test_the_face_ring_turns_around_the_head_even_when_the_world_is_crooked(self):
+        """2026-12-25 整輪實跑：頭在轉盤上左右晃，轉到側面臉被切掉。Blender 擺人和這裡找頭，要用同一個外框。"""
+        import crop
+        import numpy as np
+        rng, Q = np.random.default_rng(0), np.array([[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]])
+        w, move = self.d / "歪", np.array([3.0, -2.0, 5.0])
+        toy.splat(w / "out" / "subject.ply", people=9000)
+        lines, pts = crop.read_ply(w / "out" / "subject.ply")
+        man = np.vstack([rng.uniform([-.2, -.1, 0], [.2, .1, 1.0], (len(pts) - 20, 3)), rng.uniform([-3, -3, -3], [3, 3, -2], (20, 3))])       # 20 顆飄在外面的點
+        pts["x"], pts["y"], pts["z"] = (man @ Q.T + move).T
+        crop.write_ply(w / "out" / "subject.ply", lines, pts)
+        (w / "out" / "subject.json").write_text(json.dumps({"rotation": Q.T.tolist()}), encoding="utf-8")
+        (w / "head.json").write_text(json.dumps({"中心": (Q @ [.05, -.03, .9] + move).tolist(), "方框": .18}), encoding="utf-8")
+        for got, want in zip(U.face_view(w), (.9, U.FACE_FRAME * .18, .05, -.03)):
+            self.assertAlmostEqual(got, want, delta=.012)
 
     def test_without_faces_or_when_told_not_to_the_body_stays_as_it_is(self):
         code, said = self.run_it("--body", "半身", "--no-parts", faces=False)
@@ -407,6 +574,49 @@ class Handoff(Flow):
         self.assertNotIn("_photo.jpg", note)
         self.assertIn("疊圖有 1 張沒過", (self.d / "w" / "out" / "成果.html").read_text(encoding="utf-8"))
         self.assertEqual(self.go(self.d / "正面.png", "--generator", self.d / "gen.py", "--blender", "blender", "--body", "半身")[0], 0)      # 不加 --strict：照樣回 0，結果寫在報告裡
+
+
+class Instant(unittest.TestCase):
+    """算圖的時候，另外開一支程式把網頁即時看的小檔做好。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.w = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def during(self, code, then=lambda: None):
+        (self.w / "live.py").write_text(code, encoding="utf-8")
+        rep, a = {}, argparse.Namespace(height=1.68)
+        with mock.patch.object(U, "LIVE", self.w / "live.py"):
+            _, said = quiet(lambda: self.inside(a, rep, then))
+        return rep["即時"], said
+
+    def inside(self, a, rep, then):
+        with U.live_files(a, self.w, rep):
+            then()
+
+    def test_it_works_while_the_pictures_are_being_made(self):
+        def then():                                         # 算圖做到一半，那一支要已經在跑了
+            for _ in range(200):
+                if (self.w / "started").exists():
+                    return (self.w / "go").touch()
+                time.sleep(0.05)
+            self.fail("沒有同時做")
+        got, _ = self.during("import json, sys, time\nfrom pathlib import Path\nw = Path(sys.argv[1]); (w / 'started').touch()\nwhile not (w / 'go').exists(): time.sleep(.02)\nprint(json.dumps({'點': 5, '高': sys.argv[sys.argv.index('--height') + 1]}))", then)
+        self.assertEqual(got, {"點": 5, "高": "1.68"})
+
+    def test_if_it_fails_the_rest_still_counts(self):
+        got, said = self.during("import sys\nprint('讀到一半'); sys.exit('ValueError: 這不是 .ply 檔')")
+        self.assertEqual(got, "沒有做成：ValueError: 這不是 .ply 檔")
+        self.assertIn("即時看的小檔沒有做成", said)
+
+    def test_a_stopped_render_does_not_leave_it_running(self):
+        def then():
+            raise U.Stop("算圖停了")
+        with self.assertRaises(U.Stop):
+            self.during("import time\ntime.sleep(60)", then)
 
 
 class Guard(unittest.TestCase):
@@ -653,6 +863,7 @@ class Director(unittest.TestCase):
         self.assertEqual(D.apply("降低解析度", argv, "訓練", {"訓練": {"解析度": 2160}}, 8000)[-4:], ["--max-resolution", "1920", "--redo", "訓練"])
         self.assertIsNone(D.apply("降低解析度", argv, "訓練", {"訓練": {"解析度": 1080}}, 8000))  # 已經最低了
         self.assertEqual(D.apply("多訓練一些", argv, None, {}, 8000)[-4:], ["--steps", "12000", "--redo", "訓練"])
+        self.assertEqual(D.apply("多訓練一些", argv, None, {"訓練": {"步數": 14000}}, 0)[-4:], ["--steps", "21000", "--redo", "訓練"])       # 步數是自動的：照上次真的跑了幾步
         self.assertEqual(D.apply("重新去背", argv, None, {}, 8000)[-2:], ["--redo", "去背"])
         self.assertIsNone(D.apply("等人處理", argv, "訓練", {}, 8000))
         self.assertIsNone(D.apply("重跑這一步", argv, None, {}, 8000))

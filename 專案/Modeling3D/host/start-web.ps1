@@ -16,6 +16,15 @@ $log     = Join-Path $logs 'web.log'
 New-Item -ItemType Directory -Force $logs | Out-Null
 function Write-WebLog($msg) { Add-Content -Path $log -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg" -Encoding UTF8 }
 
+# 上次斷線留下的 socket 檔要先刪（sshd 的 StreamLocalBindUnlink 是 no），否則通道綁不上。
+# 一定要限時：2026-12-25 19:53 斷線後，這一行等一台沒有回應的主機等了 4 個多小時，網站就停在那裡沒有人重開。
+function Clear-Socket($exe, $given, $seconds) {
+  $p = Start-Process -FilePath $exe -ArgumentList $given -PassThru -NoNewWindow
+  $null = $p.Handle
+  if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); Write-WebLog "刪舊的 socket 等了 $seconds 秒沒有回應，下一輪再試"; return $false }
+  return $true
+}
+
 $web = $null; $tunnel = $null
 while ($true) {
   if ($null -eq $web -or $web.HasExited) {
@@ -26,8 +35,7 @@ while ($true) {
   }
   if ($null -eq $tunnel -or $tunnel.HasExited) {
     if ($tunnel) { Write-WebLog "通道斷線（exit $($tunnel.ExitCode)），重連" } else { Write-WebLog '接通道' }
-    # sshd 的 StreamLocalBindUnlink 是 no：上次斷線留下的 socket 檔要先刪，否則綁不上
-    & ssh -i $key -o BatchMode=yes -o ConnectTimeout=20 $vm "rm -f $sock" 2>$null
+    $null = Clear-Socket 'ssh' @('-i', "`"$key`"", '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', $vm, "`"rm -f $sock`"") 40
     $tunnel = Start-Process -FilePath 'ssh' -PassThru -NoNewWindow -RedirectStandardError (Join-Path $logs 'web-tunnel.log') `
       -ArgumentList '-i', "`"$key`"", '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3', '-N', '-R', "${sock}:127.0.0.1:11439", $vm
     $null = $tunnel.Handle

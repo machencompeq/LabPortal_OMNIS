@@ -3,6 +3,7 @@
 有設 OMNIS_BLENDER（Blender 執行檔的位置）才會跑最後一組：真的在 Blender 裡擺出來再量回來。
 """
 import json
+import math
 import os
 import sys
 import tempfile
@@ -10,6 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import planner as P          # noqa: E402
 import scene_spec as S       # noqa: E402
 
@@ -282,6 +284,80 @@ class InBlender(unittest.TestCase):
             for k in range(3):
                 self.assertAlmostEqual(measured[b["name"]]["min"][k], b["min"][k], delta=0.02, msg=b["name"])
                 self.assertAlmostEqual(measured[b["name"]]["max"][k], b["max"][k], delta=0.02, msg=b["name"])
+
+    def layers(self, path: Path) -> None:
+        """兩團半透明的灰色，一前一後（前面深、後面淺）。疊起來該是多少可以用手算：(0.5×0.2 + 0.5×0.5×0.8) ÷ 0.75 = 0.4，不透明度 0.75。"""
+        import numpy as np
+        names = ["x", "y", "z"] + [f"f_dc_{i}" for i in range(3)] + [f"f_rest_{i}" for i in range(45)] + ["opacity"] + [f"scale_{i}" for i in range(3)] + [f"rot_{i}" for i in range(4)]
+        a = np.zeros(2, dtype=[(n, "<f4") for n in names])
+        a["y"], a["rot_0"] = (-0.2, 0.2), 1.0                       # 不透明度 0.5 存成 0（反 sigmoid）
+        for i in range(3):
+            a[f"f_dc_{i}"], a[f"scale_{i}"] = (np.array([0.2, 0.8]) - 0.5) / 0.28209479177387814, math.log(0.3)
+        head = "ply\nformat binary_little_endian 1.0\nelement vertex 2\n" + "".join(f"property float {n}\n" for n in names) + "end_header\n"
+        path.write_bytes(head.encode("ascii") + a.tobytes())
+
+    def middle(self, path: Path, side: int = 5):
+        import numpy as np
+        from PIL import Image
+        with Image.open(path) as im:
+            a = np.asarray(im.convert("RGBA"), float) / 255
+        y, x = a.shape[0] // 2, a.shape[1] // 2
+        return a, a[y - side:y + side, x - side:x + side].mean((0, 1))
+
+    def test_see_through_layers_add_up_like_the_trainer(self):
+        """Blender 平常先換成線性光再疊，這裡會變成 0.51。"""
+        import blender_live as L
+        import toy
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self.layers(d / "two.ply")
+            q, t = toy.camera_at((0, -2, 0))
+            toy.write_text(d / "sparse", [{"id": 1, "q": q, "t": t, "camera_id": 1, "name": "a.png"}])
+            L.run_script(os.environ["OMNIS_BLENDER"], "blender_views", ["--subject", d / "two.ply", "--sparse", d / "sparse", "--names", "a.png", "--out", d / "out", "--samples", 1024])
+            _, got = self.middle(d / "out" / "a.png")
+        self.assertAlmostEqual(got[3], 0.75, delta=0.03)
+        for v in got[:3]:
+            self.assertAlmostEqual(v, 0.4, delta=0.02)
+
+    def test_the_person_is_laid_on_the_backdrop_by_screen_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self.layers(d / "two.ply")
+            r = P.studio((0.5, 0.5, 0.5), "medium", view=(0.5, 3.0))
+            P.build(r, d / "out", os.environ["OMNIS_BLENDER"], subject=str(d / "two.ply"), render=True, turntable=2, width=300, turn_width=300, aspect=1.0, samples=1024, save_blend=False)
+            a, still = self.middle(d / "out" / "render.png", 3)
+            _, turn = self.middle(d / "out" / "turn_000.jpg", 3)
+            self.assertEqual(sorted(f.name for f in (d / "out").glob("*.png")), ["render.png"])         # 疊圖用的暫存檔不留下來
+        back = a[130:170, 8:16, :3].mean((0, 1))                    # 旁邊沒有人的地方：背景本來的顏色
+        for got in (still, turn):
+            for k in range(3):
+                self.assertAlmostEqual(got[k], 0.75 * 0.4 + 0.25 * back[k], delta=0.03)
+
+
+    def test_a_crooked_person_stands_in_the_middle_at_full_height(self):
+        """相機算出來的世界是歪的。人擺正以後要站在正中間、照填的高度，轉一圈也不會左右晃。直接量算出來的圖。"""
+        import numpy as np
+        from PIL import Image
+        rng, Q = np.random.default_rng(0), np.array([[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]])
+        man = np.vstack([rng.uniform([-.2, -.1, 0], [.2, .1, 1.0], (30000, 3)), rng.uniform([-3, -3, -3], [3, 3, -2], (30, 3))]) @ Q.T + [3, -2, 5]
+        names = ["x", "y", "z"] + [f"f_dc_{i}" for i in range(3)] + [f"f_rest_{i}" for i in range(45)] + ["opacity"] + [f"scale_{i}" for i in range(3)] + [f"rot_{i}" for i in range(4)]
+        a = np.zeros(len(man), dtype=[(n, "<f4") for n in names])
+        a["x"], a["y"], a["z"], a["rot_0"], a["opacity"] = *man.T, 1.0, 6.0
+        for i in range(3):
+            a[f"f_dc_{i}"], a[f"scale_{i}"] = -0.5 / 0.28209479177387814, math.log(0.006)
+        head = f"ply\nformat binary_little_endian 1.0\nelement vertex {len(a)}\n" + "".join(f"property float {n}\n" for n in names) + "end_header\n"
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "man.ply").write_bytes(head.encode("ascii") + a.tobytes())
+            (d / "man.json").write_text(json.dumps({"rotation": Q.T.tolist()}), encoding="utf-8")
+            P.build(P.studio((.4, .2, 1.0), "medium", view=(0.5, 1.25)), d / "out", os.environ["OMNIS_BLENDER"], subject=str(d / "man.ply"), turntable=4, turn_width=300, aspect=1.0, samples=32, save_blend=False)
+            for k, wide in ((0, .4), (1, .2), (2, .4), (3, .2)):
+                with Image.open(d / "out" / f"turn_{k:03d}.jpg") as im:
+                    dark = np.asarray(im.convert("L"), float) < 60
+                xs, ys = np.nonzero(dark.sum(0) > 30)[0], np.nonzero(dark.sum(1) > 10)[0]
+                self.assertAlmostEqual((xs[0] + xs[-1]) / 2, 149.5, delta=4, msg=k)                     # 站在正中間
+                self.assertAlmostEqual(ys[-1] - ys[0], 300 / 1.25, delta=12, msg=k)                      # 照填的高度
+                self.assertAlmostEqual(xs[-1] - xs[0], wide * 300 / 1.25, delta=12, msg=k)
 
 
 if __name__ == "__main__":
